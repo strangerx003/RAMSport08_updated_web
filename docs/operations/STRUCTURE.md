@@ -2,6 +2,7 @@
 
 The application is a single Next.js project. The same-origin `/api/*` contract is served by
 a Node.js route handler in `src/app/api/[...path]`, backed by `src/server`.
+Public enquiries have their own handler in `src/server/contact.ts`.
 
 ```text
 .
@@ -14,27 +15,35 @@ a Node.js route handler in `src/app/api/[...path]`, backed by `src/server`.
 |   |   |-- fta/                Fault tree editor
 |   |   |-- fmeca/              FMEA / FMECA worksheet
 |   |   |-- layout/             Application shell
-|   |   |-- marketing/          Public landing page
+|   |   |-- lcc/                Life-cycle cost workbenches
+|   |   |-- marketing/          Alternate React landing components
 |   |   |-- mil217f/            MIL-HDBK-217F prediction workbench
 |   |   |-- profile/            Avatar
 |   |   |-- rbd/                Reliability block diagram editor
 |   |   |-- reporting/          Export helpers
+|   |   |-- spares/             Spare-parts workbench
 |   |   |-- ui/                 Shared primitives and dialogs
+|   |   |-- watermelon/         Shared illustration components
 |   |   `-- weibull/            Weibull analysis workbench
 |   |-- data/                   Stored models and module document shapes
 |   |-- engine/                 Pure calculation and geometry, no React
 |   |-- lib/                    Base path, icons, document URL context, formatting
 |   |-- server/
-|   |   |-- api.ts              Endpoints, ownership, validation, audit
+|   |   |-- api.ts              API routing, ownership, workspace and admin endpoints
+|   |   |-- contact.ts          Public enquiry validation and email delivery
+|   |   |-- cloud-*.ts          Cloud sign-in and file-provider adapters
 |   |   |-- crypto.ts           PBKDF2-SHA-256 password hashing
 |   |   |-- session.ts          Signed HttpOnly session cookies and origin checks
-|   |   |-- store.ts            MongoDB / filesystem record store
+|   |   |-- store.ts            PostgreSQL / filesystem record store
 |   |   `-- users.ts            Account directory and seeding
 |   |-- services/
 |   |   |-- auth/               Session and user-directory clients
 |   |   `-- documents/          Document load/save and Data Register bridge
 |   `-- styles/                 All CSS
-|-- public/                     Brand assets and bundled avatars
+|-- public/
+|   |-- website/               Landing page, site assets, manifest and capability PDF
+|   |-- brand/                 Workspace brand asset
+|   `-- avatars/               Workspace avatar presets
 |-- scripts/                    Regression checks
 |-- docs/
 |   |-- operations/             Maintained operations, security and product notes
@@ -51,7 +60,7 @@ a Node.js route handler in `src/app/api/[...path]`, backed by `src/server`.
 ## Where new code belongs
 
 - A new route: `src/app/<route>/page.tsx`.
-- A new endpoint: add a handler in `src/server/api.ts` and route it in `handleApi`.
+- A new endpoint: place feature logic in `src/server/<feature>.ts` and wire the route in `src/server/api.ts`.
 - A new stored record: choose a `resource` name and key it with `rowKey(resource, accountId)`.
 - A new shared control: `src/components/ui`.
 - A new calculation: `src/engine`, with no React imports.
@@ -70,6 +79,6 @@ Server records keyed by a namespaced string:
 | `audit:<accountId>` | Bounded audit trail (last 200 events) |
 | `workspace:<accountId>:<key>` | Module scratchpad (register snapshot, diagram, analysis document) |
 
-MongoDB stores one document per key in the `records` collection. The filesystem fallback
+PostgreSQL stores versioned JSON records by key. The filesystem fallback
 stores one JSON file per key under `RAMSPORT_DATA_DIR/records/`. See
 [BACKEND_SCHEMA.md](BACKEND_SCHEMA.md).

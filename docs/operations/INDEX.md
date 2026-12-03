@@ -2,7 +2,7 @@
 
 All maintained product and engineering documentation belongs in this directory. This is the
 server-backed build: the Next.js `/api/*` route handler stores accounts, projects, documents,
-profiles and module snapshots in MongoDB (or a filesystem fallback for local development).
+profiles and module snapshots in PostgreSQL (or a filesystem fallback for local development).
 
 | Document | Purpose |
 |---|---|
@@ -17,12 +17,13 @@ profiles and module snapshots in MongoDB (or a filesystem fallback for local dev
 | [TRD.md](TRD.md) | Technical requirements |
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Delivery state and security milestones |
 | [UI_UX_DESIGN.md](UI_UX_DESIGN.md) | Interaction and visual requirements |
-| [DEPLOY.md](DEPLOY.md) | Vercel and Render hosting, MongoDB and backups |
+| [DEPLOY.md](DEPLOY.md) | Vercel and Render hosting, PostgreSQL and backups |
 | [STRUCTURE.md](STRUCTURE.md) | Repository layout and file-placement rules |
 | [CHECKLIST.md](CHECKLIST.md) | Pre-release and regression checks |
 | [PRODUCT_STATUS.md](PRODUCT_STATUS.md) | Beta scope, released modules and known constraints |
 | [todolist.md](todolist.md) | Open decisions and limitations |
 | [QUALITY_PLAN.md](QUALITY_PLAN.md) | Quality controls, responsibilities and release evidence |
+| [PRODUCT_QUALITY.md](PRODUCT_QUALITY.md) | ISO/IEC 25010 quality characteristics, evidence and open gaps |
 | [TRACEABILITY.md](TRACEABILITY.md) | Requirements-to-implementation verification map |
 
 Update the relevant document whenever a route, storage model, export, deployment step or

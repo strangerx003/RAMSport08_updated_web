@@ -1,0 +1,827 @@
+﻿<!doctype html>
+<html lang="en-GB" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAMSport — reliability, availability, maintainability and safety workbench</title>
+<meta name="description" content="RAMSport keeps the component register, reliability block diagrams, fault trees, Weibull analysis, MIL-HDBK-217F prediction and FMECA in one browser workspace. Six modules in beta.">
+<meta name="theme-color" content="#061624">
+<meta name="ramsport-app-url" content="/login">
+<meta property="og:title" content="RAMSport — One port for every RAMS engineering activity">
+<meta property="og:description" content="One parts register, connected analysis, and exports a reviewer can follow. Reliability, availability, maintainability and safety work in the browser.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/website/assets/img/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/website/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/website/assets/img/logo-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/website/assets/img/logo-192.png">
+<link rel="manifest" href="/website/site.webmanifest">
+<link rel="preload" href="/website/assets/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/website/assets/fonts/plex-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/website/assets/css/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="scroll-progress" aria-hidden="true"><span data-progress></span></div>
+
+<header class="site-header" data-header>
+  <div class="wrap nav">
+    <a class="brand" href="#top">
+      <img class="brand-mark" src="/website/assets/img/ramsport-logo.png" alt="" width="38" height="38">
+      <span class="brand-word">RAMSport</span>
+      <span class="sr-only">home</span>
+    </a>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#register">Product</a>
+      <a href="#modules">Modules</a>
+      <a href="#method">Method</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#scope">Scope</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="nav-contact" href="#contact">Contact</a>
+      <a class="btn btn-sm btn-ink" href="/login" data-app-link>Open RAMSport</a>
+    </div>
+    <button class="menu-button" type="button" aria-expanded="false" aria-controls="mobile-nav" data-menu>
+      <span class="menu-lines" aria-hidden="true"></span>
+      <span class="sr-only" data-menu-label>Open menu</span>
+    </button>
+  </div>
+  <div class="mobile-nav" id="mobile-nav" hidden data-mobile-nav>
+    <nav aria-label="Mobile">
+      <a href="#register">Product</a>
+      <a href="#modules">Modules</a>
+      <a href="#method">Method</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#scope">Scope</a>
+      <a href="#faq">FAQ</a>
+      <a href="#contact">Contact</a>
+      <a class="btn btn-ink" href="/login" data-app-link>Open RAMSport</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="hero-grid wrap">
+      <div class="hero-copy">
+        <p class="hero-kicker"><span class="kicker-rule" aria-hidden="true"></span>RAMS engineering workspace</p>
+        <h1>One port for every RAMS engineering activity.</h1>
+        <p class="hero-lede">RAMSport keeps the parts register, block diagrams, fault trees and the analysis behind them in one browser workspace. Change a failure rate once. The models, calculations and exports follow. Your files. Your cloud. Your control.</p>
+        <div class="hero-actions">
+          <a class="btn btn-ghost-light" href="#method">See how it works</a>
+          <a class="btn btn-paper" href="#contact">Contact</a>
+        </div>
+        <ul class="hero-facts">
+          <li>PDF, Word, Excel and PowerPoint exports</li>
+        </ul>
+      </div>
+
+      <div class="demo" id="demo">
+        <div class="demo-head">
+          <div>
+            <p class="demo-kicker">Sample model</p>
+            <h2>Passenger information, 1oo2 servers</h2>
+          </div>
+          <span class="tag tag-paper">Illustrative</span>
+        </div>
+
+        <div class="demo-canvas">
+          <svg class="diagram-desktop" viewBox="0 0 600 280" role="img" aria-labelledby="demo-svg-title demo-svg-desc">
+            <title id="demo-svg-title">Reliability block diagram for a passenger information system</title>
+            <desc id="demo-svg-desc">Station interface, fibre network, two application servers in a one-of-two arrangement, and a combined display and public address output.</desc>
+            <defs>
+              <marker id="dot" viewBox="0 0 6 6" refX="3" refY="3" markerWidth="6" markerHeight="6"><circle cx="3" cy="3" r="2.4" fill="currentColor"/></marker>
+            </defs>
+            <g class="diagram-lines">
+              <path class="flow-path" d="M116 140H146" />
+              <path class="flow-path" d="M258 140H292V70H316" />
+              <path class="flow-path server-b-path" d="M258 140H292V210H316" />
+              <path class="flow-path" d="M420 70H452V140H470" />
+              <path class="flow-path server-b-path" d="M420 210H452V140" />
+            </g>
+            <g class="block" id="node-mmi">
+              <rect x="16" y="112" width="100" height="56" rx="5"></rect>
+              <text x="66" y="135" class="block-title">STATION</text>
+              <text x="66" y="151" class="block-sub">MMI</text>
+            </g>
+            <g class="block" id="node-fots">
+              <rect x="146" y="112" width="112" height="56" rx="5"></rect>
+              <text x="202" y="135" class="block-title">FOTS</text>
+              <text x="202" y="151" class="block-sub">NETWORK</text>
+            </g>
+            <g class="block node-server" id="node-a">
+              <rect x="316" y="44" width="104" height="52" rx="5"></rect>
+              <text x="368" y="66" class="block-title">SERVER</text>
+              <text x="368" y="82" class="block-sub">A</text>
+            </g>
+            <g class="block node-server" id="node-b">
+              <rect x="316" y="184" width="104" height="52" rx="5"></rect>
+              <text x="368" y="206" class="block-title">SERVER</text>
+              <text x="368" y="222" class="block-sub">B</text>
+            </g>
+            <g class="block" id="node-out">
+              <rect x="470" y="112" width="114" height="56" rx="5"></rect>
+              <text x="527" y="135" class="block-title">DISPLAY + PA</text>
+              <text x="527" y="151" class="block-sub">OUTPUT</text>
+            </g>
+            <g class="redundancy-label">
+              <text x="368" y="30">1 of 2 required</text>
+              <path d="M322 34H414" />
+            </g>
+            <g class="diagram-state" id="state-b">
+              <circle cx="350" cy="248" r="4"></circle>
+              <text x="358" y="252" data-state-text>online</text>
+            </g>
+          </svg>
+          <svg class="diagram-mobile" viewBox="0 0 360 380" role="img" aria-labelledby="demo-svg-title-m demo-svg-desc-m">
+            <title id="demo-svg-title-m">Reliability block diagram for a passenger information system, vertical layout</title>
+            <desc id="demo-svg-desc-m">Station interface and fibre network in series, two application servers in a one-of-two group, then a combined display and public address output.</desc>
+            <g class="diagram-lines">
+              <path class="flow-path" d="M180 72V102" />
+              <path class="flow-path" d="M180 156V186" />
+              <path class="flow-path" d="M180 186H98V196" />
+              <path class="flow-path server-b-path" d="M180 186H262V196" />
+              <path class="flow-path" d="M98 258V282H180" />
+              <path class="flow-path server-b-path" d="M262 258V282H180" />
+              <path class="flow-path" d="M180 282V306" />
+            </g>
+            <g class="block">
+              <rect x="105" y="18" width="150" height="54" rx="5"></rect>
+              <text x="180" y="42" class="block-title">STATION</text>
+              <text x="180" y="58" class="block-sub">MMI</text>
+            </g>
+            <g class="block">
+              <rect x="95" y="102" width="170" height="54" rx="5"></rect>
+              <text x="180" y="126" class="block-title">FOTS</text>
+              <text x="180" y="142" class="block-sub">NETWORK</text>
+            </g>
+            <g class="redundancy-label">
+              <text x="180" y="175">1 of 2 required</text>
+              <path d="M34 181H326" />
+            </g>
+            <g class="block node-server" id="m-node-a">
+              <rect x="26" y="196" width="144" height="62" rx="5"></rect>
+              <text x="98" y="222" class="block-title">SERVER</text>
+              <text x="98" y="238" class="block-sub">A</text>
+            </g>
+            <g class="block node-server" id="m-node-b">
+              <rect x="190" y="196" width="144" height="62" rx="5"></rect>
+              <text x="262" y="222" class="block-title">SERVER</text>
+              <text x="262" y="238" class="block-sub">B</text>
+              <text x="262" y="250" class="state-inline" data-state-text>online</text>
+            </g>
+            <g class="block accent" id="m-node-out">
+              <rect x="105" y="306" width="150" height="54" rx="5"></rect>
+              <text x="180" y="330" class="block-title">DISPLAY + PA</text>
+              <text x="180" y="346" class="block-sub">OUTPUT</text>
+            </g>
+          </svg>
+        </div>
+        <p class="demo-flow"><span aria-hidden="true"></span>Flow passes through the station and network, splits across two server paths, then joins at the output.</p>
+
+        <div class="demo-controls">
+          <div class="control-row">
+            <span class="control-label" id="server-b-label">Server B</span>
+            <button class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="server-b-label server-b-state" data-server-b>
+              <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              <span class="switch-text" id="server-b-state" data-switch-text>Online</span>
+            </button>
+          </div>
+          <label class="control-row select-row" for="repair-time">
+            <span class="control-label">Mean repair time</span>
+            <span class="select-wrap">
+              <select id="repair-time" data-repair>
+                <option value="4" selected>4 hours</option>
+                <option value="12">12 hours</option>
+                <option value="24">24 hours</option>
+              </select>
+            </span>
+          </label>
+        </div>
+
+        <dl class="demo-results" aria-live="polite" aria-atomic="true">
+          <div class="result-primary">
+            <dt>Availability</dt>
+            <dd data-result-availability>99.964%</dd>
+          </div>
+          <div>
+            <dt>MTBF</dt>
+            <dd data-result-mtbf>11,110 h</dd>
+          </div>
+          <div>
+            <dt>Downtime</dt>
+            <dd data-result-downtime>3.15 h/year</dd>
+          </div>
+          <div>
+            <dt>Failure rate</dt>
+            <dd data-result-lambda>90.0 × 10<sup>−6</sup>/h</dd>
+          </div>
+        </dl>
+        <p class="demo-note">Simplified steady-state availability. Inputs are illustrative; the calculation is the same one the RBD workbench uses.</p>
+      </div>
+    </div>
+
+    <div class="standards wrap" aria-label="Methods implemented in RAMSport">
+      <p class="standards-label">Methods in the workspace</p>
+      <ul class="standards-list">
+        <li><strong>IEC 61078</strong><span>Reliability block diagrams</span></li>
+        <li><strong>IEC 61025</strong><span>Fault tree analysis</span></li>
+        <li><strong>IEC 61649</strong><span>Weibull analysis</span></li>
+        <li><strong>MIL-HDBK-217F</strong><span>Notice 2 prediction</span></li>
+        <li><strong>MIL-STD-1629A</strong><span>FMECA criticality</span></li>
+        <li><strong>EN 50126-1:2017</strong><span>Railway risk matrix</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="register">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="section-label"><span aria-hidden="true"></span>The baseline</p>
+        <h2>Start with the parts, not the diagram.</h2>
+        <p class="section-lede">Most reliability work starts with a spreadsheet and a second copy of the spreadsheet. RAMSport starts with one register. Every workbench reads the same rows, so a failure rate is entered once and used everywhere.</p>
+      </div>
+
+      <div class="register-layout">
+        <div class="sheet register-sheet">
+          <div class="sheet-bar">
+            <div class="sheet-path"><span class="crumb">Line 1</span><span class="crumb-sep" aria-hidden="true">/</span><span>Data Register</span></div>
+            <div class="sheet-tools"><span class="tag tag-quiet">Example project</span><span class="file-name">Line 1.data</span></div>
+          </div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Example component register">
+            <table class="data-table">
+              <thead>
+                <tr><th scope="col">Tag</th><th scope="col">Component</th><th scope="col" class="num">λ × 10<sup>−6</sup>/h</th><th scope="col" class="num">MTTR h</th><th scope="col" class="num">Qty</th><th scope="col" class="num">Availability</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="tag-cell">PIS-MMI-01</td><td>Station MMI</td><td class="num" data-label="λ × 10⁻⁶/h">20.0</td><td class="num" data-label="MTTR">4.0</td><td class="num" data-label="Qty">1</td><td class="num" data-label="Availability">99.9920%</td></tr>
+                <tr><td class="tag-cell">PIS-FOT-01</td><td>FOTS network</td><td class="num" data-label="λ × 10⁻⁶/h">40.0</td><td class="num" data-label="MTTR">4.0</td><td class="num" data-label="Qty">1</td><td class="num" data-label="Availability">99.9840%</td></tr>
+                <tr><td class="tag-cell">PIS-SRV-A</td><td>Application server A</td><td class="num" data-label="λ × 10⁻⁶/h">25.0</td><td class="num" data-label="MTTR">4.0</td><td class="num" data-label="Qty">1</td><td class="num" data-label="Availability">99.9900%</td></tr>
+                <tr><td class="tag-cell">PIS-SRV-B</td><td>Application server B</td><td class="num" data-label="λ × 10⁻⁶/h">25.0</td><td class="num" data-label="MTTR">4.0</td><td class="num" data-label="Qty">1</td><td class="num" data-label="Availability">99.9900%</td></tr>
+                <tr><td class="tag-cell">PIS-OUT-01</td><td>Display and PA output</td><td class="num" data-label="λ × 10⁻⁶/h">30.0</td><td class="num" data-label="MTTR">4.0</td><td class="num" data-label="Qty">1</td><td class="num" data-label="Availability">99.9880%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="sheet-foot"><span>5 components</span><span>1 shared baseline</span><span>CSV import</span></div>
+        </div>
+
+        <div class="register-notes">
+          <div class="note">
+            <h3>One row, many models</h3>
+            <p>The register holds the tag, system, quantity, failure rate, repair time and criticality. RBD, FTA, Weibull, 217F and FMECA all start here.</p>
+          </div>
+          <div class="note">
+            <h3>CSV in, no retyping</h3>
+            <p>Import a parts list you already have. The header row maps to the register columns. Calculated fields update as you edit the grid.</p>
+          </div>
+          <div class="note">
+            <h3>The numbers stay together</h3>
+            <p>Change a failure rate here and the next calculation uses it. There is no second workbook to forget, and no version to reconcile.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="method">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="section-label"><span aria-hidden="true"></span>The workbench</p>
+        <h2>Trace the failure back to its causes.</h2>
+        <p class="section-lede">The interactive model above shows the paths that keep a system working. Here, a fault tree uses those components to trace what could take it down.</p>
+      </div>
+
+      <div class="workbench">
+        <div class="workbench-panel">
+          <div class="workbench-head">
+            <span class="sheet-path"><span class="crumb">Line 1</span><span class="crumb-sep" aria-hidden="true">/</span><span>FTA</span><span class="crumb-sep" aria-hidden="true">/</span><span>No platform information</span></span>
+            <span class="tag tag-quiet">Example project</span>
+          </div>
+          <div class="workbench-body">
+            <div class="workbench-canvas">
+              <svg class="diagram-desktop" viewBox="0 0 760 430" role="img" aria-labelledby="fta-title fta-desc">
+                <title id="fta-title">Fault tree for loss of platform passenger information</title>
+                <desc id="fta-desc">The top event is no passenger information at the platform. It is caused by the display path failing when the MMI or output fails, the FOTS network failing, or both servers failing.</desc>
+                <g class="diagram-lines">
+                  <path d="M380 76V96" />
+                  <path d="M380 148V166" />
+                  <path d="M140 166H620" />
+                  <path d="M140 166V196" />
+                  <path d="M380 166V196" />
+                  <path d="M620 166V196" />
+                  <path d="M140 248V268" />
+                  <path d="M140 320V332" />
+                  <path d="M140 332H90V344" />
+                  <path d="M140 332H190V344" />
+                  <path d="M620 248V268" />
+                  <path d="M620 320V332" />
+                  <path d="M620 332H566V344" />
+                  <path d="M620 332H674V344" />
+                </g>
+                <g class="event-box"><rect x="280" y="20" width="200" height="56" rx="5"></rect><text x="380" y="44" class="event-title">NO PASSENGER</text><text x="380" y="60" class="event-title">INFORMATION</text></g>
+                <g class="gate or" transform="translate(380 96)"><path d="M0 0q30 0 26 26q-4 26-26 26q-22 0-26-26q-4-26 26-26z"></path><text x="0" y="32" class="gate-label">OR</text></g>
+                <g class="event-box"><rect x="40" y="196" width="200" height="52" rx="5"></rect><text x="140" y="220" class="event-title">DISPLAY PATH</text><text x="140" y="236" class="event-sub">MMI or output</text></g>
+                <g class="event-box"><rect x="280" y="196" width="200" height="52" rx="5"></rect><text x="380" y="220" class="event-title">FOTS NETWORK</text><text x="380" y="236" class="event-sub">Basic event</text></g>
+                <g class="event-box"><rect x="520" y="196" width="200" height="52" rx="5"></rect><text x="620" y="220" class="event-title">SERVERS</text><text x="620" y="236" class="event-sub">A and B</text></g>
+                <g class="gate or" transform="translate(140 268)"><path d="M0 0q30 0 26 26q-4 26-26 26q-22 0-26-26q-4-26 26-26z"></path><text x="0" y="32" class="gate-label">OR</text></g>
+                <g class="gate and" transform="translate(620 268)"><path d="M0 0q30 0 26 26q-4 26-26 26q-22 0-26-26q-4-26 26-26z"></path><text x="0" y="32" class="gate-label">AND</text></g>
+                <g class="basic-event"><rect x="36" y="344" width="108" height="42" rx="4"></rect><text x="90" y="361">MMI</text><text x="90" y="375">FAILS</text></g>
+                <g class="basic-event"><rect x="172" y="344" width="108" height="42" rx="4"></rect><text x="226" y="361">OUTPUT</text><text x="226" y="375">FAILS</text></g>
+                <g class="basic-event"><rect x="520" y="344" width="92" height="42" rx="4"></rect><text x="566" y="361">SERVER A</text><text x="566" y="375">FAILS</text></g>
+                <g class="basic-event"><rect x="628" y="344" width="92" height="42" rx="4"></rect><text x="674" y="361">SERVER B</text><text x="674" y="375">FAILS</text></g>
+                <text x="380" y="414" class="diagram-caption">Five basic events. Three gates. One top event.</text>
+              </svg>
+              <svg class="diagram-mobile" viewBox="0 0 360 370" role="img" aria-labelledby="fta-title-m fta-desc-m">
+                <title id="fta-title-m">Fault tree, simplified vertical layout</title>
+                <desc id="fta-desc-m">The top event is no passenger information at the platform, caused by the display path, the FOTS network, or both servers failing.</desc>
+                <g class="diagram-lines">
+                  <path d="M180 68V84" />
+                  <path d="M180 136H40" />
+                  <path d="M40 136V308" />
+                  <path d="M40 168H62" />
+                  <path d="M40 238H62" />
+                  <path d="M40 308H62" />
+                </g>
+                <g class="event-box"><rect x="70" y="16" width="220" height="52" rx="5"></rect><text x="180" y="38" class="event-title">NO PASSENGER</text><text x="180" y="54" class="event-title">INFORMATION</text></g>
+                <g class="gate or" transform="translate(180 84)"><path d="M0 0q30 0 26 26q-4 26-26 26q-22 0-26-26q-4-26 26-26z"></path><text x="0" y="32" class="gate-label">OR</text></g>
+                <g class="event-box"><rect x="62" y="146" width="278" height="44" rx="5"></rect><text x="201" y="164" class="event-title">DISPLAY PATH</text><text x="201" y="178" class="event-sub">MMI or output fails · OR</text></g>
+                <g class="event-box"><rect x="62" y="216" width="278" height="44" rx="5"></rect><text x="201" y="234" class="event-title">FOTS NETWORK</text><text x="201" y="248" class="event-sub">Single basic event</text></g>
+                <g class="event-box"><rect x="62" y="286" width="278" height="44" rx="5"></rect><text x="201" y="304" class="event-title">SERVERS A + B</text><text x="201" y="318" class="event-sub">Both fail · AND</text></g>
+                <text x="180" y="352" class="diagram-caption">Simplified: three branches, five basic events.</text>
+              </svg>
+            </div>
+            <div class="workbench-side">
+              <h3>Start at the failure you care about.</h3>
+              <p>Place the top event, add the gates underneath it, and connect the basic events until the logic is complete. The workbench evaluates the tree and puts the explanation beside the result.</p>
+              <dl class="mini-results">
+                <div><dt>Top event</dt><dd>No platform information</dd></div>
+                <div><dt>Basic events</dt><dd>5</dd></div>
+                <div><dt>Gates</dt><dd>3</dd></div>
+              </dl>
+              <a class="text-link" href="#evidence">See how the result is derived</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="workbench-foot">
+          <span>AND and OR gates</span>
+          <span>Undo and redo</span>
+          <span>Autosave to the project file</span>
+          <span>Explanation tab</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-dark" id="evidence">
+    <div class="wrap evidence-layout">
+      <div class="evidence-copy">
+        <p class="section-label section-label-light"><span aria-hidden="true"></span>The working</p>
+        <h2>The number, with its working shown.</h2>
+        <p class="lede-light">Reviewers rarely argue with a number. They argue with a number they cannot trace. Every calculation keeps its inputs, formula and block-by-block contribution, so a design review can start with the model rather than a screenshot of it.</p>
+        <div class="principles">
+          <div>
+            <h3>Every block contributes a line</h3>
+            <p>Failure rate, availability and share of the total, for each block in the model.</p>
+          </div>
+          <div>
+            <h3>Parallel paths are combined in the open</h3>
+            <p>The 1oo2 approximation is shown as a formula, not hidden inside the result.</p>
+          </div>
+          <div>
+            <h3>The explanation travels with the export</h3>
+            <p>PDF, Word and PowerPoint reports carry the same derivation as the screen. The spreadsheet carries the same table.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="calc-card">
+        <div class="calc-head">
+          <span>RBD calculation</span>
+          <span class="calc-file">Line 1.rbd</span>
+        </div>
+        <div class="calc-formula">
+          <p><span class="formula-label">System availability</span>A<sub>sys</sub> = A<sub>MMI</sub> × A<sub>FOTS</sub> × A<sub>1oo2</sub> × A<sub>OUT</sub></p>
+          <p><span class="formula-label">Server group</span>λ<sub>1oo2</sub> ≈ 2 λ<sup>2</sup> t<sub>r</sub></p>
+        </div>
+        <table class="calc-table">
+          <thead><tr><th scope="col">Block</th><th scope="col" class="num">λ × 10<sup>−6</sup>/h</th><th scope="col" class="num">Availability</th><th scope="col" class="num">Share</th></tr></thead>
+          <tbody>
+            <tr><td>Station MMI</td><td class="num">20.0</td><td class="num">0.999920</td><td class="num">22.2%</td></tr>
+            <tr><td>FOTS network</td><td class="num">40.0</td><td class="num">0.999840</td><td class="num">44.4%</td></tr>
+            <tr class="row-accent"><td>Servers A + B (1oo2)</td><td class="num">0.005</td><td class="num">0.999999</td><td class="num">&lt;0.01%</td></tr>
+            <tr><td>Display and PA output</td><td class="num">30.0</td><td class="num">0.999880</td><td class="num">33.3%</td></tr>
+            <tr class="row-total"><td>System</td><td class="num">90.005</td><td class="num">0.999640</td><td class="num">100%</td></tr>
+          </tbody>
+        </table>
+        <div class="calc-foot">
+          <div><span>MTBF</span><strong>11,110 h</strong></div>
+          <div><span>Downtime</span><strong>3.15 h/year</strong></div>
+          <div><span>Repair time</span><strong>4 h</strong></div>
+        </div>
+        <p class="calc-note">Steady-state availability, A = 1 / (1 + λt). Values from the sample model.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="modules">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="section-label"><span aria-hidden="true"></span>Modules</p>
+        <h2>Six modules. One place for the numbers.</h2>
+        <p class="section-lede">The six modules below are in beta and usable now. The five after them are planned, and are labelled that way.</p>
+      </div>
+
+      <div class="module-layout">
+        <div class="module-list" role="tablist" aria-label="RAMSport modules" aria-orientation="vertical">
+          <button class="module-tab is-active" id="tab-data" type="button" role="tab" aria-selected="true" aria-controls="panel-data" data-module="data">
+            <span class="module-code">DR</span><span class="module-name"><strong>Data Register</strong><small>Project baseline · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-rbd-mod" type="button" role="tab" aria-selected="false" aria-controls="panel-rbd-mod" data-module="rbd">
+            <span class="module-code">RBD</span><span class="module-name"><strong>Reliability Block Diagram</strong><small>IEC 61078 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-fta-mod" type="button" role="tab" aria-selected="false" aria-controls="panel-fta-mod" data-module="fta">
+            <span class="module-code">FTA</span><span class="module-name"><strong>Fault Tree Analysis</strong><small>IEC 61025 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-wbl" type="button" role="tab" aria-selected="false" aria-controls="panel-wbl" data-module="wbl">
+            <span class="module-code">WBL</span><span class="module-name"><strong>Weibull Analysis</strong><small>IEC 61649 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-217" type="button" role="tab" aria-selected="false" aria-controls="panel-217" data-module="217">
+            <span class="module-code">217F</span><span class="module-name"><strong>RAM Prediction</strong><small>MIL-HDBK-217F · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-fmeca" type="button" role="tab" aria-selected="false" aria-controls="panel-fmeca" data-module="fmeca">
+            <span class="module-code">FM</span><span class="module-name"><strong>FMEA / FMECA</strong><small>EN 50126 matrix · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-lccpm" type="button" role="tab" aria-selected="false" aria-controls="panel-lccpm" data-module="lccpm">
+            <span class="module-code">PM</span><span class="module-name"><strong>LCC — Preventive</strong><small>IEC 60300-3-3 · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-lcccm" type="button" role="tab" aria-selected="false" aria-controls="panel-lcccm" data-module="lcccm">
+            <span class="module-code">CM</span><span class="module-name"><strong>LCC — Corrective</strong><small>IEC 60300-3-3 · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-spares" type="button" role="tab" aria-selected="false" aria-controls="panel-spares" data-module="spares">
+            <span class="module-code">SP</span><span class="module-name"><strong>Spare Parts Analysis</strong><small>Provisioning · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-rcil" type="button" role="tab" aria-selected="false" aria-controls="panel-rcil" data-module="rcil">
+            <span class="module-code">RC</span><span class="module-name"><strong>Reliability Critical Items</strong><small>RCIL · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+          </button>
+          <button class="module-tab" id="tab-scil" type="button" role="tab" aria-selected="false" aria-controls="panel-scil" data-module="scil">
+            <span class="module-code">SC</span><span class="module-name"><strong>Safety Critical Items</strong><small>SCIL · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+          </button>
+        </div>
+
+        <div class="module-panels" data-module-panels>
+          <div class="module-panel" id="panel-data" role="tabpanel" aria-labelledby="tab-data" data-panel="data">
+            <div class="panel-meta"><span class="tag"></span><span>Project baseline</span></div>
+            <h3>Data Register</h3>
+            <p class="panel-lede">One row per component, used by every analysis in the project. It is the one register the workbenches read.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>Tag, system, quantity, failure rate, repair time, criticality. Import an existing list from CSV or add rows in the grid.</p></div>
+              <div><h4>What comes out</h4><p>A shared baseline for the five analysis workbenches, with calculated fields and a clean export to PDF, Excel, Word or PowerPoint.</p></div>
+            </div>
+            <p class="panel-foot">The register is a project document, not a hidden database. It sits in the project folder beside the models that use it.</p>
+          </div>
+
+          <div class="module-panel" id="panel-rbd-mod" role="tabpanel" aria-labelledby="tab-rbd-mod" data-panel="rbd" hidden>
+            <div class="panel-meta"><span class="tag"></span><span>IEC 61078</span></div>
+            <h3>Reliability Block Diagram</h3>
+            <p class="panel-lede">Model the paths that keep a system working. Series, parallel, voting, reusable groups and a calculation you can open line by line.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>Components from the register, arranged as series blocks, redundant paths or voting groups. Reusable groups for subsystems that appear more than once.</p></div>
+              <div><h4>What comes out</h4><p>Failure rate, MTBF, MTTR and availability, with the contributing blocks and the parallel combination shown in the explanation.</p></div>
+            </div>
+            <p class="panel-foot">Draw on a pannable canvas. Select several blocks to make a group, then reuse that group in another diagram.</p>
+          </div>
+
+          <div class="module-panel" id="panel-fta-mod" role="tabpanel" aria-labelledby="tab-fta-mod" data-panel="fta" hidden>
+            <div class="panel-meta"><span class="tag"></span><span>IEC 61025</span></div>
+            <h3>Fault Tree Analysis</h3>
+            <p class="panel-lede">Start with the failure you do not want, then build the logic underneath it. The top event, gates and basic events stay connected to the component data.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>A top event, AND and OR gates, and basic events taken from the register or added directly.</p></div>
+              <div><h4>What comes out</h4><p>Top-event probability, the gate-by-gate contribution and a written explanation that can travel with the diagram.</p></div>
+            </div>
+            <p class="panel-foot">The same canvas controls as RBD: pan, undo, redo, autosave and export.</p>
+          </div>
+
+          <div class="module-panel" id="panel-wbl" role="tabpanel" aria-labelledby="tab-wbl" data-panel="wbl" hidden>
+            <div class="panel-meta"><span class="tag"></span><span>IEC 61649</span></div>
+            <h3>Weibull Analysis</h3>
+            <p class="panel-lede">Fit life data, check the confidence bounds and see what the failure behaviour means at a mission time you care about.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>Failure times and quantities, with suspended points. Worked examples for Annex B, Annex E and Weibayes are included.</p></div>
+              <div><h4>What comes out</h4><p>Shape and scale parameters, B-lives, confidence bounds, a probability plot and reliability at each mission time.</p></div>
+            </div>
+            <p class="panel-foot">Choose the estimation method, regression direction and whether to fit a third parameter. The plot and the numbers stay together.</p>
+          </div>
+
+          <div class="module-panel" id="panel-217" role="tabpanel" aria-labelledby="tab-217" data-panel="217" hidden>
+            <div class="panel-meta"><span class="tag"></span><span>MIL-HDBK-217F Notice 2</span></div>
+            <h3>RAM Prediction</h3>
+            <p class="panel-lede">A parts-stress prediction for electronic assemblies, with the part model, environment and temperature visible instead of buried in a factor table.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>Parts from the register or added by hand: resistors, capacitors, ICs, relays, connectors and the rest, each with its own stress inputs.</p></div>
+              <div><h4>What comes out</h4><p>Base failure rate, the π factors, part failure rate and each part's contribution to the total, plus the assembly MTBF.</p></div>
+            </div>
+            <p class="panel-foot">Set the environment, ambient temperature, temperature rise and mission time once for the assembly.</p>
+          </div>
+
+          <div class="module-panel" id="panel-fmeca" role="tabpanel" aria-labelledby="tab-fmeca" data-panel="fmeca" hidden>
+            <div class="panel-meta"><span class="tag"></span><span>EN 50126 matrix · MIL-STD-1629A</span></div>
+            <h3>FMEA / FMECA</h3>
+            <p class="panel-lede">Record how each item fails, what happens next, and how the risk lands on the EN 50126 matrix. Switch to FMECA when you need criticality numbers. THR and SIL derivation stay outside the tool.</p>
+            <div class="panel-cols">
+              <div><h4>What goes in</h4><p>Items and failure modes, causes, mission phase, local, next and end effects, detection and compensating provisions.</p></div>
+              <div><h4>What comes out</h4><p>Severity and frequency classes, the risk level and its acceptability, and the critical items that need attention.</p></div>
+            </div>
+            <p class="panel-foot">FMECA adds the MIL-STD-1629A Cm and Cr columns. FMEA exports leave them out.</p>
+          </div>
+
+          <div class="module-panel" id="panel-lccpm" role="tabpanel" aria-labelledby="tab-lccpm" data-panel="lccpm" hidden>
+            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>IEC 60300-3-3</span></div>
+            <h3>Life-cycle cost — preventive maintenance</h3>
+            <p class="panel-lede">A planned module. It will cost a preventive maintenance strategy over a chosen period, with labour, materials, support and downtime kept separate.</p>
+            <div class="panel-cols">
+              <div><h4>What will go in</h4><p>Task frequency, labour hours and rates, material cost, support and downtime, with a cost breakdown structure and discounting.</p></div>
+              <div><h4>What will come out</h4><p>NPV and equivalent annual cost, category and stage shares, and sensitivity scenarios for the assumptions that move the answer.</p></div>
+            </div>
+            <p class="panel-foot">Not in the current beta. The cost model is specified; the workbench is not built yet.</p>
+          </div>
+
+          <div class="module-panel" id="panel-lcccm" role="tabpanel" aria-labelledby="tab-lcccm" data-panel="lcccm" hidden>
+            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>IEC 60300-3-3</span></div>
+            <h3>Life-cycle cost — corrective maintenance</h3>
+            <p class="panel-lede">The corrective side of the same cost model: crews, parts, logistics, administrative delay, no-fault-found, callout and downtime.</p>
+            <div class="panel-cols">
+              <div><h4>What will go in</h4><p>Crew size and labour rate, parts per repair, downtime rate, logistic and administrative delay, scrap and replacement.</p></div>
+              <div><h4>What will come out</h4><p>Annual corrective cost, downtime cost, NPV and the comparison with the preventive strategy.</p></div>
+            </div>
+            <p class="panel-foot">Not in the current beta. It shares the cost engine and data model with the preventive module.</p>
+          </div>
+
+          <div class="module-panel" id="panel-spares" role="tabpanel" aria-labelledby="tab-spares" data-panel="spares" hidden>
+            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>Spares provisioning</span></div>
+            <h3>Spare Parts Analysis</h3>
+            <p class="panel-lede">Turn demand, repair time and lead time into a stock decision you can explain, rather than a round number with a safety factor on top.</p>
+            <div class="panel-cols">
+              <div><h4>What will go in</h4><p>Demand rate, repair and procurement lead time, pipeline stock, target fill rate and the cost of carrying spares.</p></div>
+              <div><h4>What will come out</h4><p>Poisson provisioning, reorder point, recommended stock level, fill rate and the life-cycle cost of the spares policy.</p></div>
+            </div>
+            <p class="panel-foot">Not in the current beta. The provisioning model is specified; the workbench is not built yet.</p>
+          </div>
+
+          <div class="module-panel" id="panel-rcil" role="tabpanel" aria-labelledby="tab-rcil" data-panel="rcil" hidden>
+            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>RCIL</span></div>
+            <h3>Reliability Critical Items List</h3>
+            <p class="panel-lede">A list of the items that matter most to reliability, with the controls, actions and evidence that keep them visible after the analysis is signed off.</p>
+            <div class="panel-cols">
+              <div><h4>What will go in</h4><p>Criticality criteria, item records, owners, controls, actions and links back to the models that identified them.</p></div>
+              <div><h4>What will come out</h4><p>A living list for design reviews, with the evidence attached and the open actions in one place.</p></div>
+            </div>
+            <p class="panel-foot">Not in the current beta. This is product direction, not a released feature.</p>
+          </div>
+
+          <div class="module-panel" id="panel-scil" role="tabpanel" aria-labelledby="tab-scil" data-panel="scil" hidden>
+            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>SCIL</span></div>
+            <h3>Safety Critical Items List</h3>
+            <p class="panel-lede">The safety counterpart to RCIL: the items that carry a safety claim, the assurance evidence behind them, and the actions still open.</p>
+            <div class="panel-cols">
+              <div><h4>What will go in</h4><p>Safety-critical item records, linked hazards, controls, evidence and action status.</p></div>
+              <div><h4>What will come out</h4><p>A reviewable list that connects the analysis to the assurance work without pretending to be the safety case.</p></div>
+            </div>
+            <p class="panel-foot">Not in the current beta. The safety case, THR and SIL derivation stay outside RAMSport.</p>
+          </div>
+        </div>
+      </div>
+      <noscript><p class="noscript-note">The module detail panels above need JavaScript. The list still shows what is available and what is planned.</p></noscript>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="exports">
+    <div class="wrap export-layout">
+      <div class="report-stack" role="group" aria-label="Example RBD report pages">
+        <div class="paper-sheet sheet-back-2" aria-hidden="true"></div>
+        <div class="paper-sheet sheet-back-1" aria-hidden="true"></div>
+        <div class="paper-sheet report-page">
+          <div class="report-head"><span>RBD calculation report</span><span>Line 1.rbd</span></div>
+          <p class="report-title">Passenger information availability</p>
+          <p class="report-sub">Line 1 / Communications / Passenger information</p>
+          <div class="report-diagram">
+            <svg viewBox="0 0 320 110" aria-hidden="true">
+              <g class="report-lines"><path d="M54 55H74"/><path d="M122 55H138V33H156"/><path d="M122 55H138V77H156"/><path d="M198 33H218V55H232"/><path d="M198 77H218V55"/></g>
+              <g class="report-block"><rect x="6" y="40" width="48" height="30" rx="3"/><text x="30" y="58">MMI</text></g>
+              <g class="report-block"><rect x="74" y="40" width="48" height="30" rx="3"/><text x="98" y="58">FOTS</text></g>
+              <g class="report-block"><rect x="156" y="18" width="42" height="30" rx="3"/><text x="177" y="36">SRV A</text></g>
+              <g class="report-block"><rect x="156" y="62" width="42" height="30" rx="3"/><text x="177" y="80">SRV B</text></g>
+              <g class="report-block accent"><rect x="232" y="40" width="60" height="30" rx="3"/><text x="262" y="58">OUTPUT</text></g>
+            </svg>
+          </div>
+          <div class="report-table">
+            <div class="report-row report-row-head"><span>Block</span><span>λ</span><span>A</span></div>
+            <div class="report-row"><span>Station MMI</span><span>20.0</span><span>0.999920</span></div>
+            <div class="report-row"><span>FOTS network</span><span>40.0</span><span>0.999840</span></div>
+            <div class="report-row"><span>Servers A + B</span><span>0.005</span><span>0.999999</span></div>
+            <div class="report-row"><span>Display and PA</span><span>30.0</span><span>0.999880</span></div>
+          </div>
+          <div class="report-explanation">
+            <span>Explanation</span>
+            <p>The system availability is the product of the four block availabilities. The server group contributes 2λ²t<sub>r</sub> to the failure rate.</p>
+          </div>
+          <div class="report-foot"><span>RAMSport · Beta</span><span>Page 1 of 3</span></div>
+        </div>
+        <span class="tag tag-paper report-tag">PDF</span>
+      </div>
+
+      <div class="export-copy">
+        <p class="section-label"><span aria-hidden="true"></span>The review pack</p>
+        <h2>The report is part of the job.</h2>
+        <p>A calculation that stays on screen is not much use in a design review. Every workbench exports a report: the model, the table and the written explanation, in PDF, Word or PowerPoint. The spreadsheet carries the data.</p>
+        <ul class="format-list">
+          <li><span class="file-ext">PDF</span><div><strong>Print-ready report</strong><p>Diagram, calculation table and derivation in one document.</p></div></li>
+          <li><span class="file-ext">DOCX</span><div><strong>Word report</strong><p>The same content, ready for comments, signatures and your template.</p></div></li>
+          <li><span class="file-ext">PPTX</span><div><strong>PowerPoint slides</strong><p>The diagram stays editable as PowerPoint objects, not a flat image.</p></div></li>
+          <li><span class="file-ext">XLSX</span><div><strong>Spreadsheet</strong><p>The register and results as sheets you can sort, chart or hand over.</p></div></li>
+        </ul>
+        <p class="small-note">Exports use the current model. Nothing is copied by hand or retyped into a template.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-dark" id="security">
+    <div class="wrap security-layout">
+      <div class="security-copy">
+        <p class="section-label section-label-light"><span aria-hidden="true"></span>Where it runs</p>
+        <h2>Your files do not need to leave your side.</h2>
+        <p class="lede-light">RAMSport is server-backed. The browser holds a signed session cookie and nothing else: no project data in local storage, no second copy in the browser. Accounts and projects stay on the server you run. Document bodies can also sit in your organisation's approved Google Drive or OneDrive.</p>
+        <dl class="security-facts">
+          <div><dt>In the browser</dt><dd>A signed, HttpOnly session cookie. Project data is not written to localStorage, sessionStorage or IndexedDB.</dd></div>
+          <div><dt>On the server</dt><dd>Every record is keyed to the signed-in account. Ownership comes from the session, not from anything the page sends.</dd></div>
+          <div><dt>In storage</dt><dd>MongoDB when configured, or a filesystem store for a single-machine install. Document bodies can live in Google Drive or OneDrive for approved cloud accounts.</dd></div>
+          <div><dt>Access</dt><dd>An administrator creates accounts. Google and Microsoft sign-in can be enabled for subscribers, but holding a cloud account does not grant access on its own.</dd></div>
+        </dl>
+      </div>
+
+      <div class="security-diagram" role="group" aria-label="RAMSport deployment path">
+        <div class="deploy-node">
+          <span class="deploy-label">Browser</span>
+          <strong>Signed session only</strong>
+          <small>HttpOnly cookie · no project data</small>
+        </div>
+        <div class="deploy-link"><span aria-hidden="true"></span><small>HTTPS</small></div>
+        <div class="deploy-node">
+          <span class="deploy-label">Node.js host</span>
+          <strong>/api route handler</strong>
+          <small>Session · ownership · validation</small>
+        </div>
+        <div class="deploy-link"><span aria-hidden="true"></span><small>server-side</small></div>
+        <div class="deploy-node deploy-store">
+          <span class="deploy-label">Your storage</span>
+          <strong>MongoDB or filesystem</strong>
+          <small>Projects · documents · accounts · audit</small>
+        </div>
+        <p class="deploy-note">Static hosting is not enough. The API needs a Node.js host and durable storage.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="scope">
+    <div class="wrap">
+      <div class="section-head">
+        <p class="section-label"><span aria-hidden="true"></span>Scope</p>
+        <h2>It is analysis software, not a certificate.</h2>
+        <p class="section-lede">The calculations are implemented. The assurance argument is still yours. Here is the short version of what RAMSport covers and where it stops.</p>
+      </div>
+
+      <div class="scope-table-wrap">
+        <table class="scope-table">
+          <caption class="sr-only">RAMSport standards coverage</caption>
+          <thead><tr><th scope="col">Method</th><th scope="col">Status</th><th scope="col">What that means</th></tr></thead>
+          <tbody>
+            <tr><td data-label="Method"><strong>IEC 61078</strong><span>Reliability block diagrams</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Series, parallel, voting and reusable groups, with MTBF and availability in the explanation.</td></tr>
+            <tr><td data-label="Method"><strong>IEC 61025</strong><span>Fault tree analysis</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Gates, top-event evaluation and a gate-by-gate explanation.</td></tr>
+            <tr><td data-label="Method"><strong>IEC 61649</strong><span>Weibull analysis</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Life data, suspensions, confidence bounds, B-lives and mission-time reliability.</td></tr>
+            <tr><td data-label="Method"><strong>MIL-HDBK-217F Notice 2</strong><span>RAM prediction</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Parts-stress prediction, part models, π factors and per-part contributions.</td></tr>
+            <tr><td data-label="Method"><strong>MIL-STD-1629A</strong><span>FMECA criticality</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Cm and Cr columns inside the FMECA view. FMEA exports leave them out.</td></tr>
+            <tr><td data-label="Method"><strong>EN 50126-1:2017</strong><span>Railway RAMS</span></td><td data-label="Status"><span class="status status-partial"><i aria-hidden="true"></i>Partial</span></td><td data-label="What that means">Severity, frequency and the risk matrix.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="scope-note">This is the short version. The full compliance matrix records each clause, the supporting evidence and the gaps. Ask for it when you need it for a bid or an audit.</p>
+    </div>
+  </section>
+
+  <section class="section section-faq" id="faq">
+    <div class="wrap faq-layout">
+      <div class="faq-intro">
+        <p class="section-label"><span aria-hidden="true"></span>Questions</p>
+        <h2>Questions we get asked.</h2>
+        <p>If yours is not here, ask it directly. A short answer is more useful than a brochure.</p>
+        <a class="text-link" href="#contact">Ask a question</a>
+      </div>
+      <div class="faq-list">
+        <details>
+          <summary><span>Is RAMSport a certified tool?</span></summary>
+          <div class="faq-answer"><p>No. It implements published methods and keeps the calculation traceable. Certification is about your process, your evidence and independent assessment. Use RAMSport as part of that case, not as a substitute for it.</p></div>
+        </details>
+        <details>
+          <summary><span>Can we run it on our own infrastructure?</span></summary>
+          <div class="faq-answer"><p>Yes. It needs a Node.js host and MongoDB, or the filesystem store for a single-machine install. Static hosting will not work because the API route has to run. We can walk through the deployment with your IT team.</p></div>
+        </details>
+        <details>
+          <summary><span>Where do project files live?</span></summary>
+          <div class="faq-answer"><p>On the server, in the account that created them. When cloud sign-in is enabled, engineering files can live in the subscriber's own Google Drive or OneDrive folder. The browser only holds a signed session cookie.</p></div>
+        </details>
+        <details>
+          <summary><span>Can we import the component data we already have?</span></summary>
+          <div class="faq-answer"><p>Yes. The Data Register imports CSV, with the header row mapped to the register columns. Once the rows are in, the workbenches use them directly. There is no live link to an existing Excel workbook, so the register becomes the copy your models read.</p></div>
+        </details>
+        <details>
+          <summary><span>Does it work on a phone, or offline?</span></summary>
+          <div class="faq-answer"><p>RAMSport loads in a phone browser, but drawing and editing a model is built for a desktop or a large tablet with a mouse. It is not an offline application: the browser talks to the server for projects and documents.</p></div>
+        </details>
+        <details>
+          <summary><span>Why is it still in beta?</span></summary>
+          <div class="faq-answer"><p>The six modules calculate and export. The interface, storage model, calculations and report layouts may still change before general release. A pilot is the honest way to find out whether the current build fits your process.</p></div>
+        </details>
+        <details>
+          <summary><span>How does access work?</span></summary>
+          <div class="faq-answer"><p>An administrator creates accounts and decides who is a subscriber. Google and Microsoft sign-in can be enabled for approved accounts, but having a Google or Microsoft account does not grant access by itself. Get in touch and we will explain the options for your team.</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="contact" id="contact">
+    <div class="wrap contact-layout">
+      <div class="contact-copy">
+        <p class="section-label section-label-light"><span aria-hidden="true"></span>Contact</p>
+        <h2>Discuss your RAMS work with the RAMSport team.</h2>
+        <p class="lede-light">Tell us what you are assessing and where the current workflow hurts. We will reply with a straight answer on fit, access and what a pilot would involve.</p>
+      </div>
+
+      <form class="contact-form" data-contact-form>
+        <div class="field-row">
+          <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" minlength="2" maxlength="80" required></label>
+          <label class="field"><span>Organisation</span><input type="text" name="organisation" autocomplete="organization" maxlength="120"></label>
+        </div>
+        <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+        <label class="field"><span>How can we help?</span><textarea name="query" rows="5" minlength="10" maxlength="3000" required></textarea></label>
+        <button class="btn btn-green" type="submit" data-submit>Send enquiry</button>
+        <p class="form-status" role="status" aria-live="polite" data-form-status></p>
+        <p class="form-note">We will email you a copy of your enquiry and use your details to respond.</p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a class="brand brand-light" href="#top">
+          <img class="brand-mark" src="/website/assets/img/ramsport-logo.png" alt="" width="42" height="42">
+          <span class="brand-word">RAMSport</span>
+          <span class="sr-only">home</span>
+        </a>
+        <p class="footer-tagline">One port for every RAMS engineering activity.</p>
+        <span class="tag tag-footer"></span>
+      </div>
+      <div class="footer-col">
+        <h3>Product</h3>
+        <a href="#register">The register</a>
+        <a href="#method">Workbench</a>
+        <a href="#modules">Modules</a>
+        <a href="#exports">Exports</a>
+      </div>
+      <div class="footer-col">
+        <h3>Methods</h3>
+        <span>IEC 61078</span>
+        <span>IEC 61025</span>
+        <span>IEC 61649</span>
+        <span>MIL-HDBK-217F</span>
+        <span>EN 50126-1</span>
+      </div>
+      <div class="footer-col">
+        <h3>Access</h3>
+        <a href="/login" data-app-link>Sign in</a>
+        <a href="#scope">Scope and standards</a>
+        <a href="#faq">FAQ</a>
+        <a href="#contact">Contact</a>
+        <a href="/website/ramsport-capabilities.pdf">Capability statement (PDF)</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2026 RAMSport. Calculations, exports and storage may change before general release.</p>
+      <a href="#top">Back to top</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  document.documentElement.classList.remove('no-js');
+  document.documentElement.classList.add('js');
+</script>
+<script src="/website/assets/js/site.js" defer onerror="document.documentElement.classList.add('no-js')"></script>
+</body>
+</html>

@@ -39,6 +39,9 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   // The PostgreSQL driver is a Node package; keep it out of the bundler.
   serverExternalPackages: ["pg"],
+  async rewrites() {
+    return [{ source: "/robots.txt", destination: "/website/robots.txt" }];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

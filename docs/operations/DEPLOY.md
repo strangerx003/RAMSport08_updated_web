@@ -8,7 +8,7 @@ snapshots are stored on the server; the browser only holds an HttpOnly session c
 
 - Node.js 20 or newer
 - npm 10 or newer
-- A MongoDB database for production (`MONGODB_URI`), or a persistent disk for the
+- A PostgreSQL database for production (`DATABASE_URL`), or a persistent disk for the
   filesystem fallback
 
 ## Local production build
@@ -19,7 +19,7 @@ npm run build
 npm run start
 ```
 
-The app is served at <http://localhost:3000/>. Without `MONGODB_URI` it writes to
+The app is served at <http://localhost:3000/>. Without `DATABASE_URL` it writes to
 `.ramsport-data/`; that is fine for a single machine but not for a serverless host.
 
 ## Vercel
@@ -29,8 +29,7 @@ The app is served at <http://localhost:3000/>. Without `MONGODB_URI` it writes t
 3. Keep the detected framework as **Next.js**.
 4. Build command: `npm run build`. Install command: `npm ci`.
 5. Add environment variables:
-   - `MONGODB_URI` ? required for durable storage.
-   - `MONGODB_DATABASE` ? optional, defaults to `ramsport`.
+   - `DATABASE_URL` ? required for durable storage.
    - `RAMSPORT_SESSION_SECRET` ? recommended, at least 32 characters.
 6. Deploy.
 
@@ -46,24 +45,23 @@ Apply `render.yaml` or create a **Web Service**:
 - Build command: `npm ci && npm run build`
 - Start command: `npm run start -- -p $PORT`
 - Health check path: `/api/health`
-- Environment: `MONGODB_URI`, `RAMSPORT_SESSION_SECRET`
+- Environment: `DATABASE_URL`, `RAMSPORT_SESSION_SECRET`
 
 Render supplies `PORT`; the start command passes it to `next start`. The free plan does not
-provide a persistent disk, so MongoDB is required there.
+provide a persistent disk, so PostgreSQL is required there.
 
 ## Static hosts and GitHub Pages
 
 A static export cannot serve the `/api/*` route handler, so this build is not compatible
-with GitHub Pages, `output: "export"` or a static-site plan. Use a Node.js host plus MongoDB
+with GitHub Pages, `output: "export"` or a static-site plan. Use a Node.js host plus PostgreSQL
 instead.
 
 ## Data and backups
 
 Workspace data is stored on the server:
 
-- **MongoDB**: database `ramsport` (or `MONGODB_DATABASE`), collection `records`. Each record
-  is one JSON document with a namespaced `_id`, a `version` for optimistic concurrency and an
-  `updatedAt` timestamp. Back up the database with your normal MongoDB tooling.
+- **PostgreSQL**: the `ramsport_records` table stores a namespaced key, JSON value,
+  version, revision and update timestamp. Back up the database with your normal PostgreSQL tooling.
 - **Filesystem**: one JSON file per record under `RAMSPORT_DATA_DIR/records/`, written with
   an atomic rename. Back up that directory.
 

@@ -9,11 +9,11 @@ localStorage, sessionStorage or IndexedDB.
 
 | Driver | Selected when | Notes |
 |---|---|---|
-| MongoDB | `MONGODB_URI` is set | Production. Survives redeploys and works across instances. |
-| Filesystem | `MONGODB_URI` is unset | Development / single machine. Atomic JSON files under `RAMSPORT_DATA_DIR`. |
+| PostgreSQL | `DATABASE_URL` is set | Production. Survives redeploys and works across instances. |
+| Filesystem | `DATABASE_URL` is unset | Development / single machine. Atomic JSON files under `RAMSPORT_DATA_DIR`. |
 
-Both drivers store whole JSON documents keyed by a namespaced string. MongoDB uses a
-`version` field for optimistic concurrency; the filesystem driver serialises writes per key
+Both drivers store whole JSON documents keyed by a namespaced string. PostgreSQL uses
+version and revision fields for optimistic concurrency; the filesystem driver serialises writes per key
 and replaces files with an atomic rename.
 
 ## Records

@@ -5,8 +5,9 @@ Owner: product maintainer
 Review: required for each production release
 
 This plan defines pragmatic software quality controls for RAMSport. It supports an
-ISO 9001-style quality system and software lifecycle practices, but does not by itself
-establish certification or full conformity with any engineering standard.
+ISO 9001-style quality system and software lifecycle practices. The product quality
+review against ISO/IEC 25010:2023 is recorded in [PRODUCT_QUALITY.md](PRODUCT_QUALITY.md).
+These records do not establish certification or full conformity with any standard.
 
 ## Controlled sources
 

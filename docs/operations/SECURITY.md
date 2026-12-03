@@ -10,8 +10,8 @@ The trust boundary is the Next.js `/api/*` route handler. It resolves the sessio
 loads the account from the server directory and derives the owner account id from that
 session. Request bodies and query strings never choose the account.
 
-The filesystem fallback (used when `MONGODB_URI` is unset) trusts the host's disk. Protect
-that directory and the MongoDB credentials at the operating-system level.
+The filesystem fallback (used when `DATABASE_URL` is unset) trusts the host's disk. Protect
+that directory and the PostgreSQL credentials at the operating-system level.
 
 ## Implemented controls
 
@@ -42,7 +42,7 @@ that directory and the MongoDB credentials at the operating-system level.
 
 ## Storage
 
-- Primary store: MongoDB database `ramsport`, collection `records`.
+- Primary store: PostgreSQL table `ramsport_records`.
 - Fallback: atomic JSON files under `RAMSPORT_DATA_DIR/records/`.
 - Session state: signed `ramsport_session` cookie only. No localStorage, sessionStorage or
   IndexedDB is used for application data.
@@ -52,11 +52,11 @@ that directory and the MongoDB credentials at the operating-system level.
 
 - Serve the app over HTTPS. The security headers include HSTS, but a host that terminates
   TLS must forward the request as HTTPS.
-- Set `MONGODB_URI` in production. The filesystem fallback is not durable on serverless
+- Set `DATABASE_URL` in production. The filesystem fallback is not durable on serverless
   hosts and the server logs a warning when it is used there.
 - Set `RAMSPORT_SESSION_SECRET` to a random value of at least 32 characters. Rotating it
   signs every user out.
-- Restrict network access to the MongoDB cluster and use a least-privilege database user.
+- Restrict network access to PostgreSQL and use a least-privilege database user.
 - Back up the database or the data directory; there is no built-in backup job.
 - Do not add third-party scripts to the page. The CSP allows inline scripts because Next.js
   hydrates the app with them; adding remote scripts would weaken the boundary further.

@@ -14,6 +14,7 @@ import { DEFAULT_LCC_INPUTS } from "@/engine/lcc";
 import { DEFAULT_SPARES_INPUTS } from "@/engine/spares";
 import { createPassword, newAccountId, verifyHash } from "./crypto";
 import { createHash, randomBytes } from "node:crypto";
+import { ContactError, submitContact, type ContactEnquiry } from "./contact";
 import {
   clearSessionCookie,
   createSessionToken,
@@ -60,7 +61,7 @@ function json(payload: unknown, status = 200, headers?: Record<string, string>):
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof ApiError) return json({ error: error.message }, error.status);
+  if (error instanceof ApiError || error instanceof ContactError) return json({ error: error.message }, error.status);
   if (error instanceof StorageWriteError) return json({ error: error.message }, 507);
   console.error("[RAMSport] Unhandled API error", error);
   return json({ error: "The server could not complete the request." }, 500);
@@ -994,43 +995,6 @@ async function deleteUser(accountId: string, actor: StoredUser): Promise<Respons
   await removeRecord(rowKey("audit", removed.accountId)).catch(() => undefined);
   await appendAudit(actor, "admin.user.delete", removed.username);
   return json({ ok: true });
-}
-
-type ContactEnquiry = { id: string; name: string; organisation: string; email: string; query: string; createdAt: string; status: "new" };
-const contactAttempts = new Map<string, number>();
-const disposableDomains = new Set(["mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com"]);
-
-async function submitContact(request: Request): Promise<Response> {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const lastAttempt = contactAttempts.get(forwarded) ?? 0;
-  if (Date.now() - lastAttempt < 30_000) throw new ApiError(429, "Please wait before sending another enquiry.");
-  const payload = await request.json().catch(() => null) as Record<string, unknown> | null;
-  const name = String(payload?.name ?? "").trim().slice(0, 80);
-  const organisation = String(payload?.organisation ?? "").trim().slice(0, 120);
-  const email = String(payload?.email ?? "").trim().toLowerCase().slice(0, 254);
-  const query = String(payload?.query ?? "").trim().slice(0, 3000);
-  if (name.length < 2) throw badRequest("Please enter your name.");
-  if (query.length < 10) throw badRequest("Please provide a little more detail about your enquiry.");
-  const match = email.match(/^[^\s@]+@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/i);
-  if (!match || disposableDomains.has(match[1])) throw badRequest("Please use a valid business or personal email address.");
-  try {
-    const lookup = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(match[1])}&type=MX`, { headers: { accept: "application/dns-json" }, signal: AbortSignal.timeout(4000) });
-    const dns = await lookup.json() as { Status?: number; Answer?: unknown[] };
-    if (!lookup.ok || dns.Status !== 0 || !dns.Answer?.length) throw new Error("no mail exchange");
-  } catch {
-    throw badRequest("That email domain does not appear able to receive mail. Please check the address.");
-  }
-  contactAttempts.set(forwarded, Date.now());
-  const enquiry: ContactEnquiry = { id: randomBytes(12).toString("hex"), name, organisation, email, query, createdAt: nowIso(), status: "new" };
-  const enquiries = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
-  await writeRecord("contact-enquiries", [enquiry, ...enquiries].slice(0, 500));
-
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const recipient = process.env.RAMSPORT_CONTACT_RECIPIENT?.trim();
-  if (apiKey && recipient) {
-    await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" }, body: JSON.stringify({ from: process.env.RAMSPORT_CONTACT_SENDER || "RAMSport <onboarding@resend.dev>", to: [recipient], reply_to: email, subject: `RAMSport enquiry from ${name}`, text: `Name: ${name}\nOrganisation: ${organisation || "Not provided"}\nEmail: ${email}\n\n${query}` }) }).catch(() => undefined);
-  }
-  return json({ ok: true }, 201);
 }
 
 /* -------------------------------------------------------------------------- */
