@@ -64,7 +64,15 @@ async function postgres(): Promise<PostgresClient> {
       const { default: { Pool } } = await import("pg");
       // Each Vercel instance has its own pool; keep one client per instance when
       // using a serverless PostgreSQL pooler such as Supabase Supavisor.
-      const pool = new Pool({ connectionString: POSTGRES_URL, max: 1, connectionTimeoutMillis: 8_000 });
+      const connectionUrl = new URL(POSTGRES_URL);
+      // Supabase's Vercel integration supplies sslmode=require. Current pg
+      // interprets that as verify-full, which fails against the pooler's
+      // project-specific CA. libpq compatibility retains encrypted TLS while
+      // the project CA is not installed in the function environment.
+      if (connectionUrl.hostname.endsWith(".pooler.supabase.com") && connectionUrl.searchParams.get("sslmode") === "require") {
+        connectionUrl.searchParams.set("uselibpqcompat", "true");
+      }
+      const pool = new Pool({ connectionString: connectionUrl.toString(), max: 1, connectionTimeoutMillis: 8_000 });
       // Fresh server instances can race while creating PostgreSQL's internal
       // catalog entries. A duplicate-object result still means the table now
       // exists, so continue with the shared schema rather than failing startup.
