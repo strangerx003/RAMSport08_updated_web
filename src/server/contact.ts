@@ -1,6 +1,7 @@
 /** Public contact validation and email delivery. No authenticated workspace access. */
 import { randomBytes } from "node:crypto";
 import { readRecord, writeRecord } from "./store";
+import { mailConfigured, sendMail } from "./mail";
 
 export class ContactError extends Error {
   constructor(public status: number, message: string) {
@@ -37,29 +38,17 @@ export async function submitContact(request: Request): Promise<Response> {
   } catch {
     throw contactBadRequest("That email domain does not appear able to receive mail. Please check the address.");
   }
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  const sender = process.env.RAMSPORT_CONTACT_SENDER?.trim();
-  if (!apiKey || !sender) throw new ContactError(503, "Contact email is temporarily unavailable. Please try again later.");
+  if (!mailConfigured()) throw new ContactError(503, "Contact email is temporarily unavailable. Please try again later.");
   contactAttempts.set(forwarded, Date.now());
   const enquiry: ContactEnquiry = { id: randomBytes(12).toString("hex"), name, organisation, email, query, createdAt: new Date().toISOString(), status: "new" };
   const recipient = "rams.port905@gmail.com";
   const message = `Name: ${name}\nOrganisation: ${organisation || "Not provided"}\nEmail: ${email}\n\nEnquiry:\n${query}`;
-  let delivery: Response;
   try {
-    delivery = await fetch("https://api.resend.com/emails/batch", {
-      method: "POST",
-      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json", "idempotency-key": `ramsport-contact-${enquiry.id}` },
-      body: JSON.stringify([
-        { from: sender, to: [recipient], reply_to: email, subject: `RAMSport enquiry from ${name}`, text: message },
-        { from: sender, to: [email], reply_to: recipient, subject: "Your RAMSport enquiry", text: `Dear ${name},\n\nThank you for contacting RAMSport. We have received your enquiry and will respond to you by email.\n\nYour message:\n${query}\n\nKind regards,\nThe RAMSport team` },
-      ]),
-      signal: AbortSignal.timeout(10000),
-    });
+    await sendMail(recipient, `RAMSport enquiry from ${name}`, message, email);
+    await sendMail(email, "Your RAMSport enquiry", `Dear ${name},\n\nThank you for contacting RAMSport. We have received your enquiry and will respond to you by email.\n\nYour message:\n${query}\n\nKind regards,\nThe RAMSport team`, recipient);
   } catch {
     throw new ContactError(503, "We could not send your enquiry. Please try again later.");
   }
-  const deliveryResult = await delivery.json().catch(() => null) as { data?: { id?: string }[] } | null;
-  if (!delivery.ok || deliveryResult?.data?.length !== 2) throw new ContactError(503, "We could not send your enquiry. Please try again later.");
   const enquiries = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
   await writeRecord("contact-enquiries", [enquiry, ...enquiries].slice(0, 500));
   return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });

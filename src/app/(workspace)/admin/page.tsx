@@ -110,11 +110,11 @@ function AdminContent() {
     event.preventDefault(); setNotice(""); setBusy(true);
     try {
       const response = await fetch("/api/admin/subscribers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: subscriberEmail }) });
-      const result = await response.json() as { access?: SubscriberAccess; error?: string };
+      const result = await response.json() as { access?: SubscriberAccess; emailSent?: boolean; error?: string };
       if (!response.ok || !result.access) throw new Error(result.error || "Subscriber access could not be added.");
       setSubscribers(current => [...current.filter(item => item.emailKey !== result.access!.emailKey), result.access!]);
       setSubscriberEmail("");
-      setNotice(`${result.access.email} can now sign in with ${result.access.provider === "google" ? "Google" : result.access.provider === "microsoft" ? "Microsoft" : "their cloud provider"}.`);
+      setNotice(`${result.access.email} can now sign in with Google or Microsoft. ${result.emailSent ? "Access instructions were emailed." : "Email was not sent; share the login page with this user."}`);
     } catch (issue) { notifyError(issue instanceof Error ? issue.message : "Subscriber access could not be added."); } finally { setBusy(false); }
   }
 
@@ -136,7 +136,7 @@ function AdminContent() {
         <div className="admin-users-grid">
           <section className="admin-users-card">
             <h2>Add a user</h2>
-            <p className="admin-hint">These credentials sign in to the RAMSport workspace.</p>
+            <p className="admin-hint">Create a separate username and password for shared account access. Store and share the credentials securely.</p>
             {notice && <div className="admin-success" role="status">{notice}</div>}
             <form onSubmit={addUser}>
               <label>Username
@@ -151,7 +151,7 @@ function AdminContent() {
           </section>
           <section className="admin-users-card">
             <h2>Cloud subscribers <span className="admin-role">{subscribers.length}</span></h2>
-            <p className="admin-hint">After payment, authorize the exact email address. Only listed subscribers can sign in with Google or Microsoft and use their own cloud storage.</p>
+            <p className="admin-hint">Approve the user's exact email address. They sign in with their normal Google or Microsoft account and keep project files in their own Drive or OneDrive. Access instructions are emailed when mail delivery is configured.</p>
             <form onSubmit={authorizeCloudSubscriber}>
               <label>Subscriber email<input type="email" value={subscriberEmail} onChange={event => setSubscriberEmail(event.target.value)} placeholder="customer@example.com" autoComplete="email" required/></label>
               <button className="primary-button" type="submit" disabled={busy}>{busy ? "Authorizing…" : "Authorize subscriber"} <Icons.plus/></button>

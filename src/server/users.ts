@@ -25,9 +25,8 @@ const USERS_KEY = "users";
 const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 /**
- * The built-in accounts keep the verifiers issued by the original backend, so
- * `siva905` and `test` sign in exactly as before. `user` / `user` is the simple
- * standard account for shared workstations.
+ * Keep the original administrator account for initial setup. Standard accounts
+ * must be created by an administrator and persisted in the account directory.
  */
 const SEED_USERS: StoredUser[] = [
   {
@@ -37,28 +36,6 @@ const SEED_USERS: StoredUser[] = [
     role: "admin",
     passwordSalt: "lzBP1OQ/LvtNK4defDCFcA==",
     passwordHash: "UhWHVDm6kJ2LvamLVGFDkCid8tH1otr+KqHwAp4CvkY=",
-    active: true,
-    createdAt: SEED_DATE,
-    createdBy: "system",
-  },
-  {
-    accountId: "test-user",
-    username: "test",
-    usernameKey: "test",
-    role: "user",
-    passwordSalt: "esMYJMh/zQkj2KHRZTWL1w==",
-    passwordHash: "+d5I9PdZv6yM/9CAY/KuOTzwhdca0fg4LYjNI+FzAJw=",
-    active: true,
-    createdAt: SEED_DATE,
-    createdBy: "system",
-  },
-  {
-    accountId: "standard-user",
-    username: "user",
-    usernameKey: "user",
-    role: "user",
-    passwordSalt: "byyEtYAXGej1I0vEeKsEbA==",
-    passwordHash: "HmtnVvMDMZFyTEVeXctOwA4v4Ot/y4/38rql0doYUrg=",
     active: true,
     createdAt: SEED_DATE,
     createdBy: "system",
@@ -81,10 +58,9 @@ function sanitiseUsers(value: unknown): StoredUser[] {
 
 function withBuiltIns(users: StoredUser[]) {
   const merged: StoredUser[] = users
-    .filter(user => user.usernameKey !== "siva905" && user.usernameKey !== "test")
+    .filter(user => user.usernameKey !== "siva905" && user.createdBy !== "system")
     .map(user => ({ ...user, role: "user" as const }));
   merged.push({ ...SEED_USERS[0] });
-  merged.push({ ...SEED_USERS[1] });
   return merged;
 }
 
@@ -132,7 +108,10 @@ export async function upsertCloudUser(email: string, provider: "google" | "micro
   let result!: StoredUser;
   await updateUsers(users => {
     const existing = users.find(user => user.usernameKey === usernameKey);
-    if (existing) { existing.provider = provider; existing.active = true; result = existing; return result; }
+    if (existing) {
+      if (!existing.provider) throw new Error("This email is already assigned to a password account. Ask the administrator to use a separate username.");
+      existing.provider = provider; existing.active = true; result = existing; return result;
+    }
     result = { accountId: `cloud-${provider}-${Buffer.from(usernameKey).toString("base64url").slice(0, 48)}`, username, usernameKey, role: "user", provider, active: true, createdAt: new Date().toISOString(), createdBy: "cloud-sign-in" };
     users.push(result); return result;
   });

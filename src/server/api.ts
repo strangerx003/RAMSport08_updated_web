@@ -28,6 +28,7 @@ import { authoriseUrl, cloudIdentity, exchangeCode } from "./cloud-provider";
 import { acceptInvitation, authorizeSubscriber, cloudStatus, createInvitation, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, validateInvitation, type CloudProvider } from "./cloud-auth";
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
+import { mailConfigured, sendMail } from "./mail";
 import { mutateRecord, readRecord, removeRecord, StorageWriteError, usingPostgres, writeRecord } from "./store";
 import {
   findUserByAccountId,
@@ -520,14 +521,14 @@ async function login(request: Request): Promise<Response> {
   }, 200, { "set-cookie": sessionCookie(token, request) });
 }
 
-type OAuthPending = { state: string; verifier: string; invitation?: string; provider: CloudProvider };
+type OAuthPending = { state: string; verifier: string; invitation?: string; provider: CloudProvider; connectAccountId?: string };
 const OAUTH_COOKIE = "ramsport_oauth";
 
 function redirect(path: string, request: Request, cookie?: string) {
   return new Response(null, { status: 302, headers: { location: new URL(path, request.url).toString(), ...(cookie ? { "set-cookie": cookie } : {}) } });
 }
 
-async function startCloudLogin(request: Request, provider: CloudProvider): Promise<Response> {
+async function startCloudLogin(request: Request, provider: CloudProvider, connectUser?: StoredUser): Promise<Response> {
   if (!oauthConfigured(provider)) return redirect(`/login?error=${encodeURIComponent(`${provider === "google" ? "Google" : "Microsoft"} sign-in is not available yet. Please contact the administrator.`)}`, request);
   const invitationToken = new URL(request.url).searchParams.get("invite");
   const invitation = invitationToken ? await validateInvitation(invitationToken) : null;
@@ -535,7 +536,7 @@ async function startCloudLogin(request: Request, provider: CloudProvider): Promi
   if (invitation?.provider && invitation.provider !== provider) throw new ApiError(403, `This email account uses ${invitation.provider === "google" ? "Google Drive" : "Microsoft OneDrive"}.`);
   const state = randomBytes(24).toString("base64url"), verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
-  const pending: OAuthPending = { state, verifier, ...(invitationToken ? { invitation: invitationToken } : {}), provider };
+  const pending: OAuthPending = { state, verifier, ...(invitationToken ? { invitation: invitationToken } : {}), ...(connectUser ? { connectAccountId: connectUser.accountId } : {}), provider };
   return new Response(null, { status: 302, headers: { location: authoriseUrl(request, provider, state, challenge), "set-cookie": transientCookie(OAUTH_COOKIE, Buffer.from(JSON.stringify(pending)).toString("base64url"), request) } });
 }
 
@@ -547,6 +548,14 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
   if (!pending || pending.provider !== provider || pending.state !== query.get("state") || !query.get("code")) throw new ApiError(403, "The sign-in request has expired. Please start again from the login page.");
   const tokens = await exchangeCode(request, provider, query.get("code")!, pending.verifier);
   const connection = await cloudIdentity(provider, tokens);
+  if (pending.connectAccountId) {
+    const user = await requireUser(request);
+    if (user.accountId !== pending.connectAccountId || user.provider) throw new ApiError(403, "This cloud connection request is no longer valid.");
+    await saveCloudConnection(user.accountId, connection);
+    for (const folder of ["Projects", "Autosave"]) { try { await createCloudFolder(connection, folder); } catch { /* Existing folders are expected on reconnect. */ } }
+    await appendAudit(user, "cloud.connect", provider);
+    return redirect("/dashboard", request);
+  }
   if (pending.invitation && !await validateInvitation(pending.invitation, connection.email)) return redirect("/unauthorized", request);
   if (!await isSubscriberAuthorized(connection.email)) return redirect("/unauthorized", request);
   const user = await upsertCloudUser(connection.email, provider); await saveCloudConnection(user.accountId, connection);
@@ -583,8 +592,15 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
   }
   let access;
   try { access = await authorizeSubscriber(email, user.username, payload?.expiresAt); } catch (error) { throw badRequest(error instanceof Error ? error.message : "Access could not be authorized."); }
+  let emailSent = false;
+  if (mailConfigured()) {
+    try {
+      await sendMail(access.email, "Your RAMSport access is ready", `Hello,\n\nYour email address has been approved for RAMSport. Visit ${new URL("/login", request.url)} and choose Continue with Google or Continue with Microsoft using this same email address. Use your usual Google or Microsoft account password on your provider's sign-in page; RAMSport does not send or store that password. Your project files stay in your own Google Drive or OneDrive.\n\nIf you were not expecting this email, please contact rams.port905@gmail.com.\n\nRAMSport`);
+      emailSent = true;
+    } catch { /* Approval remains valid; the admin sees the delivery status. */ }
+  }
   await appendAudit(user, "subscriber.authorize", email);
-  return json({ access }, 201);
+  return json({ access, emailSent }, 201);
 }
 
 function logout(request: Request): Response {
@@ -593,10 +609,17 @@ function logout(request: Request): Response {
 
 async function listFiles(user: StoredUser): Promise<Response> {
   const connection = await loadCloudConnection(user.accountId);
-  const map = connection ? await listCloudFiles(connection) : await loadFiles(user.accountId);
+  if (!connection) return json({ storage: "unconnected", root: "project", entries: [], recent: [], stats: { projects: 0, files: 0, bytes: 0 } });
+  const map = await listCloudFiles(connection);
   const entries = buildTree(map);
   const recent = flattenFiles(entries).slice(0, 12);
-  return json({ storage: connection ? connection.provider : "server", root: "project", entries, recent, stats: storageStats(map) });
+  return json({ storage: connection.provider, root: "project", entries, recent, stats: storageStats(map) });
+}
+
+async function requireCloudStorage(accountId: string) {
+  const connection = await loadCloudConnection(accountId);
+  if (!connection) throw new ApiError(409, "Connect Google Drive or OneDrive before saving project files.");
+  return connection;
 }
 
 async function createEntry(request: Request, user: StoredUser): Promise<Response> {
@@ -604,7 +627,7 @@ async function createEntry(request: Request, user: StoredUser): Promise<Response
   const payload = await request.json().catch(() => null) as { action?: string; name?: string; parent?: string; kind?: string } | null;
   const action = payload?.action ?? "";
   const now = nowIso();
-  const cloud = await loadCloudConnection(accountId);
+  const cloud = await requireCloudStorage(accountId);
   if (cloud) {
     let relativePath = "";
     if (action === "create-project") { relativePath = `Projects/${safeName(payload?.name)}`; await createCloudFolder(cloud, relativePath); }
@@ -669,7 +692,7 @@ async function renameEntry(request: Request, user: StoredUser): Promise<Response
   const payload = await request.json().catch(() => null) as { path?: string; name?: string } | null;
   const now = nowIso();
   const source = normalisePath(payload?.path).path;
-  const cloud = await loadCloudConnection(accountId);
+  const cloud = await requireCloudStorage(accountId);
   if (cloud) {
     let name = safeName(payload?.name); if (extensionOf(source) && !extensionOf(name)) name += extensionOf(source);
     await renameCloudEntry(cloud, source, name); const target = `${parentOf(source) ? `${parentOf(source)}/` : ""}${name}`;
@@ -712,7 +735,7 @@ async function renameEntry(request: Request, user: StoredUser): Promise<Response
 async function deleteEntry(request: Request, user: StoredUser): Promise<Response> {
   const accountId = user.accountId;
   const source = normalisePath(new URL(request.url).searchParams.get("path")).path;
-  const cloud = await loadCloudConnection(accountId);
+  const cloud = await requireCloudStorage(accountId);
   if (cloud) { await deleteCloudEntry(cloud, source); await appendAudit(user, "project.delete", source); await rewriteSaveLocations(accountId, source, null); return json({ ok: true, relativePath: source }); }
 
   await updateFiles(accountId, map => {
@@ -731,7 +754,7 @@ async function deleteEntry(request: Request, user: StoredUser): Promise<Response
 async function readDocument(request: Request, user: StoredUser): Promise<Response> {
   const accountId = user.accountId;
   const path = normalisePath(new URL(request.url).searchParams.get("path")).path;
-  const cloud = await loadCloudConnection(accountId);
+  const cloud = await requireCloudStorage(accountId);
   if (cloud) {
     const file = await readCloudFile(cloud, path); if (byteLength(file.content) > MAX_DOCUMENT_BYTES) throw badRequest("This cloud document is too large to open.");
     let data: unknown = null; try { data = file.content.trim() ? JSON.parse(file.content) : null; } catch { data = null; }
@@ -766,7 +789,7 @@ async function writeDocument(request: Request, user: StoredUser): Promise<Respon
   if (byteLength(text) > MAX_DOCUMENT_BYTES) throw badRequest("This document is too large to save.");
 
   const now = nowIso();
-  const cloud = await loadCloudConnection(accountId);
+  const cloud = await requireCloudStorage(accountId);
   if (cloud) { await writeCloudFile(cloud, path, text); await appendAudit(user, "project.save", path); return json({ ok: true, path, modified: now, size: byteLength(text), storage: cloud.provider }); }
   await updateFiles(accountId, map => {
     const parent = parentOf(path);
@@ -1046,6 +1069,8 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/profile" && method === "DELETE") return await removePhoto(user);
     if (path === "/api/profile/image" && method === "GET") return await profileImage(user);
     if (path === "/api/cloud/status" && method === "GET") return json({ connection: await cloudStatus(user.accountId) });
+    if (path === "/api/cloud/connect/google" && method === "GET") return await startCloudLogin(request, "google", user);
+    if (path === "/api/cloud/connect/microsoft" && method === "GET") return await startCloudLogin(request, "microsoft", user);
 
     if (path === "/api/save-locations" && method === "GET") return await getSaveLocations(user);
     if (path === "/api/save-locations" && method === "POST") return await setSaveLocation(request, user);

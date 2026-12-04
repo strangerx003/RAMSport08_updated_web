@@ -13,18 +13,18 @@ filesystem store otherwise.
 | `RAMSPORT_SESSION_SECRET` | Recommended | HMAC key for session cookies, at least 32 characters. When unset a random secret is generated once and stored in the database. |
 | `RAMSPORT_COOKIE_SECURE` | No | `true` or `false` to override the Secure cookie flag. By default it follows the request protocol / `X-Forwarded-Proto`. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Sub-path for a project-site deployment, for example `/RAMSport`. Leave unset for Vercel, Render or a root custom domain. |
-| `NEXT_PUBLIC_SHOW_TEST_ACCESS` | No | Set to `off` to hide the **Test access** (`test` / `test`) card on the sign-in page. Shown by default for evaluation builds. Read at build time. |
 | `NODE_VERSION` | No | Hosting hint for Render. `20.18.0` is used by `render.yaml`. |
-| `RESEND_API_KEY` | Contact form | Server-side Resend API key for enquiry delivery. |
-| `RAMSPORT_CONTACT_SENDER` | Contact form | Verified sender address used for the team email and customer receipt. |
+| `RAMSPORT_GMAIL_APP_PASSWORD` | Subscriber and contact mail | Google App Password for `rams.port905@gmail.com`; used by server-side Gmail SMTP. |
+| `RAMSPORT_TOKEN_ENCRYPTION_KEY` | Cloud sign-in | Long random secret used to encrypt delegated Drive/OneDrive tokens. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/google/callback`. |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/microsoft/callback`. |
 | `NODE_ENV` | Managed | Set by Next.js for production builds. Do not set it manually. |
 
 ## Notes
 
-- `NEXT_PUBLIC_BASE_PATH` and `NEXT_PUBLIC_SHOW_TEST_ACCESS` are read at build time. Rebuild
-  after changing them.
-- The test-access card exposes the built-in `test` / `test` account on purpose, for
-  evaluation and QA. Set `NEXT_PUBLIC_SHOW_TEST_ACCESS=off` for a public production release.
+- `NEXT_PUBLIC_BASE_PATH` is read at build time. Rebuild after changing it.
+- Standard password accounts are created by an administrator. They must connect
+  Google Drive or OneDrive before creating or saving project files.
 - Without a PostgreSQL URL on a serverless host, the filesystem store is **ephemeral**; the
   server logs a warning at startup and data is lost on redeploy. Use PostgreSQL in production.
 - With Supabase on Vercel, set `DATABASE_URL` to the SSL-enabled Transaction pooler URI
