@@ -62,7 +62,9 @@ async function postgres(): Promise<PostgresClient> {
   if (!postgresPromise) {
     postgresPromise = (async () => {
       const { default: { Pool } } = await import("pg");
-      const pool = new Pool({ connectionString: POSTGRES_URL, max: 4, connectionTimeoutMillis: 8_000 });
+      // Each Vercel instance has its own pool; keep one client per instance when
+      // using a serverless PostgreSQL pooler such as Supabase Supavisor.
+      const pool = new Pool({ connectionString: POSTGRES_URL, max: 1, connectionTimeoutMillis: 8_000 });
       // Fresh server instances can race while creating PostgreSQL's internal
       // catalog entries. A duplicate-object result still means the table now
       // exists, so continue with the shared schema rather than failing startup.

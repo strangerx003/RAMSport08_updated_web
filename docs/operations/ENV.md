@@ -8,7 +8,7 @@ filesystem store otherwise.
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `DATABASE_URL` | Production | PostgreSQL connection string. Strongly recommended for Vercel or any host without a persistent disk. |
+| `DATABASE_URL` or `POSTGRES_URL` | Production | Server-side PostgreSQL connection string. The Vercel Supabase integration provides `POSTGRES_URL`; the app also accepts `DATABASE_URL`. |
 | `RAMSPORT_DATA_DIR` | No | Filesystem store directory used when `DATABASE_URL` is unset. Defaults to `.ramsport-data/` (or a temp directory on Vercel). |
 | `RAMSPORT_SESSION_SECRET` | Recommended | HMAC key for session cookies, at least 32 characters. When unset a random secret is generated once and stored in the database. |
 | `RAMSPORT_COOKIE_SECURE` | No | `true` or `false` to override the Secure cookie flag. By default it follows the request protocol / `X-Forwarded-Proto`. |
@@ -25,8 +25,10 @@ filesystem store otherwise.
   after changing them.
 - The test-access card exposes the built-in `test` / `test` account on purpose, for
   evaluation and QA. Set `NEXT_PUBLIC_SHOW_TEST_ACCESS=off` for a public production release.
-- Without `DATABASE_URL` on a serverless host, the filesystem store is **ephemeral**; the
+- Without a PostgreSQL URL on a serverless host, the filesystem store is **ephemeral**; the
   server logs a warning at startup and data is lost on redeploy. Use PostgreSQL in production.
+- With Supabase on Vercel, set `DATABASE_URL` to the SSL-enabled Transaction pooler URI
+  (port 6543). The app uses one PostgreSQL client per warm serverless instance.
 - Set `RAMSPORT_SESSION_SECRET` explicitly when running more than one server instance, or
   after rotating it deliberately to invalidate every existing session.
 - The session cookie is `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS. It contains no
