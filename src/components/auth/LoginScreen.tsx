@@ -68,7 +68,7 @@ export default function LoginScreen() {
         <Link className="login-back" href="/">← Back to overview</Link>
         <Link className="mobile-brand" href="/" aria-label="RAMSport home"><BrandLogo className="brand-logo-mark"/><strong>RAMSport</strong></Link>
         <p className="eyebrow">SECURE ACCESS</p><h2>Welcome back</h2><p className="muted">Sign in to continue to RAMSport.</p>
-        <label>Username<input value={username} onChange={event => setUsername(event.target.value)} placeholder="Enter your username" autoComplete="username" autoFocus/></label>
+        <label>Username<input value={username} onChange={event => setUsername(event.target.value)} placeholder="Enter your username" autoComplete="username"/></label>
         <label>Password<div className="password-field"><input type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button></div></label>
         <button className="primary-button login-button" type="submit" disabled={pending} ref={signInRef}>{pending ? "Signing in…" : "Sign in"} <span>→</span></button>
       </form>
