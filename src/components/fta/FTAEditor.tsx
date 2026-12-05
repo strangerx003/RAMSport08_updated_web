@@ -32,12 +32,9 @@ function formatProbability(value: number) { return value === 0 ? "0" : value >= 
 function GateGraphic({ type, id, probability, calculated = false }: { type: string; id: string; probability?: number; calculated?: boolean }) {
   const kind = type.replace("gate ", "");
   return <span className={`fta-gate-graphic${calculated ? " standard-symbol" : ""}`}><svg viewBox="0 0 64 54" aria-label={`${gateLabel(type)} gate`}>
-    <g transform="translate(0 54) scale(1 -1)">
-      {kind === "and" && <path d="M10 7h44v17c0 15-10 24-22 24S10 39 10 24V7Z"/>}
-      {kind === "or" && <><path d="M10 7c12 6 32 6 44 0-2 19-9 34-22 41C19 41 12 26 10 7Z"/><path className="gate-detail" d="M10 7c13 9 31 9 44 0"/></>}
-      {kind === "xor" && <><path d="M10 10c12 5 32 5 44 0-2 18-9 31-22 38C19 41 12 28 10 10Z"/><path className="gate-detail" d="M9 5c13 7 33 7 46 0"/></>}
-      {kind === "not" && <><path d="M14 7h36L32 43 14 7Z"/><circle cx="32" cy="48" r="4"/></>}
-    </g>
+    {kind === "and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}
+    {(kind === "or" || kind === "xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{kind === "xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}
+    {kind === "not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}
   </svg><b>{calculated ? gateLabel(type) : id}</b><small>{calculated && probability !== undefined ? `Q = ${formatProbability(probability)}` : gateLabel(type)}</small></span>;
 }
 

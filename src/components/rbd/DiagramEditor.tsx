@@ -79,7 +79,7 @@ function blocksOverlap(nodes: DiagramNode[]) {
   const blocks = nodes.filter(node => !isGate(node));
   return blocks.some((first, index) => blocks.slice(index + 1).some(second =>
     first.x < second.x + BLOCK_WIDTH + 12 && first.x + BLOCK_WIDTH + 12 > second.x
-    && first.y < second.y + BLOCK_HEIGHT + 42 && first.y + BLOCK_HEIGHT + 42 > second.y,
+    && first.y < second.y + BLOCK_HEIGHT + 12 && first.y + BLOCK_HEIGHT + 12 > second.y,
   ));
 }
 
@@ -209,8 +209,8 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   useEffect(() => {
     const keyHandler = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement).tagName;
-      if (event.ctrlKey && event.key.toLowerCase() === "z") { event.preventDefault(); undo(); }
-      if (event.ctrlKey && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undo(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo(); }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); void saveNow(); }
       if (event.key === "Delete" && !["INPUT", "SELECT", "TEXTAREA"].includes(tag)) selectedEdge !== null ? removeSelectedEdge() : (selectedNodes.length || selected) && removeSelected();
     };
@@ -356,25 +356,33 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   function dragNode(event: ReactPointerEvent, node: DiagramNode) {
     if ((event.target as HTMLElement).closest(".port")) return;
     if (event.button !== 0) return;
-    if (event.ctrlKey || event.metaKey) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
       event.preventDefault(); event.stopPropagation();
-      setSelectedNodes(current => current.includes(node.id) ? current.filter(id => id !== node.id) : [...current, node.id]);
-      setSelected(0); setSelectedEdge(null); return;
+      const next = selectedNodes.includes(node.id) ? selectedNodes.filter(id => id !== node.id) : [...selectedNodes, node.id];
+      setSelectedNodes(next); setSelected(next.length === 1 ? next[0] : 0); setSelectedEdge(null); return;
     }
-    event.preventDefault(); event.stopPropagation(); remember();
+    event.preventDefault(); event.stopPropagation();
     const movingIds = selectedNodes.includes(node.id) && selectedNodes.length > 1 ? selectedNodes : [node.id];
-    if (!selectedNodes.includes(node.id)) selectOnly(node.id); else { setSelected(node.id); setSelectedEdge(null); }
-    setGateMenu(null); setGroupMenu(null); invalidateAnalysis();
+    if (!selectedNodes.includes(node.id)) selectOnly(node.id);
+    else setSelectedEdge(null);
+    setGateMenu(null); setGroupMenu(null);
     const original = new Map(nodes.filter(item => movingIds.includes(item.id)).map(item => [item.id, { x: item.x, y: item.y }]));
     const start = { x: event.clientX, y: event.clientY };
-    const move = (pointer: PointerEvent) => setNodes(current => {
+    let dragging = false;
+    const move = (pointer: PointerEvent) => {
+      if (!dragging) {
+        if (Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y) < 4) return;
+        dragging = true; remember(); invalidateAnalysis();
+      }
+      setNodes(current => {
       const candidate = current.map(item => {
         const initial = original.get(item.id); if (!initial) return item;
         return { ...item, x: Math.max(12, initial.x + (pointer.clientX - start.x) * 100 / zoom), y: Math.max(12, initial.y + (pointer.clientY - start.y) * 100 / zoom) };
       });
       return blocksOverlap(candidate) ? current : candidate;
-    });
-    const up = () => { setNodes(current => separateOverlappingNodes(current, movingIds)); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+      });
+    };
+    const up = () => { if (dragging) setNodes(current => separateOverlappingNodes(current, movingIds)); else selectOnly(node.id); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
@@ -451,7 +459,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function openGroupDialog() {
-    setGroupMenu(null); setGroupError(""); setGroupName(""); setGroupDialog(true);
+    setGroupMenu(null); setNotice(""); setGroupError(""); setGroupName(""); setGroupDialog(true);
   }
 
   function createGroup() {
@@ -466,7 +474,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     const connectedResult = analyzeRbd(rbdComponents(members), internalEdges);
     const result = connectedResult.configuration === "Open" ? analyzeRbd(rbdComponents(members), functionalSeriesEdges) : connectedResult;
 
-    const nextNumber = groups.reduce((highest, group) => Math.max(highest, Number(group.tag.match(/d+/)?.[0] ?? 0)), 0) + 1;
+    const nextNumber = groups.reduce((highest, group) => Math.max(highest, Number(group.tag.match(/\d+/)?.[0] ?? 0)), 0) + 1;
     const memberLeft = Math.min(...members.map(node => node.x));
     const memberTop = Math.min(...members.map(node => node.y));
     const definition: RbdGroup = { id: globalThis.crypto?.randomUUID?.() ?? `group-${Date.now()}`, tag: `GRP-${String(nextNumber).padStart(3, "0")}`, name, failureRate: result.failureRate, mtbf: result.mtbf, mttr: result.mttr, availability: result.availability, configuration: result.configuration, paths: result.paths, memberCount: members.length, createdAt: new Date().toISOString(), formulaVersion: "rbd-sheet-v1", members: members.map(node => ({ ...node, x: node.x - memberLeft, y: node.y - memberTop })), internalEdges: structuredClone(internalEdges) };
@@ -525,12 +533,13 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     const rect = event.currentTarget.getBoundingClientRect();
     const point = (clientX: number, clientY: number) => ({ x: ((clientX - rect.left) - pan.x) * 100 / zoom, y: ((clientY - rect.top) - pan.y) * 100 / zoom });
     const start = point(event.clientX, event.clientY);
-    const move = (pointer: PointerEvent) => { const current = point(pointer.clientX, pointer.clientY); setSelectionBox({ x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }); };
+    const move = (pointer: PointerEvent) => { if (Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 4) return; const current = point(pointer.clientX, pointer.clientY); setSelectionBox({ x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) }); };
     const up = (pointer: PointerEvent) => {
       const current = point(pointer.clientX, pointer.clientY);
       const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) };
-      const picked = box.width < 4 && box.height < 4 ? [] : nodes.filter(node => node.x < box.x + box.width && node.x + BLOCK_WIDTH > box.x && node.y < box.y + box.height && node.y + BLOCK_HEIGHT > box.y).map(node => node.id);
-      setSelectedNodes(picked); setSelected(picked.length === 1 ? picked[0] : 0); setSelectionBox(null);
+      const picked = Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 4 ? [] : nodes.filter(node => node.x >= box.x && node.x + BLOCK_WIDTH <= box.x + box.width && node.y >= box.y && node.y + BLOCK_HEIGHT <= box.y + box.height).map(node => node.id);
+      const nextSelection = pointer.shiftKey ? [...new Set([...selectedNodes, ...picked])] : picked;
+      setSelectedNodes(nextSelection); setSelected(nextSelection.length === 1 ? nextSelection[0] : 0); setSelectionBox(null); setGroupName("");
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
@@ -540,9 +549,17 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     if (!panMode || (event.target as HTMLElement).closest(".workbench-node,.edge-handle")) return;
     event.preventDefault();
     const start = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
-    let frame = 0;
-    const move = (pointer: PointerEvent) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setPan({ x: Math.round(start.panX + pointer.clientX - start.x), y: Math.round(start.panY + pointer.clientY - start.y) })); };
-    const up = () => { cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    let frame = 0, moved = false;
+    const move = (pointer: PointerEvent) => {
+      if (Math.abs(pointer.clientX - start.x) > 3 || Math.abs(pointer.clientY - start.y) > 3) moved = true;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setPan({ x: Math.round(start.panX + pointer.clientX - start.x), y: Math.round(start.panY + pointer.clientY - start.y) }));
+    };
+    const up = () => {
+      cancelAnimationFrame(frame);
+      if (!moved) { setGroupMenu(null); setGateMenu(null); setSelectedEdge(null); setSelected(0); setSelectedNodes([]); }
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+    };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
@@ -605,16 +622,16 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
           {edges.map((edge, index) => selectedEdge === index ? <button key={`handle-${index}`} className="edge-handle" style={{ left: edgeHandle(edge).x, top: edgeHandle(edge).y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to adjust connector bend"/> : null)}
           {nodes.map(node => {
             const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined, gate = isGate(node), metrics = nodeMetrics(node);
-            return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); const count = selectedNodes.includes(node.id) ? selectedNodes.length : 1; setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); if (!node.groupId && count < 2) setNotice("Select at least two blocks before creating a group."); } }}>
+            return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); const count = selectedNodes.includes(node.id) ? selectedNodes.length : 1; setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); if (!node.groupId && count < 2) setNotice("Select at least two blocks before creating a group."); } }}>
               {blockPorts.map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title="Drag to another connection point"/>)}
-              {gate ? <><span className={`gate-shape ${node.type.replace("gate ", "")}`}><b>{gateLabel(node.type)}</b></span><small className="gate-caption">{gateLabel(node.type)}</small></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && <span className="koon-badge">{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
+              {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && <span className="koon-badge">{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
             </div>;
           })}
           {selectionBox && <div
             className="selection-marquee"
             style={{ left: selectionBox.x, top: selectionBox.y, width: selectionBox.width, height: selectionBox.height }}
           />}
-          {persistentSelection && <div className="selection-region" style={{ left: persistentSelection.left, top: persistentSelection.top, width: persistentSelection.right - persistentSelection.left, height: persistentSelection.bottom - persistentSelection.top }}><b>{groupName || `${selectedMembers.length} blocks selected`}<button type="button" onPointerDown={event => event.stopPropagation()} onClick={openGroupDialog}>Name group</button></b></div>}
+          {persistentSelection && <div className="selection-region" style={{ left: persistentSelection.left, top: persistentSelection.top, width: persistentSelection.right - persistentSelection.left, height: persistentSelection.bottom - persistentSelection.top }}><b><span>{selectedMembers.length} blocks selected</span><input autoFocus aria-label="Group name" placeholder="Name group, then press Enter" value={groupName} maxLength={80} onPointerDown={event => event.stopPropagation()} onChange={event => setGroupName(event.target.value)} onKeyDown={event => { if (event.key === "Enter") createGroup(); if (event.key === "Escape") { setSelectedNodes([]); setGroupName(""); } }}/></b></div>}
         </div>
         <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))}>−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))}>+</button><b>{zoom}%</b></div></footer>
       </div>

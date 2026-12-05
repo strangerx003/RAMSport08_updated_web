@@ -457,6 +457,9 @@ html,body,button,input,select{font-family:var(--ui-font)}body{font-size:var(--ui
 .wb-action.save-action{border:1px solid #c8d3dd;background:#fff;color:#344a61;box-shadow:none}
 .wb-action.save-action:hover:not(:disabled){background:#eaf4f7}
 .wb-action.save-action:disabled{opacity:.6}
+.workbench-toolbar{justify-content:safe center;scroll-padding-inline:12px}.workbench-toolbar .wb-hint{display:none}
+.gate-shape.and{border-radius:3px 3px 20px 20px;clip-path:none}.gate-shape.or{border-radius:0;clip-path:polygon(0 0,100% 0,91% 46%,75% 77%,50% 100%,25% 77%,9% 46%)}.gate-shape.xor{border-radius:0;clip-path:polygon(0 0,100% 0,91% 46%,75% 77%,50% 100%,25% 77%,9% 46%);box-shadow:none}.gate-shape.xor::before{content:"";position:absolute;left:3px;right:3px;top:4px;height:5px;border-top:2px solid #255570;border-radius:50%}.gate-shape.not{left:8px;top:2px;width:38px;height:38px;border:0;clip-path:none;background:transparent;filter:none}.gate-shape.not::before{content:"";position:absolute;left:1px;top:0;border-left:18px solid transparent;border-right:18px solid transparent;border-top:30px solid #255570}.gate-shape.not::after{left:15px;top:31px;width:7px;height:7px}
+.gate-shape.gate-svg{left:0;top:0;width:54px;height:48px;border:0;border-radius:0;background:transparent;clip-path:none;box-shadow:none}.gate-svg svg{width:54px;height:48px;overflow:visible}.gate-svg svg path,.gate-svg svg circle{fill:#fff;stroke:#176b51;stroke-width:2;stroke-linejoin:round}.gate-svg svg .gate-detail{fill:none}.gate-svg b{position:absolute;left:0;right:0;top:19px;text-align:center;color:#173e57;font-size:9px;pointer-events:none}
 
 /* Bundled line-art avatars are drawn facing right; mirror them to face left. */
 .avatar-mirrored{transform:scaleX(-1)}

@@ -432,6 +432,22 @@ input[type="number"]{-moz-appearance:textfield;appearance:textfield}input[type="
 .rbd-workbench .library-card .lambda,.fta-workbench .library-card .lambda{color:#be3038}.rbd-workbench .library-card .mtbf,.fta-workbench .library-card .mtbf{color:#087e91}.rbd-workbench .library-card .mttr,.fta-workbench .library-card .mttr{color:#b75a1d}
 .rbd-workbench .library-scroll .library-card:hover,.fta-workbench .library-scroll .library-card:hover{border-color:#80b6ce;border-left-color:#126496;background:#fbfdff;box-shadow:0 2px 6px rgba(18,100,150,.15)}
 
+/* The workspace theme paints every library card with its own neutral border.
+   Re-assert the engineering record palette for the RBD/FTA catalogues at a
+   higher specificity so asset cards keep their blue rail and reusable groups
+   keep their purple rail, including in the light theme. */
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card,
+html:not([data-theme="dark"]) .app-layout .page-content .fta-workbench .library-scroll .library-card{border:1px solid #bccbd8!important;border-left:4px solid #126496!important;background:#fff!important;transition:border-color .15s ease,box-shadow .15s ease,transform .15s ease}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card strong,
+html:not([data-theme="dark"]) .app-layout .page-content .fta-workbench .library-scroll .library-card strong{color:#173752!important}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card small,
+html:not([data-theme="dark"]) .app-layout .page-content .fta-workbench .library-scroll .library-card small{color:#718295!important}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card.group-card{border-left-color:#7055b5!important;background:#fcfaff!important}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card.group-card small{color:#7055b5!important}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card:hover,
+html:not([data-theme="dark"]) .app-layout .page-content .fta-workbench .library-scroll .library-card:hover{border-color:#079caf!important;border-left-color:#079caf!important;background:#fbfeff!important;box-shadow:0 3px 9px rgba(10,111,133,.18);transform:translateY(-1px)}
+html:not([data-theme="dark"]) .app-layout .page-content .rbd-workbench .library-scroll .library-card.group-card:hover{border-color:#079caf!important;border-left-color:#079caf!important;background:#fbfeff!important}
+
 /* Standard browser cursors keep dragging and panning familiar and accessible. */
 .rbd-workbench .component-library,.fta-workbench .component-library,.rbd-workbench .component-library .library-card,.fta-workbench .component-library .library-card{cursor:grab}
 .rbd-workbench .component-library .library-card:active,.fta-workbench .component-library .library-card:active{cursor:grabbing}
@@ -440,6 +456,17 @@ input[type="number"]{-moz-appearance:textfield;appearance:textfield}input[type="
 .rbd-workbench .workbench-body,.fta-standard .workbench-body{grid-template-columns:var(--component-library-width,220px) minmax(0,1fr)!important}
 .component-library{position:relative}.library-resizer{position:absolute;z-index:10;top:0;right:-5px;bottom:0;width:10px;padding:0;border:0;background:transparent;cursor:col-resize}.library-resizer::after{content:"";position:absolute;top:50%;left:3px;width:3px;height:42px;transform:translateY(-50%);border-radius:3px;background:#8daabd;opacity:0}.library-resizer:hover::after,.library-resizer:focus-visible::after{opacity:1}.library-resizer:focus-visible{outline:2px solid #0b93a7;outline-offset:-2px}
 .selection-region b{display:flex;align-items:center;gap:7px}.selection-region b button{pointer-events:auto;border:1px solid rgba(255,255,255,.55);border-radius:4px;background:#fff;color:#08788a;font:700 10px/20px "Segoe UI",Arial,sans-serif;padding:0 6px;cursor:pointer}.selection-region b button:hover{background:#e9fbfd}
+.selection-region b input{pointer-events:auto;width:150px;height:25px;padding:2px 7px;border:1px solid #9ed7df;border-radius:4px;background:#fff;color:#173f59;font:11px "Segoe UI",Arial,sans-serif;outline:none}.selection-region b input:focus{border-color:#087f96;box-shadow:0 0 0 2px #87d7e34d}.selection-region b span{white-space:nowrap}
+
+/* RBD engineering blocks use the reference 1.5 px frame. Set the width and
+   style here (not the colour) so the selected-state ring still reads. */
+.rbd-workbench .workbench-node.engineering-block{border-width:1.5px;border-style:solid}
+/* The global page typography promotes every inline <strong> to 15 px. Keep the
+   block part number at the compact engineering size the canvas is built for. */
+html .app-layout .page-content .rbd-workbench .workbench-node.engineering-block>.part-number{font-size:12px!important;font-weight:700;line-height:16px}
+/* Reusable group blocks carry the same purple accent as their library card. */
+.rbd-workbench .workbench-node.engineering-block.group{border-color:#6652a0;background:#fdfbff}
+.rbd-workbench .workbench-node.engineering-block.group>.part-number{border-bottom-color:#d6cfea;background:#f1edfa;color:#3f3272}
 
 /* The canvas is neutral until Pan is enabled; Pan then uses the standard hand. */
 .rbd-workbench .workbench-canvas-wrap,.fta-workbench .workbench-canvas-wrap,.rbd-workbench .workbench-canvas,.fta-workbench .workbench-canvas,.rbd-workbench .workbench-node,.fta-workbench .workbench-node,.rbd-workbench .port,.fta-workbench .port{cursor:default}
