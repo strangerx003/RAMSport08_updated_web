@@ -279,6 +279,11 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
     const vector = collectVectorDiagram();
     const ExcelJS = (await import("exceljs")).default;
     const workbook = new ExcelJS.Workbook();
+    // Start from the supplied RAMSport cover template so its artwork, print area,
+    // page layout and branded cover geometry remain intact in every export.
+    const templateResponse = await fetch("/templates/RAMSport-excel-cover-template.xlsx");
+    if (!templateResponse.ok) throw new Error("The RAMSport Excel cover template could not be loaded.");
+    await workbook.xlsx.load(await templateResponse.arrayBuffer());
     workbook.creator = author; workbook.company = "RAMSport"; workbook.title = title; workbook.subject = subtitle; workbook.created = generatedAt;
     const moduleSheetName = title.toLowerCase().includes("fault") ? "FTA Results" : title.toLowerCase().includes("block") ? "RBD Results" : title.toLowerCase().includes("lcc") && title.toLowerCase().includes("pm") ? "LCC PM Results" : title.toLowerCase().includes("lcc") ? "LCC CM Results" : "Analysis Results";
     const navy = "FF091526", teal = "FF008A9E", blue = "FF103448", line = "FFD5E0E7", pale = "FFF3F7F9";
@@ -292,7 +297,12 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
     };
     const bordered = (cell: any) => { cell.border = { top: { style: "thin", color: { argb: line } }, left: { style: "thin", color: { argb: line } }, bottom: { style: "thin", color: { argb: line } }, right: { style: "thin", color: { argb: line } } }; cell.alignment = { vertical: "middle", wrapText: true }; cell.font = { name: "Aptos", size: 10, color: { argb: "FF263748" } }; };
 
-    const cover = workbook.addWorksheet("Cover"); setupSheet(cover);
+    const cover = workbook.getWorksheet("Cover 1") ?? workbook.addWorksheet("Cover");
+    cover.name = "Cover";
+    setupSheet(cover);
+    cover.getCell("B3").value = "RAMSport";
+    cover.getCell("B5").value = title;
+    cover.getCell("B7").value = subtitle;
     cover.mergeCells("B3:H3"); cover.getCell("B3").value = "RAMSport"; cover.getCell("B3").font = { name: "Aptos Display", size: 26, bold: true, color: { argb: teal } };
     cover.mergeCells("B5:H6"); cover.getCell("B5").value = title; cover.getCell("B5").font = { name: "Aptos Display", size: 25, bold: true, color: { argb: navy } }; cover.getCell("B5").alignment = { vertical: "middle" };
     cover.mergeCells("B7:H7"); cover.getCell("B7").value = subtitle; cover.getCell("B7").font = { name: "Aptos", size: 11, color: { argb: "FF526A7B" } };
@@ -452,9 +462,9 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
       controlRow("Project", project), controlRow("Document number", moduleId), controlRow("Revision", "Rev 0"), controlRow("Status", "For review"), controlRow("Issue date", dateLabel), controlRow("Prepared by", author || "Not specified"),
     ] });
     const document = new Document({ creator: author, title, subject: subtitle, sections: [{ properties: { page: { size: { orientation: outputOrientation === "portrait" ? PageOrientation.PORTRAIT : PageOrientation.LANDSCAPE } } }, children: [
-      new Paragraph({ spacing: { before: 1500 }, children: [new TextRun({ text: "RAMSport", bold: true, color: "008A9E", size: 34 })] }),
-      new Paragraph({ text: title, heading: HeadingLevel.TITLE, spacing: { before: 360, after: 180 } }),
-      new Paragraph({ text: subtitle, spacing: { after: 600 } }),
+      new Paragraph({ spacing: { before: 1500 }, children: [new TextRun({ text: "RAMSPORT", bold: true, font: "Arial", color: "A4192B", size: 36 })] }),
+      new Paragraph({ text: title, heading: HeadingLevel.TITLE, spacing: { before: 360, after: 180 }, style: "Title" }),
+      new Paragraph({ children: [new TextRun({ text: subtitle, font: "Arial", color: "A4192B", size: 18 })], spacing: { after: 600 } }),
       new Paragraph({ text: "Document Control", heading: HeadingLevel.HEADING_1 }),
       controlTable,
       new Paragraph({ text: "Review and Approval", heading: HeadingLevel.HEADING_1, spacing: { before: 400 } }),
