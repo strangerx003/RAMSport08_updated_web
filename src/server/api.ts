@@ -25,7 +25,7 @@ import {
   transientCookie,
 } from "./session";
 import { authoriseUrl, cloudIdentity, exchangeCode } from "./cloud-provider";
-import { acceptInvitation, authorizeSubscriber, cloudStatus, createInvitation, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, validateInvitation, type CloudProvider } from "./cloud-auth";
+import { acceptInvitation, cloudStatus, createInvitation, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, validateInvitation, type CloudProvider } from "./cloud-auth";
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
 import { mailConfigured, sendMail } from "./mail";
@@ -38,6 +38,7 @@ import {
   updateUsers,
   type StoredUser,
 } from "./users";
+import { approveSupabaseAccessRequest, listSupabaseAccessRequests, rejectSupabaseAccessRequest, supabaseConfigured } from "./supabase";
 
 /* -------------------------------------------------------------------------- */
 /* Errors and HTTP helpers                                                     */
@@ -110,16 +111,20 @@ function pruneLoginAttempts() {
   for (const [key, entry] of loginAttempts) {
     if (now > entry.resetAt) loginAttempts.delete(key);
   }
-  // A flood of distinct usernames must not grow this map without bound. When
-  // still full after pruning, drop the oldest half; throttling is best-effort
-  // and the per-account rows are rebuilt on the next failure.
-  if (loginAttempts.size <= LOGIN_TRACKED_LIMIT) return;
-  let toDrop = Math.ceil(loginAttempts.size / 2);
-  for (const key of loginAttempts.keys()) {
-    loginAttempts.delete(key);
-    if (--toDrop <= 0) break;
+  // Never evict a live counter. Dropping the oldest rows (as an earlier version
+  // did) let an attacker flood the map with throwaway usernames to erase the
+  // throttle on a target account. If the map is still full after pruning, new
+  // keys are refused until expired rows free space: bounded memory, fail closed.
+  if (loginAttempts.size >= LOGIN_TRACKED_LIMIT) {
+    throw new ApiError(429, "Too many sign-in attempts. Try again later.");
   }
 }
+
+// A fixed, well-formed salt/hash pair used to keep the PBKDF2 work identical
+// for unknown usernames, so response timing does not reveal which accounts
+// exist. These bytes are not a valid password for any account.
+const DUMMY_PASSWORD_SALT = Buffer.alloc(16).toString("base64");
+const DUMMY_PASSWORD_HASH = Buffer.alloc(32).toString("base64");
 
 function enforceLoginLimit(key: string) {
   const entry = loginAttempts.get(key);
@@ -490,6 +495,8 @@ async function rewriteSaveLocations(accountId: string, source: string, target: s
 /* -------------------------------------------------------------------------- */
 
 async function login(request: Request): Promise<Response> {
+  const declared = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declared) && declared > 16_384) throw new ApiError(413, "Request body is too large.");
   const payload = await request.json().catch(() => null) as { username?: string; password?: string } | null;
   const username = (payload?.username ?? "").slice(0, 64);
   const password = (payload?.password ?? "").slice(0, 256);
@@ -497,7 +504,14 @@ async function login(request: Request): Promise<Response> {
 
   enforceLoginLimit(key);
   const user = await findUserByUsername(username);
-  const valid = user?.passwordSalt && user.passwordHash ? await verifyHash(password, user.passwordSalt, user.passwordHash) : false;
+  // Always run the PBKDF2 verifier, even for an unknown username, so a wrong
+  // username and a wrong password take the same time. Without this the endpoint
+  // is a username oracle (unknown users returned roughly ten times faster).
+  const valid = await verifyHash(
+    password,
+    user?.passwordSalt ?? DUMMY_PASSWORD_SALT,
+    user?.passwordHash ?? DUMMY_PASSWORD_HASH,
+  );
   if (!user || !user.active || !valid) {
     recordLoginFailure(key);
     // A rejected attempt has no owner to write an audit row for, so it is not
@@ -566,18 +580,157 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
   return new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "set-cookie": sessionCookie(token, request) } });
 }
 
+/** Splits a comma/space separated list into validated, de-duplicated emails. */
+function parseEmails(value: unknown, fallback?: string): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[\s,;]+/) : [];
+  const candidates = [fallback ?? "", ...raw].map(item => String(item).trim()).filter(Boolean);
+  const unique: string[] = [];
+  for (const candidate of candidates) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate)) throw badRequest(`"${candidate}" is not a valid email address.`);
+    const key = candidate.toLowerCase();
+    if (!unique.includes(key)) unique.push(key);
+  }
+  return unique;
+}
+
+function approvalMessage(name: string, inviteUrl: string, expiresAt: string): string {
+  const expiry = new Date(expiresAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  return [
+    `Hello${name ? ` ${name}` : ""},`,
+    "",
+    "Your email address has been approved for RAMSport.",
+    "",
+    "Confirm your access and create your account with this one-time link:",
+    inviteUrl,
+    "",
+    `The link expires on ${expiry}.`,
+    "",
+    "Clicking the link opens Google or Microsoft sign-in. Sign in with this same email address and grant RAMSport access to a RAMSport folder in your own Drive or OneDrive, where your project files are stored.",
+    "",
+    "If you were not expecting this email, please ignore it or contact rams.port905@gmail.com.",
+    "",
+    "RAMSport",
+  ].join("\n");
+}
+
+type EnquiryGrant = { email: string; inviteUrl: string | null; expiresAt: string | null; emailSent: boolean; error: string | null };
+
+/**
+ * Authorises each email, issues a fresh one-time invitation and emails the
+ * confirmation link. A failed delivery is reported per address so the
+ * administrator can share the link manually.
+ */
+async function grantEnquiryAccess(request: Request, user: StoredUser, enquiry: ContactEnquiry, emails: string[]): Promise<EnquiryGrant[]> {
+  const results: EnquiryGrant[] = [];
+  for (const email of emails) {
+    try {
+      const { invitation, token } = await createInvitation(email, user.username);
+      const providerQuery = invitation.provider ? `&provider=${invitation.provider}` : "";
+      const inviteUrl = new URL(`/login?invite=${encodeURIComponent(token)}${providerQuery}`, request.url).toString();
+      let emailSent = false;
+      let error: string | null = null;
+      if (mailConfigured()) {
+        try {
+          await sendMail(email, "Your RAMSport access is approved", approvalMessage(enquiry.name, inviteUrl, invitation.expiresAt));
+          emailSent = true;
+        } catch (issue) {
+          error = issue instanceof Error ? issue.message : "The approval email could not be sent.";
+        }
+      } else {
+        error = "Email delivery is not configured. Share the invite link manually.";
+      }
+      results.push({ email, inviteUrl, expiresAt: invitation.expiresAt, emailSent, error });
+      await appendAudit(user, "subscriber.authorize", email);
+    } catch (issue) {
+      results.push({ email, inviteUrl: null, expiresAt: null, emailSent: false, error: issue instanceof Error ? issue.message : "Access could not be authorized." });
+    }
+  }
+  return results;
+}
+
+async function approveEnquiry(request: Request, user: StoredUser, id: string): Promise<Response> {
+  const payload = await request.json().catch(() => null) as { emails?: unknown; expiresAt?: string } | null;
+  const enquiries = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
+  let enquiry = enquiries.find(item => item.id === id);
+  if (!enquiry) {
+    const remote = (await listSupabaseAccessRequests()).find(item => item.id === id);
+    if (remote) enquiry = { id: remote.id, name: remote.name, organisation: remote.organisation, email: remote.email, query: remote.reason, createdAt: remote.created_at, status: remote.status === "pending" ? "new" : remote.status, approvedEmails: remote.status === "approved" ? [remote.email] : [] };
+  }
+  if (!enquiry) throw new ApiError(404, "That enquiry no longer exists.");
+  const emails = parseEmails(payload?.emails, enquiry.email);
+  const results = await grantEnquiryAccess(request, user, enquiry, emails);
+  if (supabaseConfigured()) await approveSupabaseAccessRequest(enquiry.email, user.username);
+  const approvedEmails = results.filter(result => result.inviteUrl).map(result => result.email);
+  if (!approvedEmails.length) throw new ApiError(502, results[0]?.error || "The access email could not be sent.");
+
+  const now = nowIso();
+  let updated: ContactEnquiry | null = null;
+  await mutateRecord<ContactEnquiry[]>("contact-enquiries", current => (Array.isArray(current) ? current as ContactEnquiry[] : []).map(item => {
+    if (item.id !== id) return item;
+    updated = {
+      ...item,
+      status: "approved",
+      approvedEmails: Array.from(new Set([...(item.approvedEmails ?? []), ...approvedEmails])),
+      approvedAt: now,
+      approvedBy: user.username,
+    };
+    return updated;
+  }));
+  if (!updated) updated = { ...enquiry, status: "approved", approvedEmails, approvedAt: now, approvedBy: user.username };
+  await appendAudit(user, "enquiry.approve", id);
+  return json({ ok: true, enquiry: updated, results }, 201);
+}
+
+async function rejectEnquiry(request: Request, user: StoredUser, id: string): Promise<Response> {
+  await request.json().catch(() => null);
+  const now = nowIso();
+  let updated: ContactEnquiry | null = null;
+  let found = false;
+  await mutateRecord<ContactEnquiry[]>("contact-enquiries", current => (Array.isArray(current) ? current as ContactEnquiry[] : []).map(item => {
+    if (item.id !== id) return item;
+    found = true;
+    updated = { ...item, status: "rejected", rejectedAt: now, rejectedBy: user.username };
+    return updated;
+  }));
+  if (!found) {
+    const remote = (await listSupabaseAccessRequests()).find(item => item.id === id);
+    if (!remote) throw new ApiError(404, "That enquiry no longer exists.");
+    updated = { id: remote.id, name: remote.name, organisation: remote.organisation, email: remote.email, query: remote.reason, createdAt: remote.created_at, status: "rejected" };
+  }
+  if (updated) await rejectSupabaseAccessRequest(updated.email, user.username);
+  await appendAudit(user, "enquiry.reject", id);
+  return json({ ok: true, enquiry: updated });
+}
+
+async function resendEnquiryInvites(request: Request, user: StoredUser, id: string): Promise<Response> {
+  const payload = await request.json().catch(() => null) as { emails?: unknown } | null;
+  const enquiries = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
+  const enquiry = enquiries.find(item => item.id === id);
+  if (!enquiry) throw new ApiError(404, "That enquiry no longer exists.");
+  const targets = payload?.emails
+    ? parseEmails(payload.emails)
+    : Array.from(new Set([enquiry.email, ...(enquiry.approvedEmails ?? [])]));
+  if (!targets.length) throw badRequest("There is no approved email to send to.");
+  const results = await grantEnquiryAccess(request, user, enquiry, targets);
+  return json({ ok: true, results });
+}
+
 async function sendInvitation(request: Request, user: StoredUser): Promise<Response> {
-  const payload = await request.json().catch(() => null) as { email?: string } | null;
+  const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string } | null;
   const email = String(payload?.email ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest("Enter a valid subscriber email address.");
-  const { invitation, token } = await createInvitation(email, user.username);
+  const { invitation, token } = await createInvitation(email, user.username, payload?.expiresAt);
   const providerQuery = invitation.provider ? `&provider=${invitation.provider}` : "";
   const inviteUrl = new URL(`/login?invite=${encodeURIComponent(token)}${providerQuery}`, request.url).toString();
-  // Mail delivery is intentionally not connected until RAMSport has a
-  // dedicated application mailbox. The administrator can copy this secure,
-  // one-time invitation link without involving a personal email account.
+  let emailSent = false;
+  if (mailConfigured()) {
+    try {
+      await sendMail(invitation.email, "Your RAMSport access is approved", approvalMessage("", inviteUrl, invitation.expiresAt));
+      emailSent = true;
+    } catch { /* The link is returned so the administrator can share it. */ }
+  }
   await appendAudit(user, "subscriber.invite", email);
-  return json({ ok: true, email: invitation.email, provider: invitation.provider, expiresAt: invitation.expiresAt, inviteUrl });
+  return json({ ok: true, email: invitation.email, provider: invitation.provider, expiresAt: invitation.expiresAt, inviteUrl, emailSent });
 }
 
 async function manageSubscriber(request: Request, user: StoredUser): Promise<Response> {
@@ -590,17 +743,20 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
     await appendAudit(user, "subscriber.revoke", email);
     return json({ ok: true });
   }
-  let access;
-  try { access = await authorizeSubscriber(email, user.username, payload?.expiresAt); } catch (error) { throw badRequest(error instanceof Error ? error.message : "Access could not be authorized."); }
+  let created;
+  try { created = await createInvitation(email, user.username, payload?.expiresAt); } catch (error) { throw badRequest(error instanceof Error ? error.message : "Access could not be authorized."); }
+  const { access, invitation, token } = created;
+  const providerQuery = invitation.provider ? `&provider=${invitation.provider}` : "";
+  const inviteUrl = new URL(`/login?invite=${encodeURIComponent(token)}${providerQuery}`, request.url).toString();
   let emailSent = false;
   if (mailConfigured()) {
     try {
-      await sendMail(access.email, "Your RAMSport access is ready", `Hello,\n\nYour email address has been approved for RAMSport. Visit ${new URL("/login", request.url)} and choose Continue with Google or Continue with Microsoft using this same email address. Use your usual Google or Microsoft account password on your provider's sign-in page; RAMSport does not send or store that password. Your project files stay in your own Google Drive or OneDrive.\n\nIf you were not expecting this email, please contact rams.port905@gmail.com.\n\nRAMSport`);
+      await sendMail(access.email, "Your RAMSport access is approved", approvalMessage("", inviteUrl, invitation.expiresAt));
       emailSent = true;
     } catch { /* Approval remains valid; the admin sees the delivery status. */ }
   }
   await appendAudit(user, "subscriber.authorize", email);
-  return json({ access, emailSent }, 201);
+  return json({ access, inviteUrl, expiresAt: invitation.expiresAt, emailSent }, 201);
 }
 
 function logout(request: Request): Response {
@@ -1007,7 +1163,10 @@ async function deleteUser(accountId: string, actor: StoredUser): Promise<Respons
     const user = users[index];
     if (user.accountId === actor.accountId) throw badRequest("You cannot remove the account you are signed in with.");
     if (user.usernameKey === "siva905") throw badRequest("The built-in administrator cannot be removed.");
-    if (user.usernameKey === "test") throw badRequest("The temporary test login is currently retained.");
+    // Seeded accounts are re-created on the next process start, so deleting one
+    // would only be undone. Protect them explicitly, including the development
+    // accounts when they are enabled.
+    if (user.createdBy === "system") throw badRequest("A built-in account cannot be removed.");
     users.splice(index, 1);
     return user;
   });
@@ -1028,6 +1187,14 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
   try {
     if (!isSameOriginRequest(request)) {
       throw new ApiError(403, "Cross-site requests are not allowed.");
+    }
+
+    // Cap every state-changing request before it is buffered. Individual JSON
+    // endpoints enforce tighter limits; this is the outer guard for multipart
+    // profile uploads (5 MB image) and the module snapshot writer (5 MB).
+    const declaredLength = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(declaredLength) && declaredLength > 6_000_000) {
+      throw new ApiError(413, "Request body is too large.");
     }
 
     const path = `/api/${segments.join("/")}`;
@@ -1095,7 +1262,24 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       return json({ subscribers: await listSubscribers() });
     }
     if (path === "/api/admin/enquiries" && method === "GET") {
-      return json({ enquiries: await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [] });
+      const local = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
+      const remote = await listSupabaseAccessRequests();
+      const localEmails = new Set(local.map(item => item.email.toLowerCase()));
+      const synced = remote.filter(item => !localEmails.has(item.email.toLowerCase())).map(item => ({ id: item.id, name: item.name, organisation: item.organisation, email: item.email, query: item.reason, createdAt: item.created_at, status: item.status === "pending" ? "new" : item.status, approvedEmails: item.status === "approved" ? [item.email] : [] }));
+      return json({ enquiries: [...local, ...synced] });
+    }
+    if (path.startsWith("/api/admin/enquiries/") && method === "POST") {
+      if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
+      const rest = path.slice("/api/admin/enquiries/".length);
+      const slash = rest.indexOf("/");
+      let id: string;
+      try { id = decodeURIComponent(slash >= 0 ? rest.slice(0, slash) : rest); }
+      catch { throw badRequest("That enquiry id is not valid."); }
+      const action = slash >= 0 ? rest.slice(slash + 1) : "";
+      if (action === "approve") return await approveEnquiry(request, user, id);
+      if (action === "reject") return await rejectEnquiry(request, user, id);
+      if (action === "resend") return await resendEnquiryInvites(request, user, id);
+      throw new ApiError(404, "Not found.");
     }
     if (path === "/api/admin/subscribers" && (method === "POST" || method === "DELETE")) {
       if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
