@@ -7,7 +7,7 @@ create table if not exists public.access_requests (
   status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   created_at timestamptz not null default now(),
   approved_at timestamptz,
-  approved_by text,
+  approved_by text
 );
 
 create unique index if not exists access_requests_email_key on public.access_requests (lower(email));
