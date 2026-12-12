@@ -159,13 +159,17 @@ assert.doesNotMatch(api, /for \(const folder of \["RBD"/, "Creating a project mu
 // --- Built-in accounts ------------------------------------------------------
 
 assert.match(usersServer, /username: "siva905"/, "The built-in administrator must remain available");
-assert.match(usersServer, /username: "test"/, "The test account must remain available");
-assert.match(usersServer, /username: "user"/, "The standard user account must exist");
-assert.match(usersServer, /HmtnVvMDMZFyTEVeXctOwA4v4Ot\/y4\/38rql0doYUrg=/, "The user account must keep the verified password hash");
+assert.match(usersServer, /username: "test"/, "The development test login must remain available");
+assert.match(usersServer, /username: "user"/, "The development standard user must remain available");
+assert.match(usersServer, /HmtnVvMDMZFyTEVeXctOwA4v4Ot\/y4\/38rql0doYUrg=/, "The development user account must keep the verified password hash");
+assert.match(usersServer, /devAccountsEnabled/, "Development accounts must be gated");
+assert.match(usersServer, /RAMSPORT_DEV_ACCOUNTS/, "The development account gate must be overridable");
+assert.match(usersServer, /NODE_ENV !== "production"/, "Development accounts must never seed in production by default");
 assert.match(usersServer, /updateUsers/, "The user directory must be updated atomically");
 assert.match(api, /The built-in administrator cannot be removed/, "The sole administrator must remain protected from deletion");
+assert.match(api, /createdBy === "system"/, "Seeded development accounts must be protected from deletion");
 assert.doesNotMatch(api, /The standard user account cannot be removed/, "Administrators must be able to remove ordinary standard users");
-assert.match(api, /temporary test login is currently retained/, "The temporary evaluation login must remain available");
+assert.doesNotMatch(api, /temporary test login is currently retained/, "The old evaluation-login message must stay gone");
 assert.match(cryptoServer, /310_000/, "Password verification must keep the PBKDF2 iteration count");
 assert.match(cryptoServer, /sha256/, "Password verification must keep PBKDF2-SHA-256");
 assert.match(usersClient, /isBuiltInAccount/, "The client must know which accounts cannot be removed");
@@ -217,7 +221,8 @@ const projectRegister = read("src/services/documents/project-register.ts");
 const diagramEditor = read("src/components/rbd/DiagramEditor.tsx");
 const ftaEditor = read("src/components/fta/FTAEditor.tsx");
 assert.match(ftaEditor, /connectTopLevelItems/, "FTA topology errors must offer a guided repair for disconnected roots");
-assert.match(ftaEditor, /routeRbdConnection/, "FTA connectors must use obstacle-aware orthogonal routing");
+assert.match(ftaEditor, /edgePoints/, "FTA connectors must use orthogonal elbow routing");
+assert.match(ftaEditor, /middleY/, "FTA connectors must route with an explicit elbow");
 assert.match(ftaEditor, /more than one parent/, "FTA connections must enforce the single-parent tree rule");
 
 assert.match(weibullEngine, /IEC 61649/, "The Weibull engine must implement IEC 61649");
@@ -275,13 +280,14 @@ assert.match(fileBrowser, /fb-rename-input/, "The browser must render the name a
 assert.match(fileBrowser, /onEditingCommit/, "Inline naming must commit on Enter or blur");
 assert.match(fileBrowser, /onEditingCancel/, "Inline naming must be cancellable with Escape");
 assert.match(fileBrowser, /ContextMenuSub/, "The row menu must offer a New submenu");
-assert.match(fileBrowser, /if \(folder\) onOpen\(entry\)/, "Clicking a folder must open it");
+assert.match(fileBrowser, /onDoubleClick=\{event => \{/, "Rows and cards must open on double-click");
+assert.match(fileBrowser, /onOpen\(entry\)/, "Opening a folder or document must call onOpen");
 assert.equal(has("src/components/files/FileTree.tsx"), false, "The expandable tree must be replaced by the folder browser");
 assert.match(fileManager, /createProjectInline/, "Projects must be created inline");
 assert.match(fileManager, /createFolderInline/, "Folders must be created inline");
 assert.match(fileManager, /createDocumentInline/, "Documents must be created inline");
 assert.match(fileManager, /create-document/, "New documents must be created through the typed API");
-assert.match(fileManager, /This folder is empty/, "An empty folder must show a dedicated empty state");
+assert.match(fileManager, /function emptyState\(\)/, "An empty folder must show a dedicated empty state");
 assert.match(fileManager, /fb-resizer/, "The preview pane must be resizable");
 assert.match(fileManager, /previewOpen/, "The preview pane must be hideable");
 assert.match(api, /siblingNameTaken/, "Names must be unique per folder, ignoring case");
@@ -380,7 +386,8 @@ assert.match(api, /spares: "\.spares"/, "The save-location record must remember 
 assert.match(api, /lcc-pm-iec60300-3-3-v1/, "New LCC-PM files must start from the LCC-PM document shape");
 assert.match(api, /lcc-cm-iec60300-3-3-v1/, "New LCC-CM files must start from the LCC-CM document shape");
 assert.match(api, /spares-en50126-3-v1/, "New spares files must start from the spares document shape");
-assert.match(appShell, /href: "\/lcc", label: "LCC"/, "The sidebar must present one unified LCC module");
+assert.match(appShell, /href: "\/lcc-pm", label: "LCC-PM"/, "The sidebar must link to the LCC-PM module");
+assert.match(appShell, /href: "\/lcc-cm", label: "LCC-CM"/, "The sidebar must link to the LCC-CM module");
 assert.match(appShell, /href: "\/spare-parts"/, "The sidebar must link to the spares module");
 assert.match(appShell, /href: "\/rcil", label: "RCIL"/, "The sidebar must link to the RCIL development page");
 assert.match(appShell, /href: "\/scil", label: "SCIL"/, "The sidebar must link to the SCIL development page");
@@ -516,7 +523,7 @@ assert.match(lccSparesCss, /--wb-table-min: 840px;/, "The spares input table mus
 assert.match(lccSparesCss, /table-layout: fixed;/, "Dense input tables must fix their column widths");
 assert.match(
   lccSparesCss,
-  /min-width: var\(--wb-table-min\);/,
+  /min-width: max\(100%, var\(--wb-table-min\)\);/,
   "Dense input tables must scroll below their floor instead of squeezing their inputs",
 );
 for (const [moduleName, source] of [

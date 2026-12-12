@@ -54,8 +54,10 @@ export async function submitContact(request: Request): Promise<Response> {
   const organisation = String(payload?.organisation ?? "").trim().slice(0, 120);
   const email = String(payload?.email ?? "").trim().toLowerCase().slice(0, 254);
   const query = String(payload?.query ?? "").trim().slice(0, 3000);
+  const consent = payload?.consent === true || payload?.consent === "yes" || payload?.consent === "on";
   if (name.length < 2) throw contactBadRequest("Please enter your name.");
   if (query.length < 10) throw contactBadRequest("Please provide a little more detail about your enquiry.");
+  if (!consent) throw contactBadRequest("Please confirm that RAMSport may use your details to respond.");
   const match = email.match(/^[^\s@]+@([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/i);
   if (!match || disposableDomains.has(match[1])) throw contactBadRequest("Please use a valid business or personal email address.");
   const now = Date.now();

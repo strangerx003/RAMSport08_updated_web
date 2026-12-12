@@ -24,12 +24,12 @@ import {
   sessionCookie,
   transientCookie,
 } from "./session";
-import { authoriseUrl, cloudIdentity, exchangeCode } from "./cloud-provider";
-import { acceptInvitation, cloudStatus, createInvitation, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, validateInvitation, type CloudProvider } from "./cloud-auth";
+import { authoriseUrl, cloudAccountEmail, cloudIdentity, exchangeCode } from "./cloud-provider";
+import { acceptInvitation, cloudStatus, createInvitation, ENGINEERING_MODULES, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, subscriberModules, validateInvitation, type CloudProvider } from "./cloud-auth";
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
 import { mailConfigured, sendMail } from "./mail";
-import { mutateRecord, readRecord, removeRecord, StorageWriteError, usingPostgres, writeRecord } from "./store";
+import { mutateRecord, readRecord, removeRecord, storageDescription, StorageWriteError, usingPostgres, writeRecord } from "./store";
 import {
   findUserByAccountId,
   findUserByUsername,
@@ -152,12 +152,21 @@ function recordLoginFailure(key: string) {
 /* Audit trail (bounded, server-side)                                          */
 /* -------------------------------------------------------------------------- */
 
-type AuditRecord = { at: string; actorId: string; action: string; resource: string; outcome: string };
+type AuditRecord = { at: string; actorId: string; action: string; resource: string; outcome: string; ip?: string; userAgent?: string; device?: string };
 
-async function appendAudit(user: StoredUser, action: string, resource: string, outcome = "success") {
+function requestContext(request?: Request) {
+  if (!request) return {};
+  const forwarded = (request.headers.get("x-forwarded-for") ?? "").split(",").map(value => value.trim()).filter(Boolean);
+  const ip = forwarded.at(-1) || request.headers.get("x-real-ip")?.trim() || undefined;
+  const userAgent = request.headers.get("user-agent")?.slice(0, 300) || undefined;
+  const device = userAgent?.match(/(Windows NT|Mac OS X|Android|iPhone|iPad|Linux)[^;)]*/i)?.[0]?.slice(0, 100) || undefined;
+  return { ...(ip ? { ip } : {}), ...(userAgent ? { userAgent } : {}), ...(device ? { device } : {}) };
+}
+
+async function appendAudit(user: StoredUser, action: string, resource: string, outcome = "success", request?: Request) {
   await mutateRecord<AuditRecord[]>(rowKey("audit", user.accountId), current => {
     const records = Array.isArray(current) ? (current as AuditRecord[]) : [];
-    return [...records, { at: new Date().toISOString(), actorId: user.accountId, action, resource, outcome }].slice(-200);
+    return [...records, { at: new Date().toISOString(), actorId: user.accountId, action, resource, outcome, ...requestContext(request) }].slice(-500);
   });
 }
 
@@ -521,7 +530,7 @@ async function login(request: Request): Promise<Response> {
   }
 
   loginAttempts.delete(key);
-  await appendAudit(user, "auth.login", "session");
+  await appendAudit(user, "auth.login", "session", "success", request);
   const token = await createSessionToken({
     accountId: user.accountId,
     username: user.username,
@@ -561,6 +570,12 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
   try { pending = raw ? JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as OAuthPending : null; } catch { pending = null; }
   if (!pending || pending.provider !== provider || pending.state !== query.get("state") || !query.get("code")) throw new ApiError(403, "The sign-in request has expired. Please start again from the login page.");
   const tokens = await exchangeCode(request, provider, query.get("code")!, pending.verifier);
+  // Resolve and authorize the identity before touching Drive/OneDrive or
+  // creating a RAMSport session. Unapproved users should never reach the
+  // folder-provisioning step or see a post-login access failure.
+  const selectedEmail = await cloudAccountEmail(provider, tokens.accessToken);
+  if (pending.invitation && !await validateInvitation(pending.invitation, selectedEmail)) return redirect(`/unauthorized?email=${encodeURIComponent(selectedEmail)}`, request);
+  if (!pending.connectAccountId && !await isSubscriberAuthorized(selectedEmail)) return redirect(`/unauthorized?email=${encodeURIComponent(selectedEmail)}`, request);
   const connection = await cloudIdentity(provider, tokens);
   if (pending.connectAccountId) {
     const user = await requireUser(request);
@@ -570,9 +585,9 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
     await appendAudit(user, "cloud.connect", provider);
     return redirect("/dashboard", request);
   }
-  if (pending.invitation && !await validateInvitation(pending.invitation, connection.email)) return redirect("/unauthorized", request);
-  if (!await isSubscriberAuthorized(connection.email)) return redirect("/unauthorized", request);
-  const user = await upsertCloudUser(connection.email, provider); await saveCloudConnection(user.accountId, connection);
+  if (pending.invitation && !await validateInvitation(pending.invitation, connection.email)) return redirect(`/unauthorized?email=${encodeURIComponent(connection.email)}`, request);
+  if (!await isSubscriberAuthorized(connection.email)) return redirect(`/unauthorized?email=${encodeURIComponent(connection.email)}`, request);
+  const user = await upsertCloudUser(connection.email, provider, await subscriberModules(connection.email)); await saveCloudConnection(user.accountId, connection);
   for (const folder of ["Projects", "Autosave"]) { try { await createCloudFolder(connection, folder); } catch { /* Existing folders are expected on reconnect. */ } }
   if (pending.invitation) await acceptInvitation(pending.invitation);
   await appendAudit(user, "auth.cloud-login", provider);
@@ -716,7 +731,7 @@ async function resendEnquiryInvites(request: Request, user: StoredUser, id: stri
 }
 
 async function sendInvitation(request: Request, user: StoredUser): Promise<Response> {
-  const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string } | null;
+  const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string; modules?: unknown } | null;
   const email = String(payload?.email ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest("Enter a valid subscriber email address.");
   const { invitation, token } = await createInvitation(email, user.username, payload?.expiresAt);
@@ -734,7 +749,7 @@ async function sendInvitation(request: Request, user: StoredUser): Promise<Respo
 }
 
 async function manageSubscriber(request: Request, user: StoredUser): Promise<Response> {
-  const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string } | null;
+  const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string; modules?: unknown } | null;
   const email = String(payload?.email ?? "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest("Enter a valid subscriber email address.");
   if (request.method === "DELETE") {
@@ -743,8 +758,9 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
     await appendAudit(user, "subscriber.revoke", email);
     return json({ ok: true });
   }
+  const modules = Array.isArray(payload?.modules) ? payload.modules.filter(value => typeof value === "string") as string[] : undefined;
   let created;
-  try { created = await createInvitation(email, user.username, payload?.expiresAt); } catch (error) { throw badRequest(error instanceof Error ? error.message : "Access could not be authorized."); }
+  try { created = await createInvitation(email, user.username, payload?.expiresAt, modules); } catch (error) { throw badRequest(error instanceof Error ? error.message : "Access could not be authorized."); }
   const { access, invitation, token } = created;
   const providerQuery = invitation.provider ? `&provider=${invitation.provider}` : "";
   const inviteUrl = new URL(`/login?invite=${encodeURIComponent(token)}${providerQuery}`, request.url).toString();
@@ -759,8 +775,36 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
   return json({ access, inviteUrl, expiresAt: invitation.expiresAt, emailSent }, 201);
 }
 
-function logout(request: Request): Response {
+async function logout(request: Request, user: StoredUser): Promise<Response> {
+  await appendAudit(user, "auth.logout", "session", "success", request);
   return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(request) });
+}
+
+function requiredModuleForPath(path: string) {
+  return ({ "/rbd": "rbd", "/fta": "fta", "/weibull": "weibull", "/mil-std-217f": "mil-std-217f", "/fmeca": "fmeca", "/lcc-pm": "lcc-pm", "/lcc-cm": "lcc-cm", "/spare-parts": "spare-parts" } as Record<string, string>)[path];
+}
+
+async function tracker(request: Request, actor: StoredUser): Promise<Response> {
+  const users = await loadUsers();
+  const activity: Array<AuditRecord & { username: string }> = [];
+  for (const user of users) {
+    const records = await readRecord<AuditRecord[]>(rowKey("audit", user.accountId)) ?? [];
+    for (const record of records) activity.push({ ...record, username: user.username });
+  }
+  activity.sort((a, b) => b.at.localeCompare(a.at));
+  const now = Date.now();
+  const events = activity.slice(0, 500);
+  const fileEvents = events.filter(event => /^(project\.(create|document\.create|folder\.create|save|rename|delete))$/.test(event.action));
+  const lastLogin = events.find(event => event.action === "auth.login");
+  return json({
+    generatedAt: new Date().toISOString(),
+    application: { status: "operational", checkedAt: new Date().toISOString(), storage: storageDescription(), uptimeSeconds: Math.round(process.uptime()) },
+    users: users.map(user => ({ accountId: user.accountId, username: user.username, role: user.role, createdAt: user.createdAt, activityCount: events.filter(event => event.actorId === user.accountId).length, saves: events.filter(event => event.actorId === user.accountId && event.action === "project.save").length, files: events.filter(event => event.actorId === user.accountId && /^(project\.(create|document\.create|folder\.create))$/.test(event.action)).length, lastActivity: events.find(event => event.actorId === user.accountId)?.at ?? null })),
+    activity: events,
+    summary: { totalEvents: events.length, fileEvents: fileEvents.length, saves: events.filter(event => event.action === "project.save").length, activeLast24Hours: new Set(events.filter(event => now - new Date(event.at).getTime() < 86_400_000).map(event => event.actorId)).size, lastLogin: lastLogin ? { username: lastLogin.username, at: lastLogin.at, device: lastLogin.device, ip: lastLogin.ip } : null },
+    subscription: { status: "review-required", message: "Configure subscription expiry monitoring when organisation subscription dates are connected." },
+    viewer: actor.username,
+  });
 }
 
 async function listFiles(user: StoredUser): Promise<Response> {
@@ -1215,12 +1259,25 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/health" && method === "GET") {
       return json({ ok: true, storage: usingPostgres() ? "postgresql" : "filesystem", time: nowIso() });
     }
+    if (path === "/api/metrics" && method === "GET") {
+      const body = [
+        "# HELP ramsport_up RAMSport process availability.",
+        "# TYPE ramsport_up gauge",
+        "ramsport_up 1",
+        "# HELP ramsport_process_uptime_seconds RAMSport process uptime in seconds.",
+        "# TYPE ramsport_process_uptime_seconds gauge",
+        `ramsport_process_uptime_seconds ${Math.round(process.uptime())}`,
+      ].join("\n") + "\n";
+      return new Response(body, { status: 200, headers: { "content-type": "text/plain; version=0.0.4", "cache-control": "no-store" } });
+    }
     const administratorPath = path.startsWith("/api/admin/");
     const user = administratorPath ? await requireUser(request, true) : await requireUser(request);
+    const requestedModule = requiredModuleForPath(new URL(request.url).pathname.replace(/^\/api/, ""));
+    if (requestedModule && user.role !== "admin" && !(user.modules ?? []).includes(requestedModule)) throw new ApiError(403, "This RAMSport module is not included in your access. Contact the administrator.");
 
-    if (path === "/api/auth/logout" && method === "POST") return logout(request);
+    if (path === "/api/auth/logout" && method === "POST") return await logout(request, user);
     if (path === "/api/auth/session" && method === "GET") {
-      return json({ user: { accountId: user.accountId, username: user.username, role: user.role } });
+      return json({ user: { accountId: user.accountId, username: user.username, role: user.role, modules: user.modules ?? ENGINEERING_MODULES } });
     }
 
     if (path === "/api/files" && method === "GET") return await listFiles(user);
@@ -1250,6 +1307,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/admin/users" && method === "GET") {
       return await listUsers();
     }
+    if (path === "/api/admin/tracker" && method === "GET") return await tracker(request, user);
     if (path === "/api/admin/users" && method === "POST") {
       return await createUser(request, user);
     }

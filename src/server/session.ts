@@ -104,6 +104,9 @@ export function isSecureRequest(request: Request): boolean {
   const configured = process.env.RAMSPORT_COOKIE_SECURE?.trim().toLowerCase();
   if (configured === "true") return true;
   if (configured === "false") return false;
+  // Production is HTTPS-only; mark cookies Secure even if a proxy forgets to
+  // forward X-Forwarded-Proto. Local development stays usable over plain HTTP.
+  if (process.env.NODE_ENV === "production") return true;
   if (request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() === "https") return true;
   try {
     return new URL(request.url).protocol === "https:";
@@ -137,6 +140,25 @@ export function clearSessionCookie(request: Request): string {
 }
 
 /**
+ * The host the browser actually addressed. `X-Forwarded-Host` is deliberately
+ * not trusted here: it is client-settable when the app is reachable directly or
+ * when a proxy passes it through, which would let an attacker make a cross-site
+ * Origin look same-origin. Deployments behind a proxy that rewrites `Host` can
+ * set `RAMSPORT_PUBLIC_HOST` to their canonical hostname.
+ */
+function requestHost(request: Request): string | null {
+  const configured = process.env.RAMSPORT_PUBLIC_HOST?.trim().toLowerCase();
+  if (configured) return configured;
+  const host = request.headers.get("host")?.trim().toLowerCase();
+  if (host) return host;
+  try {
+    return new URL(request.url).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Rejects cross-site state changes. The session cookie is SameSite=Lax already;
  * this is defence in depth for older browsers and misconfigured proxies.
  */
@@ -145,10 +167,10 @@ export function isSameOriginRequest(request: Request): boolean {
   if (method === "GET" || method === "HEAD" || method === "OPTIONS") return true;
 
   const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const host = requestHost(request);
   if (origin && host) {
     try {
-      return new URL(origin).host === host;
+      return new URL(origin).host.toLowerCase() === host;
     } catch {
       return false;
     }

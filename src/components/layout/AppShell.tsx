@@ -32,6 +32,7 @@ const nav: NavigationItem[] = [
   { href: "/scil", label: "SCIL", icon: Icons.table, planned: true },
 ];
 const adminNav: NavigationItem = { href: "/admin", label: "Admin", icon: Icons.users };
+const trackerNav: NavigationItem = { href: "/tracker", label: "Tracker", icon: Icons.table };
 
 type UserProfile = { displayName: string; username: string; role: "admin" | "user"; avatarUrl: string | null; hasPhoto: boolean };
 
@@ -143,7 +144,11 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   const user = profile?.displayName || session?.username || "RAMS User";
   const isAdmin = session?.role === "admin";
-  const navigation = useMemo(() => isAdmin ? [...nav, adminNav] : nav, [isAdmin]);
+  const navigation = useMemo(() => {
+    const allowed = new Set(session?.modules ?? []);
+    const visible = nav.filter(item => !item.href || item.href === "/dashboard" || item.href === "/data-register" || isAdmin || allowed.has(item.href.slice(1)));
+    return isAdmin ? [...visible, adminNav, trackerNav] : visible;
+  }, [isAdmin, session?.modules]);
   const searchableItems = useMemo(() => navigation.filter((item): item is NavigationItem & { href: string } => Boolean(item.href)), [navigation]);
   const searchResults = useMemo(() => navSearch.trim() ? searchableItems.filter(item => item.label.toLowerCase().includes(navSearch.toLowerCase())).slice(0, 7) : [], [navSearch, searchableItems]);
 

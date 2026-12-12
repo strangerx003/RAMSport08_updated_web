@@ -7,7 +7,9 @@
     "dev": "next dev",
     "typecheck": "tsc --noEmit",
     "test:workbench": "node scripts/verify-workbench.mjs",
-    "check": "npm run typecheck && npm run test:workbench && npm run build",
+    "test:security": "node scripts/verify-security.mjs",
+    "test:api": "node scripts/verify-api-security.mjs",
+    "check": "npm run typecheck && npm run test:workbench && npm run test:security && npm run build",
     "build": "next build",
     "start": "next start"
   },
@@ -44,6 +46,7 @@
     "typescript": "^5.7.0"
   },
   "overrides": {
+    "dompurify": "^3.5.1",
     "image-size": "^2.1.0",
     "uuid": "^11.1.1"
   }

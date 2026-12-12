@@ -1,0 +1,78 @@
+name: ramsport-monitoring
+
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: ramsport-uptime-kuma
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    volumes:
+      - uptime-kuma-data:/app/data
+
+  prometheus:
+    image: prom/prometheus:v3.8.1
+    container_name: ramsport-prometheus
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+
+  grafana:
+    image: grafana/grafana:12.3.1
+    container_name: ramsport-grafana
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: change-this-local-password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+  glitchtip-postgres:
+    image: postgres:16-alpine
+    container_name: ramsport-glitchtip-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: glitchtip
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: change-this-local-db-password
+    volumes:
+      - glitchtip-postgres-data:/var/lib/postgresql/data
+
+  glitchtip-redis:
+    image: redis:7-alpine
+    container_name: ramsport-glitchtip-redis
+    restart: unless-stopped
+
+  glitchtip:
+    image: glitchtip/glitchtip:latest
+    container_name: ramsport-glitchtip
+    restart: unless-stopped
+    depends_on:
+      - glitchtip-postgres
+      - glitchtip-redis
+    ports:
+      - "8000:8000"
+    environment:
+      SECRET_KEY: change-this-local-glitchtip-secret
+      DATABASE_URL: postgres://glitchtip:change-this-local-db-password@glitchtip-postgres:5432/glitchtip
+      REDIS_URL: redis://glitchtip-redis:6379/0
+      PORT: 8000
+      GLITCHTIP_DOMAIN: http://localhost:8000
+      DEFAULT_FROM_EMAIL: rams.port905@gmail.com
+      ENABLE_OPEN_REGISTRATION: "false"
+
+volumes:
+  uptime-kuma-data:
+  prometheus-data:
+  grafana-data:
+  glitchtip-postgres-data:

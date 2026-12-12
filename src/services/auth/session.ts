@@ -19,6 +19,7 @@ export type AccountSession = {
   accountId: string;
   role: AccountRole;
   signedInAt: string;
+  modules: string[];
 };
 
 let cached: AccountSession | null | undefined;
@@ -68,7 +69,7 @@ export async function getAccountSession(): Promise<AccountSession | null> {
         cached = null;
         return null;
       }
-      const payload = await response.json() as { user?: { accountId?: string; username?: string; role?: string } };
+      const payload = await response.json() as { user?: { accountId?: string; username?: string; role?: string; modules?: string[] } };
       const user = payload.user;
       if (!user?.accountId || !user.username) {
         cached = null;
@@ -79,6 +80,7 @@ export async function getAccountSession(): Promise<AccountSession | null> {
         accountId: user.accountId,
         role: user.role === "admin" ? "admin" : "user",
         signedInAt: new Date().toISOString(),
+        modules: Array.isArray(user.modules) ? user.modules : [],
       };
       return cached;
     } catch {

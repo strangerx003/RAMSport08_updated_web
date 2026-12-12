@@ -10,6 +10,9 @@ out/
 .env*
 !.env.example
 
+# OAuth/service-account credential exports
+Credentials/
+
 # Logs and exported engineering documents
 *.log
 *.rbd

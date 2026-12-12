@@ -28,7 +28,9 @@ export type SubscriberAccess = {
   expiresAt?: string;
   createdAt: string;
   createdBy: string;
+  modules?: string[];
 };
+export const ENGINEERING_MODULES = ["rbd", "fta", "weibull", "mil-std-217f", "fmeca", "lcc-pm", "lcc-cm", "spare-parts"] as const;
 
 const INVITATIONS_KEY = "cloud-invitations";
 const SUBSCRIBERS_KEY = "cloud-subscribers";
@@ -55,7 +57,11 @@ function open(value: string) {
 }
 
 export function oauthConfigured(provider: CloudProvider) {
-  const encryptedTokenStoreReady = Boolean(process.env.RAMSPORT_TOKEN_ENCRYPTION_KEY?.trim()) && usingPostgres();
+  // Local development uses the encrypted filesystem fallback and the
+  // development encryption key. Production must use durable PostgreSQL and an
+  // explicitly configured token-encryption key.
+  const localDevelopment = process.env.NODE_ENV !== "production";
+  const encryptedTokenStoreReady = localDevelopment || (Boolean(process.env.RAMSPORT_TOKEN_ENCRYPTION_KEY?.trim()) && usingPostgres());
   if (!encryptedTokenStoreReady) return false;
   return provider === "google" ? Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) : Boolean(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET);
 }
@@ -94,12 +100,13 @@ export async function detectCloudProvider(email: string): Promise<CloudProvider 
   return undefined;
 }
 
-export async function authorizeSubscriber(email: string, createdBy: string, expiresAt?: string) {
+export async function authorizeSubscriber(email: string, createdBy: string, expiresAt?: string, modules?: string[]) {
   const target = accessTarget(email);
   const provider = target.kind === "email" ? await detectCloudProvider(target.value) : undefined;
   const expiry = expiresAt?.trim();
   if (expiry && (!Number.isFinite(new Date(expiry).getTime()) || new Date(expiry).getTime() <= Date.now())) throw new Error("Access expiry must be a future date.");
-  const access: SubscriberAccess = { email: target.value, emailKey: target.key, kind: target.kind, provider, active: true, ...(expiry ? { expiresAt: new Date(expiry).toISOString() } : {}), createdAt: new Date().toISOString(), createdBy };
+  const selectedModules = modules ? [...new Set(modules.filter(module => (ENGINEERING_MODULES as readonly string[]).includes(module)))] : undefined;
+  const access: SubscriberAccess = { email: target.value, emailKey: target.key, kind: target.kind, provider, active: true, ...(selectedModules ? { modules: selectedModules } : {}), ...(expiry ? { expiresAt: new Date(expiry).toISOString() } : {}), createdAt: new Date().toISOString(), createdBy };
   await mutateRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY, current => {
     const records = Array.isArray(current) ? current as SubscriberAccess[] : [];
     return [...records.filter(item => item.emailKey !== target.key), access];
@@ -117,22 +124,27 @@ export async function isSubscriberAuthorized(email: string) {
   const domain = key.split("@").at(-1) ?? "";
   return (await listSubscribers()).some(item => (item.kind ?? "email") === "email" ? item.emailKey === key : item.emailKey === domain);
 }
+export async function subscriberModules(email: string): Promise<string[]> {
+  const key = email.trim().toLowerCase();
+  const record = (await readRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY) ?? []).find(item => active(item) && (item.emailKey === key || (item.kind === "domain" && key.endsWith(`@${item.emailKey}`))));
+  return record?.modules ? [...new Set(record.modules.filter(module => (ENGINEERING_MODULES as readonly string[]).includes(module)))] : [...ENGINEERING_MODULES];
+}
 
 export async function revokeSubscriber(email: string) {
   const key = accessTarget(email).key;
   await mutateRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY, current => (Array.isArray(current) ? current as SubscriberAccess[] : []).map(item => item.emailKey === key ? { ...item, active: false } : item));
 }
 
-export async function createInvitation(email: string, invitedBy: string) {
+export async function createInvitation(email: string, invitedBy: string, expiresAt?: string, modules?: string[]) {
   const normalized = email.trim().toLowerCase();
   const token = makeInvitationToken();
-  const { provider } = await authorizeSubscriber(email, invitedBy);
-  const invitation: Invitation = { email, emailKey: normalized, tokenHash: hashInvitationToken(token), provider, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), invitedBy, createdAt: new Date().toISOString() };
+  const access = await authorizeSubscriber(email, invitedBy, expiresAt, modules);
+  const invitation: Invitation = { email, emailKey: normalized, tokenHash: hashInvitationToken(token), provider: access.provider, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), invitedBy, createdAt: new Date().toISOString() };
   await mutateRecord<Invitation[]>(INVITATIONS_KEY, current => {
     const records = Array.isArray(current) ? current as Invitation[] : [];
     return [...records.filter(item => item.emailKey !== normalized), invitation];
   });
-  return { invitation, token };
+  return { invitation, token, access };
 }
 export async function validateInvitation(token: string | null, email?: string) {
   if (!token) return null;

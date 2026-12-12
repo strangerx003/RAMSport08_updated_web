@@ -32,6 +32,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
+  // Set NEXT_STANDALONE=1 for container builds (Dockerfile). Vercel and Render
+  // keep their normal build output.
+  output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
   // Automated layout audits drive headless Chrome against 127.0.0.1 instead of
   // localhost. Next refuses the HMR socket across that origin, which leaves the
   // page un-hydrated, so the dev server needs to trust the loopback aliases.

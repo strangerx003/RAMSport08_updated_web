@@ -625,7 +625,8 @@ section[id], .contact[id] { scroll-margin-top: 86px; }
 .report-explanation span { font-size: 7.5px; font-weight: 600; color: var(--green-deep); }
 .report-explanation p { margin-top: 3px; font-size: 7.5px; line-height: 1.5; color: var(--muted); }
 .report-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 7px; color: var(--muted-2); }
-.report-tag { position: absolute; top: 8px; right: 8px; background: var(--ink); border-color: var(--ink); color: var(--paper); font-size: 10px; }
+.report-format-tags { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.report-format-tags .tag { background: var(--ink); border-color: var(--ink); color: var(--paper); font-size: 10px; }
 .export-copy h2 { margin: 16px 0 16px; font-family: var(--font-display); font-size: clamp(36px, 4.2vw, 56px); font-weight: 670; font-stretch: 106%; line-height: 1.01; letter-spacing: -0.038em; }
 .export-copy > p { font-size: 15.5px; line-height: 1.64; color: var(--muted); max-width: 54ch; }
 .format-list { margin-top: 24px; border-top: 1px solid var(--line-strong); }

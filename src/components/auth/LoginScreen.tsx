@@ -41,6 +41,7 @@ export default function LoginScreen() {
         accountId: user.accountId,
         role: user.role === "admin" ? "admin" : "user",
         signedInAt: new Date().toISOString(),
+        modules: [],
       });
       router.replace(user.role === "admin" ? "/admin" : "/dashboard");
       router.refresh();

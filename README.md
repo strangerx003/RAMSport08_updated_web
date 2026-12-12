@@ -39,6 +39,11 @@ The public landing page is at `/`. Sign in at `/login`.
 - The sign-in card offers Google and Microsoft accounts for approved subscribers.
   Google accounts use Google Drive; Microsoft personal and work accounts use OneDrive.
   The existing username/password form remains available for the administrator.
+- Enquiry acknowledgements, approval emails and invite links are sent through the Gmail API with
+  an OAuth2 refresh token. Set `RAMSPORT_GMAIL_USER`, `RAMSPORT_GMAIL_CLIENT_ID`,
+  `RAMSPORT_GMAIL_CLIENT_SECRET` and `RAMSPORT_GMAIL_REFRESH_TOKEN` (scope `gmail.send`).
+  Approval emails include a one-time confirmation link; a single enquiry can be approved for
+  several addresses (for example a group). `RAMSPORT_CONTACT_EMAIL` sets where enquiries arrive.
 - To enable cloud sign-in, configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, and
   `RAMSPORT_TOKEN_ENCRYPTION_KEY` on the server. Register the callback URLs
@@ -118,6 +123,32 @@ Apply `render.yaml` or create a **Web Service**:
 - Build command: `npm ci && npm run build`
 - Start command: `npm run start -- -p $PORT`
 - Set `DATABASE_URL` and `RAMSPORT_SESSION_SECRET` in the service environment.
+
+### Hugging Face Spaces (Docker)
+
+The Space `Strangerx003/RAMSport` runs this build as a **Docker Space**.
+
+1. Keep the Space SDK as Docker; the root `Dockerfile` builds the app in standalone
+   mode and serves it on port `7860` (required by Spaces, containers run as UID 1000).
+2. In **Space → Settings → Variables and secrets** set:
+   - `DATABASE_URL` — PostgreSQL pooler URL (required for durable storage).
+   - `RAMSPORT_SESSION_SECRET` — at least 32 random characters.
+   - `RAMSPORT_PUBLIC_HOST` — `strangerx003-ramsport.hf.space` (no scheme).
+   - Optional: `RAMSPORT_GMAIL_*` for approval and enquiry email.
+3. Deploy from a machine with a write token:
+
+   ```powershell
+   $env:HF_TOKEN = "hf_..."   # https://huggingface.co/settings/tokens
+   .\scripts\deploy-hf.ps1 -Space "Strangerx003/RAMSport"
+   ```
+
+   The script stages a clean copy, adds the Space front matter to `README.md`
+   (`sdk: docker`, `app_port: 7860`) and pushes one commit; Hugging Face then
+   rebuilds the image. The public URL is `https://strangerx003-ramsport.hf.space/`.
+4. A Space's default disk is ephemeral; PostgreSQL (or an attached storage bucket
+   mounted at `/data` and `RAMSPORT_DATA_DIR=/data`) keeps data across restarts.
+   Register `https://strangerx003-ramsport.hf.space/api/auth/google/callback` and
+   the Microsoft equivalent if cloud sign-in is enabled.
 
 A static site or GitHub Pages deployment cannot run the `/api/*` route handler. This build
 requires a Node.js host plus a durable database.

@@ -14,10 +14,17 @@ filesystem store otherwise.
 | `RAMSPORT_COOKIE_SECURE` | No | `true` or `false` to override the Secure cookie flag. By default it follows the request protocol / `X-Forwarded-Proto`. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Sub-path for a project-site deployment, for example `/RAMSport`. Leave unset for Vercel, Render or a root custom domain. |
 | `NODE_VERSION` | No | Hosting hint for Render. `20.18.0` is used by `render.yaml`. |
-| `RAMSPORT_GMAIL_APP_PASSWORD` | Subscriber and contact mail | Google App Password for `rams.port905@gmail.com`; used by server-side Gmail SMTP. |
+| `RAMSPORT_GMAIL_USER` | Mail | Sending address, for example `rams.port905@gmail.com`. Defaults to that address. |
+| `RAMSPORT_GMAIL_CLIENT_ID`, `RAMSPORT_GMAIL_CLIENT_SECRET` | Mail (OAuth2) | Separate OAuth client used only for Gmail API sending; not shared with Google sign-in. |
+| `RAMSPORT_GMAIL_REFRESH_TOKEN` | Mail (OAuth2) | Refresh token with the `gmail.send` scope. When set, mail is sent through the Gmail API; no app password is needed. |
+| `RAMSPORT_GMAIL_APP_PASSWORD` | Mail (SMTP fallback) | Google App Password for SMTP. Used only when no OAuth2 refresh token is configured. |
+| `RAMSPORT_CONTACT_EMAIL` | No | Where public contact-form enquiries are delivered. Defaults to `rams.port905@gmail.com`. |
+| `RAMSPORT_PUBLIC_HOST` | Recommended | Canonical host (for example `ramsport08.vercel.app`) used for same-origin checks and absolute links in emails. |
 | `RAMSPORT_TOKEN_ENCRYPTION_KEY` | Cloud sign-in | Long random secret used to encrypt delegated Drive/OneDrive tokens. |
+| `ADMIN_EMAILS` | No | Comma-separated emails that are always allowed to sign in through Google/Microsoft, in addition to approved subscribers. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/google/callback`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/microsoft/callback`. |
+| `RAMSPORT_DEV_ACCOUNTS` | No | `true` or `false` to force development seed accounts on or off. Defaults to on outside production. |
 | `NODE_ENV` | Managed | Set by Next.js for production builds. Do not set it manually. |
 
 ## Notes

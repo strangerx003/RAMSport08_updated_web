@@ -2,7 +2,7 @@ import type { CloudProvider, CloudConnection } from "./cloud-auth";
 
 type TokenPayload = { access_token?: string; refresh_token?: string; expires_in?: number; id_token?: string };
 const googleAuth = "https://accounts.google.com/o/oauth2/v2/auth";
-const microsoftTenant = "common";
+const microsoftTenant = process.env.MICROSOFT_TENANT_ID?.trim() || "common";
 const microsoftAuth = `https://login.microsoftonline.com/${microsoftTenant}/oauth2/v2.0/authorize`;
 
 export function callbackUrl(request: Request, provider: CloudProvider) { return new URL(`/api/auth/${provider}/callback`, request.url).toString(); }
@@ -63,6 +63,19 @@ async function microsoftProfile(accessToken: string) {
   if (!item?.id) { const created = await fetch("https://graph.microsoft.com/v1.0/me/drive/root/children", { method: "POST", headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json" }, body: JSON.stringify({ name: "RAMSport", folder: {}, "@microsoft.graph.conflictBehavior": "fail" }) }); item = await created.json() as { id?: string }; }
   if (!item?.id) throw new Error("RAMSport could not create the OneDrive folder.");
   return { email, displayName: profile.displayName || email, rootId: item.id };
+}
+export async function cloudAccountEmail(provider: CloudProvider, accessToken: string): Promise<string> {
+  if (provider === "google") {
+    const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+    const profile = await response.json() as { email?: string; email_verified?: boolean };
+    if (!response.ok || !profile.email || profile.email_verified !== true) throw new Error("Google did not provide a verified email address.");
+    return profile.email;
+  }
+  const response = await fetch("https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName", { headers: { authorization: `Bearer ${accessToken}` }, cache: "no-store" });
+  const profile = await response.json() as { mail?: string; userPrincipalName?: string };
+  const email = profile.mail || profile.userPrincipalName;
+  if (!response.ok || !email) throw new Error("Microsoft did not provide a verified account email address.");
+  return email;
 }
 export async function cloudIdentity(provider: CloudProvider, tokens: { accessToken: string; refreshToken: string; expiresAt: number }): Promise<CloudConnection> {
   const identity = provider === "google" ? await googleProfile(tokens.accessToken) : await microsoftProfile(tokens.accessToken);

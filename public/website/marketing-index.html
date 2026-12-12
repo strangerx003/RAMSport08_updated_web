@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAMSport — reliability, availability, maintainability and safety workbench</title>
-<meta name="description" content="RAMSport keeps the component register, reliability block diagrams, fault trees, Weibull analysis, MIL-HDBK-217F prediction and FMECA in one browser workspace. Six modules in beta.">
+<meta name="description" content="RAMSport keeps the component register, reliability block diagrams, fault trees, Weibull analysis, MIL-HDBK-217F prediction and FMECA in one browser workspace.">
 <meta name="theme-color" content="#061624">
 <meta name="ramsport-app-url" content="/login">
 <meta property="og:title" content="RAMSport — One port for every RAMS engineering activity">
@@ -431,43 +431,28 @@
       <div class="section-head">
         <p class="section-label"><span aria-hidden="true"></span>Modules</p>
         <h2>Six modules. One place for the numbers.</h2>
-        <p class="section-lede">The six modules below are in beta and usable now. The five after them are planned, and are labelled that way.</p>
+        <p class="section-lede">Explore the six analysis modules and the shared data behind them.</p>
       </div>
 
       <div class="module-layout">
         <div class="module-list" role="tablist" aria-label="RAMSport modules" aria-orientation="vertical">
           <button class="module-tab is-active" id="tab-data" type="button" role="tab" aria-selected="true" aria-controls="panel-data" data-module="data">
-            <span class="module-code">DR</span><span class="module-name"><strong>Data Register</strong><small>Project baseline · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+            <span class="module-code">DR</span><span class="module-name"><strong>Data Register</strong><small>Project baseline</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
           <button class="module-tab" id="tab-rbd-mod" type="button" role="tab" aria-selected="false" aria-controls="panel-rbd-mod" data-module="rbd">
-            <span class="module-code">RBD</span><span class="module-name"><strong>Reliability Block Diagram</strong><small>IEC 61078 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+            <span class="module-code">RBD</span><span class="module-name"><strong>Reliability Block Diagram</strong><small>IEC 61078</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
           <button class="module-tab" id="tab-fta-mod" type="button" role="tab" aria-selected="false" aria-controls="panel-fta-mod" data-module="fta">
-            <span class="module-code">FTA</span><span class="module-name"><strong>Fault Tree Analysis</strong><small>IEC 61025 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+            <span class="module-code">FTA</span><span class="module-name"><strong>Fault Tree Analysis</strong><small>IEC 61025</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
           <button class="module-tab" id="tab-wbl" type="button" role="tab" aria-selected="false" aria-controls="panel-wbl" data-module="wbl">
-            <span class="module-code">WBL</span><span class="module-name"><strong>Weibull Analysis</strong><small>IEC 61649 · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+            <span class="module-code">WBL</span><span class="module-name"><strong>Weibull Analysis</strong><small>IEC 61649</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
           <button class="module-tab" id="tab-217" type="button" role="tab" aria-selected="false" aria-controls="panel-217" data-module="217">
-            <span class="module-code">217F</span><span class="module-name"><strong>RAM Prediction</strong><small>MIL-HDBK-217F · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
+            <span class="module-code">217F</span><span class="module-name"><strong>RAM Prediction</strong><small>MIL-HDBK-217F</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
           <button class="module-tab" id="tab-fmeca" type="button" role="tab" aria-selected="false" aria-controls="panel-fmeca" data-module="fmeca">
-            <span class="module-code">FM</span><span class="module-name"><strong>FMEA / FMECA</strong><small>EN 50126 matrix · Beta</small></span><span class="dot dot-live" aria-hidden="true"></span>
-          </button>
-          <button class="module-tab" id="tab-lccpm" type="button" role="tab" aria-selected="false" aria-controls="panel-lccpm" data-module="lccpm">
-            <span class="module-code">PM</span><span class="module-name"><strong>LCC — Preventive</strong><small>IEC 60300-3-3 · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
-          </button>
-          <button class="module-tab" id="tab-lcccm" type="button" role="tab" aria-selected="false" aria-controls="panel-lcccm" data-module="lcccm">
-            <span class="module-code">CM</span><span class="module-name"><strong>LCC — Corrective</strong><small>IEC 60300-3-3 · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
-          </button>
-          <button class="module-tab" id="tab-spares" type="button" role="tab" aria-selected="false" aria-controls="panel-spares" data-module="spares">
-            <span class="module-code">SP</span><span class="module-name"><strong>Spare Parts Analysis</strong><small>Provisioning · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
-          </button>
-          <button class="module-tab" id="tab-rcil" type="button" role="tab" aria-selected="false" aria-controls="panel-rcil" data-module="rcil">
-            <span class="module-code">RC</span><span class="module-name"><strong>Reliability Critical Items</strong><small>RCIL · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
-          </button>
-          <button class="module-tab" id="tab-scil" type="button" role="tab" aria-selected="false" aria-controls="panel-scil" data-module="scil">
-            <span class="module-code">SC</span><span class="module-name"><strong>Safety Critical Items</strong><small>SCIL · Planned</small></span><span class="dot dot-planned" aria-hidden="true"></span>
+            <span class="module-code">FM</span><span class="module-name"><strong>FMEA / FMECA</strong><small>EN 50126 matrix</small></span><span class="dot dot-live" aria-hidden="true"></span>
           </button>
         </div>
 
@@ -538,63 +523,9 @@
             <p class="panel-foot">FMECA adds the MIL-STD-1629A Cm and Cr columns. FMEA exports leave them out.</p>
           </div>
 
-          <div class="module-panel" id="panel-lccpm" role="tabpanel" aria-labelledby="tab-lccpm" data-panel="lccpm" hidden>
-            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>IEC 60300-3-3</span></div>
-            <h3>Life-cycle cost — preventive maintenance</h3>
-            <p class="panel-lede">A planned module. It will cost a preventive maintenance strategy over a chosen period, with labour, materials, support and downtime kept separate.</p>
-            <div class="panel-cols">
-              <div><h4>What will go in</h4><p>Task frequency, labour hours and rates, material cost, support and downtime, with a cost breakdown structure and discounting.</p></div>
-              <div><h4>What will come out</h4><p>NPV and equivalent annual cost, category and stage shares, and sensitivity scenarios for the assumptions that move the answer.</p></div>
-            </div>
-            <p class="panel-foot">Not in the current beta. The cost model is specified; the workbench is not built yet.</p>
-          </div>
-
-          <div class="module-panel" id="panel-lcccm" role="tabpanel" aria-labelledby="tab-lcccm" data-panel="lcccm" hidden>
-            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>IEC 60300-3-3</span></div>
-            <h3>Life-cycle cost — corrective maintenance</h3>
-            <p class="panel-lede">The corrective side of the same cost model: crews, parts, logistics, administrative delay, no-fault-found, callout and downtime.</p>
-            <div class="panel-cols">
-              <div><h4>What will go in</h4><p>Crew size and labour rate, parts per repair, downtime rate, logistic and administrative delay, scrap and replacement.</p></div>
-              <div><h4>What will come out</h4><p>Annual corrective cost, downtime cost, NPV and the comparison with the preventive strategy.</p></div>
-            </div>
-            <p class="panel-foot">Not in the current beta. It shares the cost engine and data model with the preventive module.</p>
-          </div>
-
-          <div class="module-panel" id="panel-spares" role="tabpanel" aria-labelledby="tab-spares" data-panel="spares" hidden>
-            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>Spares provisioning</span></div>
-            <h3>Spare Parts Analysis</h3>
-            <p class="panel-lede">Turn demand, repair time and lead time into a stock decision you can explain, rather than a round number with a safety factor on top.</p>
-            <div class="panel-cols">
-              <div><h4>What will go in</h4><p>Demand rate, repair and procurement lead time, pipeline stock, target fill rate and the cost of carrying spares.</p></div>
-              <div><h4>What will come out</h4><p>Poisson provisioning, reorder point, recommended stock level, fill rate and the life-cycle cost of the spares policy.</p></div>
-            </div>
-            <p class="panel-foot">Not in the current beta. The provisioning model is specified; the workbench is not built yet.</p>
-          </div>
-
-          <div class="module-panel" id="panel-rcil" role="tabpanel" aria-labelledby="tab-rcil" data-panel="rcil" hidden>
-            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>RCIL</span></div>
-            <h3>Reliability Critical Items List</h3>
-            <p class="panel-lede">A list of the items that matter most to reliability, with the controls, actions and evidence that keep them visible after the analysis is signed off.</p>
-            <div class="panel-cols">
-              <div><h4>What will go in</h4><p>Criticality criteria, item records, owners, controls, actions and links back to the models that identified them.</p></div>
-              <div><h4>What will come out</h4><p>A living list for design reviews, with the evidence attached and the open actions in one place.</p></div>
-            </div>
-            <p class="panel-foot">Not in the current beta. This is product direction, not a released feature.</p>
-          </div>
-
-          <div class="module-panel" id="panel-scil" role="tabpanel" aria-labelledby="tab-scil" data-panel="scil" hidden>
-            <div class="panel-meta"><span class="tag tag-planned">Planned</span><span>SCIL</span></div>
-            <h3>Safety Critical Items List</h3>
-            <p class="panel-lede">The safety counterpart to RCIL: the items that carry a safety claim, the assurance evidence behind them, and the actions still open.</p>
-            <div class="panel-cols">
-              <div><h4>What will go in</h4><p>Safety-critical item records, linked hazards, controls, evidence and action status.</p></div>
-              <div><h4>What will come out</h4><p>A reviewable list that connects the analysis to the assurance work without pretending to be the safety case.</p></div>
-            </div>
-            <p class="panel-foot">Not in the current beta. The safety case, THR and SIL derivation stay outside RAMSport.</p>
-          </div>
         </div>
       </div>
-      <noscript><p class="noscript-note">The module detail panels above need JavaScript. The list still shows what is available and what is planned.</p></noscript>
+      <noscript><p class="noscript-note">The module detail panels above need JavaScript. The module list remains available.</p></noscript>
     </div>
   </section>
 
@@ -628,9 +559,9 @@
             <span>Explanation</span>
             <p>The system availability is the product of the four block availabilities. The server group contributes 2λ²t<sub>r</sub> to the failure rate.</p>
           </div>
-          <div class="report-foot"><span>RAMSport · Beta</span><span>Page 1 of 3</span></div>
+          <div class="report-foot"><span>RAMSport</span><span>Page 1 of 3</span></div>
         </div>
-        <span class="tag tag-paper report-tag">PDF</span>
+        <div class="report-format-tags" aria-label="Example export formats"><span class="tag tag-paper">PDF</span><span class="tag tag-paper">Excel</span></div>
       </div>
 
       <div class="export-copy">
@@ -741,10 +672,6 @@
           <div class="faq-answer"><p>RAMSport loads in a phone browser, but drawing and editing a model is built for a desktop or a large tablet with a mouse. It is not an offline application: the browser talks to the server for projects and documents.</p></div>
         </details>
         <details>
-          <summary><span>Why is it still in beta?</span></summary>
-          <div class="faq-answer"><p>The six modules calculate and export. The interface, storage model, calculations and report layouts may still change before general release. A pilot is the honest way to find out whether the current build fits your process.</p></div>
-        </details>
-        <details>
           <summary><span>How does access work?</span></summary>
           <div class="faq-answer"><p>An administrator creates accounts and decides who is a subscriber. Google and Microsoft sign-in can be enabled for approved accounts, but having a Google or Microsoft account does not grant access by itself. Get in touch and we will explain the options for your team.</p></div>
         </details>
@@ -763,10 +690,11 @@
       <form class="contact-form" data-contact-form>
         <div class="field-row">
           <label class="field"><span>Name</span><input type="text" name="name" autocomplete="name" minlength="2" maxlength="80" required></label>
-          <label class="field"><span>Organisation</span><input type="text" name="organisation" autocomplete="organization" maxlength="120"></label>
+          <label class="field"><span>Organisation (optional)</span><input type="text" name="organisation" autocomplete="organization" maxlength="120"></label>
         </div>
         <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" maxlength="254" required></label>
-        <label class="field"><span>How can we help?</span><textarea name="query" rows="5" minlength="10" maxlength="3000" required></textarea></label>
+        <label class="field"><span>Your enquiry</span><textarea name="query" rows="5" placeholder="Ask a question, enquire about sales, or tell us what you would like to discuss." minlength="10" maxlength="3000" required></textarea></label>
+        <label class="field consent-field"><span><input type="checkbox" name="consent" value="yes" required> I agree that RAMSport may use these details to respond to my enquiry. <a href="/privacy">Privacy policy</a></span></label>
         <button class="btn btn-green" type="submit" data-submit>Send enquiry</button>
         <p class="form-status" role="status" aria-live="polite" data-form-status></p>
         <p class="form-note">We will email you a copy of your enquiry and use your details to respond.</p>
@@ -808,6 +736,8 @@
         <a href="#scope">Scope and standards</a>
         <a href="#faq">FAQ</a>
         <a href="#contact">Contact</a>
+        <a href="/privacy">Privacy policy</a>
+        <a href="/terms">Terms</a>
         <a href="/website/ramsport-capabilities.pdf">Capability statement (PDF)</a>
       </div>
     </div>

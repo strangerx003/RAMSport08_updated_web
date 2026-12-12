@@ -50,6 +50,36 @@ Apply `render.yaml` or create a **Web Service**:
 Render supplies `PORT`; the start command passes it to `next start`. The free plan does not
 provide a persistent disk, so PostgreSQL is required there.
 
+## Hugging Face Spaces (Docker)
+
+`Strangerx003/RAMSport` is a Docker Space. The root `Dockerfile` builds Next.js in
+standalone mode (`NEXT_STANDALONE=1`) and runs `node server.js` on port `7860` as UID 1000.
+The Space front matter must declare `sdk: docker` and `app_port: 7860`; the deploy script
+adds it automatically.
+
+Space secrets/variables:
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string (pooler URL for Supabase) |
+| `RAMSPORT_SESSION_SECRET` | At least 32 random characters |
+| `RAMSPORT_PUBLIC_HOST` | `strangerx003-ramsport.hf.space` |
+| `RAMSPORT_GMAIL_*` | Optional, for outgoing mail |
+
+Deploy:
+
+```powershell
+$env:HF_TOKEN = "hf_..."   # write token from https://huggingface.co/settings/tokens
+.\scripts\deploy-hf.ps1 -Space "Strangerx003/RAMSport"
+```
+
+The script copies only the files the image needs (no `.env*`, `.next`, `node_modules`, docs
+or local workspace data), writes the README front matter, and force-pushes a single commit.
+Hugging Face rebuilds automatically. Check `/api/health` on the public URL afterwards.
+
+Without `DATABASE_URL`, the container falls back to `/data` (`RAMSPORT_DATA_DIR`), which is
+only durable when a storage bucket is attached. The Space default disk is ephemeral.
+
 ## Static hosts and GitHub Pages
 
 A static export cannot serve the `/api/*` route handler, so this build is not compatible

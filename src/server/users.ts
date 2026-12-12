@@ -16,6 +16,7 @@ export type StoredUser = {
   passwordSalt?: string;
   passwordHash?: string;
   provider?: "google" | "microsoft";
+  modules?: string[];
   active: boolean;
   createdAt: string;
   createdBy: string;
@@ -25,22 +26,65 @@ const USERS_KEY = "users";
 const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 /**
- * Keep the original administrator account for initial setup. Standard accounts
- * must be created by an administrator and persisted in the account directory.
+ * Development sign-in accounts are seeded outside production so a fresh
+ * workstation is usable, and are never seeded in production. Set
+ * RAMSPORT_DEV_ACCOUNTS=true or =false to override the default.
  */
-const SEED_USERS: StoredUser[] = [
+export function devAccountsEnabled(): boolean {
+  const flag = process.env.RAMSPORT_DEV_ACCOUNTS;
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
+/**
+ * The administrator kept for initial setup in every environment.
+ */
+const ADMIN_SEED: StoredUser = {
+  accountId: "admin-siva905",
+  username: "siva905",
+  usernameKey: "siva905",
+  role: "admin",
+  passwordSalt: "lzBP1OQ/LvtNK4defDCFcA==",
+  passwordHash: "UhWHVDm6kJ2LvamLVGFDkCid8tH1otr+KqHwAp4CvkY=",
+  active: true,
+  createdAt: SEED_DATE,
+  createdBy: "system",
+};
+
+/**
+ * Development-only accounts. They keep the original verifiers so the
+ * documented `test` / `test` and `user` / `user` logins continue to work.
+ * They are never seeded in production.
+ */
+const DEV_SEED_USERS: StoredUser[] = [
   {
-    accountId: "admin-siva905",
-    username: "siva905",
-    usernameKey: "siva905",
-    role: "admin",
-    passwordSalt: "lzBP1OQ/LvtNK4defDCFcA==",
-    passwordHash: "UhWHVDm6kJ2LvamLVGFDkCid8tH1otr+KqHwAp4CvkY=",
+    accountId: "test-user",
+    username: "test",
+    usernameKey: "test",
+    role: "user",
+    passwordSalt: "esMYJMh/zQkj2KHRZTWL1w==",
+    passwordHash: "+d5I9PdZv6yM/9CAY/KuOTzwhdca0fg4LYjNI+FzAJw=",
+    active: true,
+    createdAt: SEED_DATE,
+    createdBy: "system",
+  },
+  {
+    accountId: "standard-user",
+    username: "user",
+    usernameKey: "user",
+    role: "user",
+    passwordSalt: "byyEtYAXGej1I0vEeKsEbA==",
+    passwordHash: "HmtnVvMDMZFyTEVeXctOwA4v4Ot/y4/38rql0doYUrg=",
     active: true,
     createdAt: SEED_DATE,
     createdBy: "system",
   },
 ];
+
+function builtInSeeds(): StoredUser[] {
+  return devAccountsEnabled() ? [ADMIN_SEED, ...DEV_SEED_USERS] : [ADMIN_SEED];
+}
 
 function isStoredUser(value: unknown): value is StoredUser {
   if (!value || typeof value !== "object") return false;
@@ -57,10 +101,19 @@ function sanitiseUsers(value: unknown): StoredUser[] {
 }
 
 function withBuiltIns(users: StoredUser[]) {
+  const seeds = builtInSeeds();
+  const seedKeys = new Set(seeds.map(seed => seed.usernameKey));
+  const seedIds = new Set(seeds.map(seed => seed.accountId));
   const merged: StoredUser[] = users
-    .filter(user => user.usernameKey !== "siva905" && user.createdBy !== "system")
+    // Drop the stored copy of every seed row so the current verifier wins, and
+    // drop any other system row (for example a development account left behind
+    // in a store that is now running in production).
+    .filter(user => !seedIds.has(user.accountId) && !seedKeys.has(user.usernameKey))
+    .filter(user => user.createdBy !== "system")
+    // Only the seeded administrator may be an admin; every other stored account
+    // is a standard user.
     .map(user => ({ ...user, role: "user" as const }));
-  merged.push({ ...SEED_USERS[0] });
+  for (const seed of seeds) merged.push({ ...seed });
   return merged;
 }
 
@@ -103,16 +156,16 @@ export async function findUserByAccountId(accountId: string): Promise<StoredUser
   return users.find(user => user.accountId === accountId && user.active) ?? null;
 }
 
-export async function upsertCloudUser(email: string, provider: "google" | "microsoft"): Promise<StoredUser> {
+export async function upsertCloudUser(email: string, provider: "google" | "microsoft", modules?: string[]): Promise<StoredUser> {
   const username = email.trim(); const usernameKey = username.toLowerCase();
   let result!: StoredUser;
   await updateUsers(users => {
     const existing = users.find(user => user.usernameKey === usernameKey);
     if (existing) {
       if (!existing.provider) throw new Error("This email is already assigned to a password account. Ask the administrator to use a separate username.");
-      existing.provider = provider; existing.active = true; result = existing; return result;
+      existing.provider = provider; existing.active = true; if (modules) existing.modules = modules; result = existing; return result;
     }
-    result = { accountId: `cloud-${provider}-${Buffer.from(usernameKey).toString("base64url").slice(0, 48)}`, username, usernameKey, role: "user", provider, active: true, createdAt: new Date().toISOString(), createdBy: "cloud-sign-in" };
+    result = { accountId: `cloud-${provider}-${Buffer.from(usernameKey).toString("base64url").slice(0, 48)}`, username, usernameKey, role: "user", provider, modules: modules ?? [], active: true, createdAt: new Date().toISOString(), createdBy: "cloud-sign-in" }; 
     users.push(result); return result;
   });
   return result;
