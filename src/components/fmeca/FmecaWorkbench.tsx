@@ -25,7 +25,7 @@ import {
   EN50126_RISK_LEVELS,
   type En50126RiskLevel,
 } from "@/engine/en50126";
-import { isFmecaDocument, readFmeca, saveFmeca, type FmecaDocument, type Asset } from "@/data/workspace";
+import { isFmecaDocument, readFmeca, saveFmeca, REGISTER_UPDATED_EVENT, type FmecaDocument, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -205,16 +205,40 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   useEffect(() => {
     let active = true;
     setRegisterLoading(true);
+    const applyRegister = (assets: Asset[], source: string) => {
+      setRegister(assets);
+      setRegisterSource(source);
+      setRegisterLoading(false);
+    };
+    const refresh = (event?: Event) => {
+      const detail = (event as CustomEvent<Asset[]> | undefined)?.detail;
+      if (Array.isArray(detail)) { applyRegister(detail, "Data Register"); return; }
+      void loadProjectRegister(documentPath).then(result => { if (active) applyRegister(result.assets, result.source); }).catch(() => { if (active) applyRegister([], "Data Register unavailable"); });
+    };
     void loadProjectRegister(documentPath).then(result => {
       if (!active) return;
-      setRegister(result.assets);
-      setRegisterSource(result.source);
-      setRegisterLoading(false);
+      applyRegister(result.assets, result.source);
     }).catch(() => {
-      if (active) { setRegister([]); setRegisterSource("Data Register unavailable"); setRegisterLoading(false); }
+      if (active) applyRegister([], "Data Register unavailable");
     });
-    return () => { active = false; };
+    window.addEventListener(REGISTER_UPDATED_EVENT, refresh);
+    return () => { active = false; window.removeEventListener(REGISTER_UPDATED_EVENT, refresh); };
   }, [documentPath]);
+
+  function mergeRegisterItems(current: FmecaDocument, assets: Asset[]): FmecaDocument {
+    const linked = new Map(current.items.filter(item => item.assetId).map(item => [item.assetId as string, item]));
+    const manual = current.items.filter(item => !item.assetId);
+    const fromRegister = assets.map(asset => {
+      const existing = linked.get(asset.id);
+      return existing ? { ...existing, reference: asset.tag, item: asset.description } : seedFromAsset(asset);
+    });
+    return { ...current, items: [...fromRegister, ...manual] };
+  }
+
+  useEffect(() => {
+    if (!hydrated || registerLoading || !register.length) return;
+    setRecord(current => mergeRegisterItems(current, register));
+  }, [hydrated, register, registerLoading]);
 
   const analysis = useMemo(() => analyzeFmeca(record.items, { mode: record.mode, missionTime: record.options.missionTime }), [record.items, record.mode, record.options.missionTime]);
 
@@ -306,32 +330,14 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   function importRegister() {
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
-    setRecord(current => {
-      const linked = new Map(current.items.filter(item => item.assetId).map(item => [item.assetId as string, item]));
-      const manual = current.items.filter(item => !item.assetId);
-      const fromRegister = register.map(asset => {
-        const existing = linked.get(asset.id);
-        if (existing) return { ...existing, reference: asset.tag, item: asset.description };
-        return seedFromAsset(asset);
-      });
-      return { ...current, items: [...fromRegister, ...manual] };
-    });
+    setRecord(current => mergeRegisterItems(current, register));
     setNotice(`Imported ${register.length} item${register.length === 1 ? "" : "s"} from the Data Register.`);
   }
 
   function syncRegister() {
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
-    setRecord(current => {
-      const linked = new Map(current.items.filter(item => item.assetId).map(item => [item.assetId as string, item]));
-      const manual = current.items.filter(item => !item.assetId);
-      const fromRegister = register.map(asset => {
-        const existing = linked.get(asset.id);
-        if (existing) return { ...existing, reference: asset.tag, item: asset.description };
-        return seedFromAsset(asset);
-      });
-      return { ...current, items: [...fromRegister, ...manual] };
-    });
+    setRecord(current => mergeRegisterItems(current, register));
     setNotice(`Synced with the Data Register — ${register.length} item${register.length === 1 ? "" : "s"}.`);
   }
 
