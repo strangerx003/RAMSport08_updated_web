@@ -49,15 +49,31 @@ export async function listSupabaseAccessRequests() {
 
 export async function approveSupabaseAccessRequest(email: string, adminUsername: string) {
   if (!supabaseConfigured()) return { enabled: false, invited: false };
-  const encoded = encodeURIComponent(email.toLowerCase());
+  const normalizedEmail = email.trim().toLowerCase();
+  const encoded = encodeURIComponent(normalizedEmail);
+  const approval = { status: "approved", approved_at: new Date().toISOString(), approved_by: adminUsername };
   const update = await supabaseFetch(`/rest/v1/access_requests?email=eq.${encoded}`, {
     method: "PATCH",
-    headers: { prefer: "return=minimal" },
-    body: JSON.stringify({ status: "approved", approved_at: new Date().toISOString(), approved_by: adminUsername }),
+    headers: { prefer: "return=representation" },
+    body: JSON.stringify(approval),
   });
   if (!update?.ok) throw new Error("Supabase could not approve the access request.");
-  const invite = await supabaseFetch("/auth/v1/admin/invite", { method: "POST", body: JSON.stringify({ email }) });
-  if (!invite?.ok) throw new Error("Supabase approved the request but could not send the invitation.");
+  const approvedRows = await update.json() as SupabaseRequest[];
+  if (!approvedRows.length) throw new Error("No matching Supabase access request was approved.");
+
+  // Keep the request and invitation in sync. The admin invite endpoint is
+  // intentionally called after approval so the Before User Created hook can
+  // see the approved request. If delivery fails, restore pending status so an
+  // administrator can safely retry without leaving a false approval behind.
+  const invite = await supabaseFetch("/auth/v1/admin/invite", { method: "POST", body: JSON.stringify({ email: normalizedEmail }) });
+  if (!invite?.ok) {
+    await supabaseFetch(`/rest/v1/access_requests?email=eq.${encoded}`, {
+      method: "PATCH",
+      headers: { prefer: "return=minimal" },
+      body: JSON.stringify({ status: "pending", approved_at: null, approved_by: null }),
+    });
+    throw new Error("The invitation could not be sent; the access request remains pending.");
+  }
   return { enabled: true, invited: true };
 }
 
