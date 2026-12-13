@@ -57,10 +57,28 @@ async function findPath(connection: CloudConnection, path: string[], createFolde
   }
   return current;
 }
-async function walk(connection: CloudConnection, parentId: string, prefix: string, output: CloudFileMap): Promise<void> {
-  for (const item of await children(connection, parentId)) { const path = prefix ? `${prefix}/${item.name}` : item.name; output[path] = { kind: item.folder ? "dir" : "file", created: item.created ?? item.modified, modified: item.modified }; if (item.folder) await walk(connection, item.id, path, output); }
+export async function listCloudFiles(connection: CloudConnection) {
+  const map: CloudFileMap = {};
+  const folders: Array<{ id: string; prefix: string }> = [];
+  for (const item of await children(connection, connection.rootId)) {
+    map[item.name] = { kind: item.folder ? "dir" : "file", created: item.created ?? item.modified, modified: item.modified };
+    if (item.folder) folders.push({ id: item.id, prefix: item.name });
+  }
+  // List sibling folders together, with at most six cloud requests per batch.
+  while (folders.length) {
+    const batch = folders.splice(0, 6);
+    const listings = await Promise.all(batch.map(folder => children(connection, folder.id)));
+    listings.forEach((items, index) => {
+      const folder = batch[index];
+      for (const item of items) {
+        const path = `${folder.prefix}/${item.name}`;
+        map[path] = { kind: item.folder ? "dir" : "file", created: item.created ?? item.modified, modified: item.modified };
+        if (item.folder) folders.push({ id: item.id, prefix: path });
+      }
+    });
+  }
+  return map;
 }
-export async function listCloudFiles(connection: CloudConnection) { const map: CloudFileMap = {}; await walk(connection, connection.rootId, "", map); return map; }
 async function fileItem(connection: CloudConnection, path: string) {
   const parts = path.split("/"); const name = parts.pop(); const parent = await findPath(connection, parts); if (!parent || !name) return null;
   return { parent, item: (await children(connection, parent)).find(candidate => candidate.name === name) ?? null };

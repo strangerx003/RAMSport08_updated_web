@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
+import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 import {
   analyzeMil217f,
   defaultMil217fInputs,
@@ -120,6 +122,9 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
+  const [referenceFilter, setReferenceFilter] = useState("");
+  const [modelFilter, setModelFilter] = useState("");
   const hydratedPath = useRef<string | null>(null);
 
   useEffect(() => {
@@ -251,8 +256,8 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function importRegister() {
-    if (registerLoading) { setNotice("The project Data Register is still loading — try again in a moment."); return; }
-    if (!register.length) { setNotice("The project Data Register is empty. Add components there first."); return; }
+    if (registerLoading) { notifyError("The project Data Register is still loading.", "Try again in a moment."); return; }
+    if (!register.length) { notifyError("The project Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
       const linked = new Map(current.parts.filter(part => part.assetId).map(part => [part.assetId as string, part]));
       const manual = current.parts.filter(part => !part.assetId);
@@ -267,8 +272,8 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function syncRegister() {
-    if (registerLoading) { setNotice("The project Data Register is still loading — try again in a moment."); return; }
-    if (!register.length) { setNotice("The project Data Register is empty. Add components there first."); return; }
+    if (registerLoading) { notifyError("The project Data Register is still loading.", "Try again in a moment."); return; }
+    if (!register.length) { notifyError("The project Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
       const linked = new Map(current.parts.filter(part => part.assetId).map(part => [part.assetId as string, part]));
       const manual = current.parts.filter(part => !part.assetId);
@@ -287,7 +292,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
     setSaving(true);
     const saved = await saveDocument(saveTarget, snapshot(), true);
     setSaving(false);
-    if (!saved) { setNotice("Save failed. Your latest changes remain open; check the connection and try again."); return; }
+    if (!saved) { notifyError("Save failed.", "Your latest changes remain open; check the connection and try again."); return; }
     setNotice(`Saved to ${saveTarget}.`);
   }
 
@@ -305,6 +310,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled MIL-217F";
   const totalParts = record.parts.reduce((sum, part) => sum + part.quantity, 0);
+  const visibleParts = record.parts.filter(part => `${part.reference} ${part.description} ${part.modelId}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!referenceFilter || part.reference === referenceFilter) && (!modelFilter || part.modelId === modelFilter));
   const worstCategory = analysis.categories.slice().sort((first, second) => second.rate - first.rate)[0];
 
   return (
@@ -348,7 +354,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
       <div className="mil217f-layout">
         <aside className="mil217f-parts-panel">
           <div className="mil217f-panel-head">
-            <div><strong>Parts list</strong><span>Originated from the Data Register</span></div>
+            <div><strong>Parts list</strong><span>Originated from the Data Register</span></div><label className="module-table-filter"><span>Filter parts</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Reference or model"/></label>
             <div className="mil217f-head-actions">
               <button type="button" onClick={importRegister} disabled={registerLoading} title="Add the project Data Register components to this prediction">Import</button>
               <button type="button" onClick={addPart} title="Add a manual part"><Icons.plus/></button>
@@ -366,10 +372,10 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                 <col className="mil217f-filler-col"/>
               </colgroup>
               <thead>
-                <tr><th>Reference</th><th>Model</th><th>Qty</th><th>λp ×10⁻⁶/h</th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
+                <tr><th><ExcelColumnFilter label="Reference" values={record.parts.map(part => part.reference)} value={referenceFilter} onChange={setReferenceFilter}/></th><th><ExcelColumnFilter label="Model" values={record.parts.map(part => part.modelId)} value={modelFilter} onChange={setModelFilter}/></th><th>Qty</th><th>λp ×10⁻⁶/h</th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
               </thead>
               <tbody>
-                {record.parts.map(part => {
+                {visibleParts.map(part => {
                   const result = analysis.results.find(entry => entry.part.id === part.id);
                   return (
                     <tr key={part.id} className={selected?.id === part.id ? "selected" : ""} onClick={() => setSelectedId(part.id)}>
@@ -388,7 +394,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                 })}
               </tbody>
             </table>
-            {!record.parts.length && <p className="mil217f-table-empty">No parts yet. Import the Data Register or add a part.</p>}
+            {!visibleParts.length && <p className="mil217f-table-empty">{record.parts.length ? "No parts match these filters." : "No parts yet. Import the Data Register or add a part."}</p>}
           </div>
 
           <div className="mil217f-input-footer">

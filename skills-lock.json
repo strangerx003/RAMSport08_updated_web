@@ -1,5 +1,54 @@
 {
   "skills": {
+    "banner-design": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "4b22f6f48afc6fcd72e6f3ae106a4dca11b33b88221efded1f5c62d8f9afb50d",
+      "skillPath": ".claude/skills/banner-design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "brand": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "0bb282ea89391e8709f5d637d733d4b831178a08cddc31325f0500306cd6ae51",
+      "skillPath": ".claude/skills/brand/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "9ae95b3297d9fb2ab5149e46d4819183072f9c977fa9db3df1d87686c57850c3",
+      "skillPath": ".claude/skills/design/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design-system": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "e18c068a2f22c82aac10cd2ea946720acc54c26a6c1cb93031106fe163766730",
+      "skillPath": ".claude/skills/design-system/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "design-taste-frontend": {
+      "commit": "952435f63acece7d2fcb4b4d3c1786c1c43603e0",
+      "computedHash": "b10eab0a9684cd09cf34c31ef04a3bf530a5f4404422f9c520d42372d670c7fc",
+      "skillPath": "skills/taste-skill/SKILL.md",
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+      "computedHash": "0634d05b0db7b63057386f22005717c2a4757426b2e719817d6092c738cb6cd2",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "slides": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "059825b15a508a5f1533ab646f968ffcbcdbb8eadd76c2d122151bfbcf19d287",
+      "skillPath": ".claude/skills/slides/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
     "supabase": {
       "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
@@ -12,6 +61,27 @@
       "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
       "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
       "source": "supabase/agent-skills",
+      "sourceType": "github"
+    },
+    "ui-styling": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "350af38fe20aa46c8730831aade285b7e8061c949747bc1b9ee64d6e2162e611",
+      "skillPath": ".claude/skills/ui-styling/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "ui-ux-pro-max": {
+      "commit": "a1f412b4217817b7a6425351b3e8611aa1c4489e",
+      "computedHash": "587e5d39a5acee5fa6405752bf4defa79c277e6a56b7e3febc64c700b8d606f1",
+      "skillPath": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "source": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "sourceType": "github"
+    },
+    "web-design-guidelines": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5994e4cfd86144903d2ba750f862b9e36af15e3297aac983679e347b99f6cb71",
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
       "sourceType": "github"
     }
   },

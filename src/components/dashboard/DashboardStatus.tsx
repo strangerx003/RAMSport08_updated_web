@@ -13,28 +13,22 @@ export default function DashboardStatus() {
   useEffect(() => {
     void (async () => {
       const session = await getAccountSession();
+      const healthPromise = fetch("/api/health", { cache: "no-store" });
+      const cloudPromise = fetch("/api/cloud/status", { cache: "no-store" });
+      const trackerPromise = session?.role === "admin" ? fetch("/api/admin/tracker", { cache: "no-store" }) : null;
+      const [healthResult, cloudResult, trackerResult] = await Promise.allSettled([healthPromise, cloudPromise, trackerPromise]);
       const next: StatusItem[] = [];
-      try {
-        const health = await fetch("/api/health", { cache: "no-store" });
-        next.push(health.ok ? { label: "Application", detail: "Operational", level: "normal" } : { label: "Application", detail: "Health check failed", level: "critical" });
-      } catch { next.push({ label: "Application", detail: "Health check unavailable", level: "critical" }); }
-      try {
-        const cloud = await fetch("/api/cloud/status", { cache: "no-store" });
-        if (cloud.ok) {
-          const body = await cloud.json() as { connection?: { label?: string } | null };
-          next.push(body.connection ? { label: "Cloud storage", detail: body.connection.label || "Connected", level: "normal" } : { label: "Cloud storage", detail: "Not connected", level: session?.role === "admin" ? "normal" : "critical" });
-        }
-      } catch { next.push({ label: "Cloud storage", detail: "Status unavailable", level: "critical" }); }
-      if (session?.role === "admin") {
-        try {
-          const tracker = await fetch("/api/admin/tracker", { cache: "no-store" });
-          if (tracker.ok) {
-            const body = await tracker.json() as { summary?: { activeLast24Hours?: number }; subscription?: { status?: string } };
-            next.push({ label: "Monitoring", detail: `${body.summary?.activeLast24Hours ?? 0} active user(s) in 24h`, level: "normal" });
-            next.push({ label: "Subscription", detail: body.subscription?.status === "review-required" ? "Review required" : "Current", level: body.subscription?.status === "review-required" ? "critical" : "normal" });
-          }
-        } catch { next.push({ label: "Monitoring", detail: "Tracker unavailable", level: "critical" }); }
-      }
+      if (healthResult.status === "fulfilled") next.push(healthResult.value.ok ? { label: "Application", detail: "Operational", level: "normal" } : { label: "Application", detail: "Health check failed", level: "critical" });
+      else next.push({ label: "Application", detail: "Health check unavailable", level: "critical" });
+      if (cloudResult.status === "fulfilled" && cloudResult.value.ok) {
+        const body = await cloudResult.value.json() as { connection?: { label?: string } | null };
+        next.push(body.connection ? { label: "Cloud storage", detail: body.connection.label || "Connected", level: "normal" } : { label: "Cloud storage", detail: "Not connected", level: session?.role === "admin" ? "normal" : "critical" });
+      } else next.push({ label: "Cloud storage", detail: "Status unavailable", level: "critical" });
+      if (trackerResult?.status === "fulfilled" && trackerResult.value?.ok) {
+        const body = await trackerResult.value.json() as { summary?: { activeLast24Hours?: number }; subscription?: { status?: string } };
+        next.push({ label: "Monitoring", detail: `${body.summary?.activeLast24Hours ?? 0} active user(s) in 24h`, level: "normal" });
+        next.push({ label: "Subscription", detail: body.subscription?.status === "review-required" ? "Review required" : "Current", level: body.subscription?.status === "review-required" ? "critical" : "normal" });
+      } else if (trackerResult) next.push({ label: "Monitoring", detail: "Tracker unavailable", level: "critical" });
       setItems(next); setLoaded(true);
     })();
   }, []);

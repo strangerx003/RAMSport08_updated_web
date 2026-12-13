@@ -51,11 +51,13 @@ type AppShellProps = {
   document?: DocumentContext | null;
   eyebrow?: string;
   actions?: React.ReactNode;
+  /** Replaces "Files" as the first trail segment (for example Administration). */
+  pathRoot?: { label: string; href?: string };
   /** Hides the page title band when the page renders its own heading. */
   hideHeader?: boolean;
 };
 
-export default function AppShell({ children, title, documentName, document, eyebrow, actions, hideHeader }: AppShellProps) {
+export default function AppShell({ children, title, documentName, document, eyebrow, actions, pathRoot, hideHeader }: AppShellProps) {
   const pathname = stripBasePath(usePathname());
   const router = useRouter();
   const [session, setSession] = useState<AccountSession | null>(() => getCachedAccountSession());
@@ -166,7 +168,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   // Top path crumbs: Files → project → folders → current document or module.
   type Crumb = { label: string; href?: string; title?: string };
-  const crumbs: Crumb[] = [{ label: "Files", href: "/dashboard" }];
+  const crumbs: Crumb[] = pathRoot ? [{ label: pathRoot.label, href: pathRoot.href }] : [{ label: "Files", href: "/dashboard" }];
   if (document) {
     crumbs.push({ label: document.project, href: folderHref(document.project) });
     documentFolderSegments.forEach((segment, index) => {
@@ -216,9 +218,10 @@ export default function AppShell({ children, title, documentName, document, eyeb
   });
 
   return <AppDialogProvider><div className={`app-layout${hideHeader ? " no-page-header" : ""}${navCollapsed ? " nav-collapsed" : ""}`}>
+    <a className="skip-link" href="#main-content">Skip to main content</a>
     <aside className="sidebar">
       <div className="brand"><BrandLogo className="brand-logo-mark"/><div><strong>RAMSport</strong><span>Engineering Suite</span></div><button className="navigation-toggle" type="button" onClick={() => setNavCollapsed(value => !value)} aria-label={navCollapsed ? "Expand navigation" : "Compact navigation"} aria-expanded={!navCollapsed} title={navCollapsed ? "Expand navigation" : "Compact navigation"}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d={navCollapsed ? "m13 9 3 3-3 3" : "m17 9-3 3 3 3"}/></svg></button></div>
-      <Link className="new-workspace-button" href="/dashboard"><Icons.plus/><span>New workspace</span></Link>
+      <Link className="new-workspace-button" href="/dashboard" title="Open files"><Icons.grid/><span>Open files</span></Link>
       <button className="sidebar-search command-search" onClick={() => setSearchOpen(value => !value)} aria-expanded={searchOpen}><Icons.search/><span>Search files and tools</span><kbd>Ctrl K</kbd></button>
       {searchOpen && <section className="sidebar-command-panel" aria-label="Search files and tools">
         <label><Icons.search/><input autoFocus value={navSearch} onChange={event => setNavSearch(event.target.value)} placeholder="Type to search…"/></label>
@@ -236,7 +239,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
       })}</nav>
       <div className="sidebar-spacer"/>
     </aside>
-    <main className="main-area">
+    <main className="main-area" id="main-content" tabIndex={-1}>
       <header className="topbar">
         <Breadcrumb className="document-path"><BreadcrumbList>{pathCrumbs}</BreadcrumbList></Breadcrumb>
         <div className="topbar-account"><DropdownMenu><DropdownMenuTrigger asChild><button className="account-trigger" aria-label="Open account menu"><Avatar name={user} src={profile?.avatarUrl}/></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="account-menu"><DropdownMenuGroup><DropdownMenuLabel><strong>{user}</strong><small>@{session.username}{isAdmin ? " — Administrator" : ""}</small></DropdownMenuLabel><DropdownMenuItem onSelect={() => router.push("/profile")}>Profile</DropdownMenuItem>{isAdmin && <DropdownMenuItem onSelect={() => router.push("/admin")}>User administration</DropdownMenuItem>}</DropdownMenuGroup><DropdownMenuSeparator/><div className="appearance-block"><span className="appearance-label">Appearance</span><div className="appearance-switch" role="group" aria-label="Colour theme"><button type="button" className="appearance-option" role="menuitemradio" aria-checked={!darkMode} aria-pressed={!darkMode} data-active={!darkMode} onClick={() => toggleDarkMode(false)} title="Use the light interface"><Icons.sun/><span>Light</span></button><button type="button" className="appearance-option" role="menuitemradio" aria-checked={darkMode} aria-pressed={darkMode} data-active={darkMode} onClick={() => toggleDarkMode(true)} title="Use the dark interface"><Icons.moon/><span>Dark</span></button></div></div><DropdownMenuSeparator/><DropdownMenuItem onSelect={logout}>Log out</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>

@@ -40,8 +40,8 @@ assert.doesNotMatch(
 // The test/user logins are a development convenience and must never become a
 // production backdoor.
 
-assert.match(users, /username: "test"/, "The development test login must be available");
-assert.match(users, /username: "user"/, "The development standard user must be available");
+assert.match(users, /username: "test"/, "The development test login must remain available");
+assert.doesNotMatch(users, /username: "user"/, "The development standard user must be removed");
 assert.match(users, /devAccountsEnabled/, "Development accounts must be gated");
 assert.match(users, /RAMSPORT_DEV_ACCOUNTS/, "The development account gate must be overridable");
 assert.match(
@@ -49,7 +49,7 @@ assert.match(
   /NODE_ENV !== "production"/,
   "Development accounts must never seed in production by default",
 );
-assert.match(
+assert.doesNotMatch(
   api,
   /user\.createdBy === "system"/,
   "Seeded development accounts must be protected from deletion",

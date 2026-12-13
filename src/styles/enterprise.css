@@ -1,0 +1,3390 @@
+/* ==========================================================================
+   RAMSport Enterprise UI — single authoritative visual layer.
+   Loaded last. Scoped to the authenticated workspace (.app-layout) so the
+   sign-in page and marketing site keep their own identity.
+
+   Design direction: graphite chrome, paper surfaces, one evergreen accent.
+   No blue, no orange. Typography: Segoe UI Variable (system, local only).
+   ========================================================================== */
+
+.app-layout {
+  /* Neutrals */
+  --e-canvas: #f5f5f4;
+  --e-surface: #ffffff;
+  --e-surface-2: #fafaf9;
+  --e-surface-3: #f0f0ee;
+  --e-sunken: #eaeae8;
+  --e-line: #e2e2df;
+  --e-line-strong: #cececa;
+  --e-ink: #14181d;
+  --e-ink-2: #3a424b;
+  --e-muted: #5e6772;
+  --e-faint: #8a939e;
+
+  /* Accent: evergreen */
+  --e-accent: #155e4b;
+  --e-accent-hover: #104b3c;
+  --e-accent-press: #0c3c30;
+  --e-accent-soft: #edf4f1;
+  --e-accent-line: #c2d9d0;
+  --e-focus: rgba(21, 94, 75, 0.24);
+
+  /* Semantic */
+  --e-danger: #b3261e;
+  --e-danger-soft: #fdf3f2;
+  --e-danger-line: #efc9c5;
+  --e-warn: #8a5a12;
+  --e-warn-soft: #fbf6ec;
+  --e-warn-line: #e9d9b8;
+  --e-ok: #12694f;
+  --e-ok-soft: #edf6f2;
+  --e-ok-line: #c5e0d6;
+
+  /* Chrome */
+  --e-sidebar: #11161a;
+  --e-sidebar-2: #171d22;
+  --e-sidebar-line: rgba(255, 255, 255, 0.08);
+  --e-sidebar-ink: #c9d1d8;
+  --e-sidebar-muted: #78838d;
+
+  --e-radius-sm: 5px;
+  --e-radius: 8px;
+  --e-radius-lg: 10px;
+
+  /* Remap the legacy tokens every module consumes. */
+  --navy: #11161a;
+  --navy-2: #171d22;
+  --ink: var(--e-ink);
+  --muted: var(--e-muted);
+  --line: var(--e-line);
+  --soft: var(--e-canvas);
+  --panel: var(--e-surface);
+  --cyan: var(--e-accent);
+  --cyan-dark: var(--e-accent);
+  --blue: var(--e-ink-2);
+  --violet: #5b5566;
+  --green: var(--e-ok);
+  --amber: var(--e-warn);
+  --shadow: none;
+  --yellow: var(--e-warn);
+  --red: var(--e-danger);
+
+  --ds-canvas: var(--e-canvas);
+  --ds-surface: var(--e-surface);
+  --ds-surface-muted: var(--e-surface-2);
+  --ds-surface-sunken: var(--e-surface-3);
+  --ds-ink: var(--e-ink);
+  --ds-ink-soft: var(--e-ink-2);
+  --ds-muted: var(--e-muted);
+  --ds-faint: var(--e-faint);
+  --ds-line: var(--e-line);
+  --ds-line-strong: var(--e-line-strong);
+  --ds-accent: var(--e-accent) !important;
+  --ds-accent-strong: var(--e-accent-hover) !important;
+  --ds-accent-soft: var(--e-accent-soft) !important;
+  --ds-accent-line: var(--e-accent-line) !important;
+  --ds-focus: var(--e-focus) !important;
+
+  --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --ui-font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --ui-mono: "Cascadia Mono", "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+
+  font-family: var(--ui-font);
+  background: var(--e-canvas) !important;
+  color: var(--e-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+html[data-theme="dark"] .app-layout {
+  --e-canvas: #181818;
+  --e-surface: #222222;
+  --e-surface-2: #282828;
+  --e-surface-3: #303030;
+  --e-sunken: #1c1c1c;
+  --e-line: #3c3c3c;
+  --e-line-strong: #555555;
+  --e-ink: #e8ecef;
+  --e-ink-2: #c2c9d0;
+  --e-muted: #98a2ac;
+  --e-faint: #7a848e;
+
+  --e-accent: #5cb397;
+  --e-accent-hover: #74c6aa;
+  --e-accent-press: #8ad3b9;
+  --e-accent-soft: #162a24;
+  --e-accent-line: #2b5648;
+  --e-focus: rgba(92, 179, 151, 0.32);
+
+  --e-danger: #e98a82;
+  --e-danger-soft: #2b1a19;
+  --e-danger-line: #5c3431;
+  --e-warn: #d8b26a;
+  --e-warn-soft: #2a2418;
+  --e-warn-line: #564a2d;
+  --e-ok: #6fc4a4;
+  --e-ok-soft: #16281f;
+  --e-ok-line: #2e5344;
+
+  --e-sidebar: #0a0e11;
+  --e-sidebar-2: #12171b;
+  --e-sidebar-line: rgba(255, 255, 255, 0.07);
+  --e-sidebar-ink: #c3cbd2;
+  --e-sidebar-muted: #737e88;
+
+  background: var(--e-canvas) !important;
+  color: var(--e-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Base typography inside the workspace
+   -------------------------------------------------------------------------- */
+.app-layout,
+.app-layout body {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.app-layout .main-area {
+  background: var(--e-canvas);
+  min-height: 100vh;
+}
+
+.app-layout h1,
+.app-layout h2,
+.app-layout h3,
+.app-layout h4 {
+  font-family: var(--ui-font-display);
+  color: var(--e-ink);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.app-layout .muted {
+  color: var(--e-muted) !important;
+}
+
+/* Numerals line up in every data surface. */
+.app-layout :is(td, th, input, select, .num, .mono, code, kbd) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar
+   -------------------------------------------------------------------------- */
+.app-layout .sidebar {
+  width: 252px !important;
+  padding: 0 !important;
+  background: var(--e-sidebar) !important;
+  border-right: 1px solid var(--e-sidebar-line) !important;
+  box-shadow: none !important;
+  color: var(--e-sidebar-ink) !important;
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+  overflow: hidden;
+}
+
+.app-layout .brand {
+  height: 64px;
+  min-height: 64px;
+  padding: 0 16px !important;
+  gap: 11px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--e-sidebar-line);
+  margin: 0 !important;
+}
+
+.app-layout .brand-logo-mark {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  flex: none;
+}
+
+.app-layout .brand > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.app-layout .brand strong {
+  display: block;
+  color: #f2f5f7 !important;
+  font-family: var(--ui-font-display);
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  line-height: 1.2;
+}
+
+.app-layout .brand span {
+  display: block;
+  margin-top: 2px !important;
+  color: var(--e-sidebar-muted) !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .navigation-toggle {
+  width: 30px !important;
+  height: 30px !important;
+  flex: none;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #8c969f !important;
+  display: grid;
+  place-items: center;
+}
+
+.app-layout .navigation-toggle:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  border-color: var(--e-sidebar-line) !important;
+  color: #e6ebee !important;
+}
+
+.app-layout .navigation-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app-layout .new-workspace-button {
+  height: 36px !important;
+  margin: 14px 12px 6px !important;
+  padding: 0 11px !important;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #e7ecef !important;
+  font-size: 12.5px !important;
+  font-weight: 550 !important;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.app-layout .new-workspace-button:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
+
+.app-layout .new-workspace-button svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: #9fb0a9;
+}
+
+.app-layout .sidebar-search {
+  height: 34px !important;
+  margin: 0 12px 4px !important;
+  padding: 0 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--e-sidebar-muted) !important;
+  font-size: 12.5px !important;
+  font-weight: 450 !important;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: auto !important;
+  text-align: left;
+  transition: background-color 140ms ease;
+}
+
+.app-layout .sidebar-search:hover,
+.app-layout .sidebar-search[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #dde4e8 !important;
+}
+
+.app-layout .sidebar-search svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+
+.app-layout .sidebar-search kbd {
+  margin-left: auto !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 4px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: #8a949d !important;
+  font-family: var(--ui-font) !important;
+  font-size: 9.5px !important;
+  letter-spacing: 0.02em;
+  padding: 1px 5px !important;
+}
+
+.app-layout .workspace-label {
+  padding: 16px 20px 7px !important;
+  color: #6c7680 !important;
+  font-size: 9.5px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.app-layout .nav-item {
+  position: relative;
+  min-height: 34px;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-radius: 6px !important;
+  color: #a9b2ba !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+
+.app-layout .nav-item svg {
+  width: 16px !important;
+  height: 16px !important;
+  opacity: 1 !important;
+  color: #818c95 !important;
+  flex: none;
+  transition: color 130ms ease;
+}
+
+.app-layout .nav-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: #eef2f4 !important;
+}
+
+.app-layout .nav-item:hover svg {
+  color: #b9c2c9 !important;
+}
+
+.app-layout .nav-item.active {
+  background: rgba(92, 179, 151, 0.14) !important;
+  color: #eaf4f0 !important;
+  font-weight: 550 !important;
+}
+
+.app-layout .nav-item.active svg {
+  color: #6fc3a6 !important;
+}
+
+.app-layout .nav-item.active i {
+  display: none !important;
+}
+
+.app-layout .nav-item b {
+  margin-left: auto;
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  color: #8e99a2;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.app-layout .nav-item.planned {
+  color: #7c868f !important;
+  opacity: 1;
+}
+
+.app-layout .sidebar-spacer {
+  flex: 1;
+  min-height: 20px;
+}
+
+.app-layout .sidebar-command-panel {
+  margin: 0 12px 8px;
+  padding: 8px;
+  border: 1px solid var(--e-sidebar-line);
+  border-radius: 8px;
+  background: var(--e-sidebar-2);
+}
+
+.app-layout .sidebar-command-panel label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--e-sidebar-line);
+  padding-bottom: 7px;
+  color: var(--e-sidebar-muted);
+}
+
+.app-layout .sidebar-command-panel input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #e7ecef;
+  font-size: 12px;
+  outline: 0;
+}
+
+.app-layout .sidebar-command-panel > a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-radius: 5px;
+  color: #c5cdd4;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.app-layout .sidebar-command-panel > a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.app-layout .sidebar-command-panel p {
+  margin: 8px 6px 2px;
+  color: #7f8a93;
+  font-size: 11.5px;
+}
+
+/* Collapsed rail */
+.app-layout.nav-collapsed {
+  grid-template-columns: 68px minmax(0, 1fr) !important;
+}
+
+.app-layout.nav-collapsed .sidebar {
+  width: 68px !important;
+}
+
+.app-layout.nav-collapsed .brand {
+  justify-content: center;
+  padding: 0 !important;
+  gap: 0;
+}
+
+.app-layout.nav-collapsed .brand > div,
+.app-layout.nav-collapsed .brand span,
+.app-layout.nav-collapsed .navigation-toggle,
+.app-layout.nav-collapsed .new-workspace-button span,
+.app-layout.nav-collapsed .sidebar-search span,
+.app-layout.nav-collapsed .sidebar-search kbd,
+.app-layout.nav-collapsed .workspace-label,
+.app-layout.nav-collapsed .nav-item span,
+.app-layout.nav-collapsed .nav-item b,
+.app-layout.nav-collapsed .sidebar-command-panel {
+  display: none !important;
+}
+
+.app-layout.nav-collapsed .new-workspace-button,
+.app-layout.nav-collapsed .sidebar-search {
+  justify-content: center;
+  margin-inline: 12px !important;
+  padding: 0 !important;
+}
+
+.app-layout.nav-collapsed .sidebar nav {
+  padding-inline: 10px;
+}
+
+.app-layout.nav-collapsed .nav-item {
+  justify-content: center;
+  padding: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   Top bar
+   -------------------------------------------------------------------------- */
+.app-layout .topbar {
+  height: 56px !important;
+  padding: 0 24px !important;
+  background: var(--e-surface) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.app-layout .topbar .document-path,
+.app-layout .topbar [data-slot="breadcrumb-list"] {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px !important;
+  color: var(--e-muted);
+}
+
+.app-layout .topbar [data-slot="breadcrumb-page"],
+.app-layout .topbar strong {
+  color: var(--e-ink);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.app-layout .topbar [data-slot="breadcrumb-link"] a,
+.app-layout .topbar a {
+  color: var(--e-muted) !important;
+  text-decoration: none;
+  border-radius: 4px;
+  padding: 2px 3px;
+}
+
+.app-layout .topbar [data-slot="breadcrumb-link"] a:hover,
+.app-layout .topbar a:hover {
+  color: var(--e-ink) !important;
+  background: var(--e-surface-3);
+}
+
+.app-layout .topbar svg {
+  width: 13px;
+  height: 13px;
+  color: var(--e-faint);
+}
+
+.app-layout .account-trigger {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  display: grid;
+  place-items: center;
+}
+
+.app-layout .account-trigger:hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface-2) !important;
+}
+
+.app-layout .account-trigger .avatar,
+.app-layout .account-trigger img {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 50%;
+}
+
+/* --------------------------------------------------------------------------
+   Page header + content
+   -------------------------------------------------------------------------- */
+.app-layout .main-area {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-layout .page-header {
+  padding: 26px 28px 18px !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between;
+  gap: 20px;
+  background: transparent !important;
+  border-bottom: 0 !important;
+}
+
+.app-layout .page-header > div:first-child {
+  min-width: 0;
+}
+
+.app-layout .page-header .eyebrow {
+  margin: 0 0 7px !important;
+  color: var(--e-muted) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.11em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .page-header h1 {
+  margin: 0 !important;
+  font-size: 25px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.022em !important;
+  line-height: 1.15 !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout .page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.app-layout .page-content {
+  padding: 0 28px 32px !important;
+  flex: 1;
+  min-height: 0;
+  max-width: 1720px;
+  width: 100%;
+}
+
+.app-layout.no-page-header .page-content {
+  padding-top: 20px !important;
+}
+
+/* --------------------------------------------------------------------------
+   Surfaces
+   -------------------------------------------------------------------------- */
+.app-layout .page-content :is(
+  .workbench, .weibull-workbench, .mil217f-workbench, .fmeca-workbench,
+  .lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench, .register-workbench,
+  .file-manager, .panel, .card, .metric-card, .profile-card, .admin-users-card
+) {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: var(--e-radius-lg) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .page-content :is(
+  .workbench-toolbar, .weibull-toolbar, .mil217f-toolbar, .fmeca-toolbar,
+  .lcc-pm-toolbar, .lcc-cm-toolbar, .spares-toolbar, .register-toolbar,
+  .fb-toolbar, .file-manager-toolbar
+) {
+  background: var(--e-surface-2) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  color: var(--e-ink-2) !important;
+}
+
+.app-layout .page-content :is(
+  .workbench-status, .fmeca-statusbar, .mil217f-statusbar, .register-status,
+  .fb-status
+) {
+  background: var(--e-surface-2) !important;
+  border-top: 1px solid var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Buttons — one geometry, one hierarchy
+   -------------------------------------------------------------------------- */
+.app-layout :is(
+  .primary-button, .secondary-button, .wb-action, .fmeca-button, .mil217f-button,
+  .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button,
+  .register-add, .admin-secondary-button, .header-kpis-action,
+  [data-slot="button"]
+) {
+  font-family: var(--ui-font) !important;
+  font-size: 12.5px !important;
+  font-weight: 550 !important;
+  letter-spacing: 0 !important;
+  border-radius: 6px !important;
+  min-height: 32px;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.app-layout :is(.primary-button, .secondary-button) {
+  height: 36px !important;
+  padding: 0 14px !important;
+  gap: 7px;
+}
+
+.app-layout :is(.primary-button, .wb-action.save-action, .register-add) {
+  background: var(--e-accent) !important;
+  border: 1px solid var(--e-accent) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.app-layout :is(.primary-button, .wb-action.save-action, .register-add):hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+  color: #ffffff !important;
+}
+
+.app-layout :is(.primary-button, .wb-action.save-action, .register-add) svg {
+  color: currentColor !important;
+}
+
+.app-layout .secondary-button {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  color: var(--e-ink-2) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .secondary-button:hover:not(:disabled) {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-faint) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout :is(.wb-action, .fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button, .header-kpis-action) {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  color: var(--e-ink-2) !important;
+  box-shadow: none !important;
+}
+
+.app-layout :is(.wb-action, .fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button, .header-kpis-action):hover:not(:disabled) {
+  background: var(--e-surface-3) !important;
+  border-color: var(--e-faint) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout :is(.wb-action, .fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button, .header-kpis-action) svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.app-layout .wb-action.run,
+.app-layout :is(.fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button).primary {
+  background: var(--e-accent) !important;
+  border-color: var(--e-accent) !important;
+  color: #ffffff !important;
+}
+
+.app-layout .wb-action.run:hover:not(:disabled),
+.app-layout :is(.fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button).primary:hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+}
+
+.app-layout .wb-action.clear,
+.app-layout :is(.fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button).danger {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line-strong) !important;
+  color: var(--e-danger) !important;
+}
+
+.app-layout .wb-action.clear:hover:not(:disabled),
+.app-layout :is(.fmeca-button, .mil217f-button, .weibull-button, .spares-button, .lcc-pm-button, .lcc-cm-button).danger:hover:not(:disabled) {
+  background: var(--e-danger-soft) !important;
+  border-color: var(--e-danger-line) !important;
+  color: var(--e-danger) !important;
+}
+
+.app-layout :is(button, [data-slot="button"]):disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}
+
+/* Segmented controls */
+.app-layout :is(.fmeca-mode-group, .mil217f-method-group, .weibull-method-group) {
+  height: 32px !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 6px !important;
+  background: var(--e-surface) !important;
+  overflow: hidden;
+}
+
+.app-layout :is(.fmeca-mode-group, .mil217f-method-group, .weibull-method-group) button {
+  height: 100% !important;
+  border: 0 !important;
+  border-right: 1px solid var(--e-line) !important;
+  background: transparent !important;
+  color: var(--e-muted) !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  letter-spacing: 0 !important;
+  padding: 0 14px !important;
+  box-shadow: none !important;
+}
+
+.app-layout :is(.fmeca-mode-group, .mil217f-method-group, .weibull-method-group) button:last-child {
+  border-right: 0 !important;
+}
+
+.app-layout :is(.fmeca-mode-group, .mil217f-method-group, .weibull-method-group) button:hover {
+  background: var(--e-surface-3) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout :is(.fmeca-mode-group, .mil217f-method-group, .weibull-method-group) button.active {
+  background: var(--e-accent) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   Form controls
+   -------------------------------------------------------------------------- */
+.app-layout .page-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 6px !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+
+.app-layout .page-content :is(input, select, textarea):focus {
+  outline: 0 !important;
+  border-color: var(--e-accent) !important;
+  box-shadow: 0 0 0 3px var(--e-focus) !important;
+}
+
+.app-layout .page-content :is(input, select, textarea)::placeholder {
+  color: var(--e-faint) !important;
+  opacity: 1;
+}
+
+.app-layout .page-content label {
+  color: var(--e-muted);
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+.app-layout :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--e-accent) !important;
+  outline-offset: 2px !important;
+}
+
+/* --------------------------------------------------------------------------
+   Tables — shared rhythm
+   -------------------------------------------------------------------------- */
+.app-layout .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table,
+  .admin-table, table[data-slot="table"]
+) {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  width: 100%;
+  font-size: 12.5px !important;
+  color: var(--e-ink);
+}
+
+.app-layout .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table,
+  .admin-table, table[data-slot="table"]
+) thead th {
+  background: var(--e-surface-2) !important;
+  color: var(--e-muted) !important;
+  border-bottom: 1px solid var(--e-line-strong) !important;
+  border-top: 0 !important;
+  font-size: 10.5px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  line-height: 1.3 !important;
+  padding: 9px 10px !important;
+  text-align: left;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.app-layout .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table,
+  .admin-table, table[data-slot="table"]
+) tbody td {
+  background: var(--e-surface) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  color: var(--e-ink) !important;
+  font-size: 12.5px !important;
+  padding: 0 10px !important;
+  height: 40px;
+  vertical-align: middle;
+}
+
+.app-layout .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table
+) tbody tr:hover td {
+  background: var(--e-surface-2) !important;
+}
+
+.app-layout .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table
+) tbody tr.selected td,
+.app-layout .page-content .register-table tbody tr.selected td {
+  background: var(--e-accent-soft) !important;
+}
+
+/* inputs living inside table cells are seamless */
+.app-layout .page-content table input,
+.app-layout .page-content table select {
+  border-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  height: 100% !important;
+  min-height: 30px;
+  padding: 0 4px !important;
+  font-size: 12.5px !important;
+}
+
+.app-layout .page-content table input:hover,
+.app-layout .page-content table select:hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+}
+
+.app-layout .page-content table input:focus,
+.app-layout .page-content table select:focus {
+  border-color: var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: inset 0 0 0 1px var(--e-accent) !important;
+}
+
+/* Numeric columns read right-aligned and monospaced where appropriate */
+.app-layout .page-content .num,
+.app-layout .page-content td.num,
+.app-layout .page-content td.computed {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   Typography inside workbenches (lift the 8–10px legacy sizes)
+   -------------------------------------------------------------------------- */
+.app-layout .page-content :is(p, li, small, time, dt, dd) {
+  font-size: 11.5px !important;
+  line-height: 1.55 !important;
+}
+
+.app-layout .page-content :is(h2, .workbench-title, .panel-title) {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .page-content :is(h3, .section-title) {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .page-content h4 {
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+}
+
+.app-layout .page-content .eyebrow {
+  font-size: 10px !important;
+  letter-spacing: 0.11em !important;
+  color: var(--e-muted) !important;
+}
+
+/* Result / KPI cards, one shape across modules */
+.app-layout .page-content :is(
+  .fmeca-result-card, .mil217f-result-card, .weibull-kpi, .weibull-metric,
+  .lcc-metric, .lcc-pm-result-card, .lcc-cm-result-card, .spares-result-card,
+  .metric-card, .header-kpis > div
+) {
+  background: var(--e-surface-2) !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 8px !important;
+  padding: 12px 14px !important;
+  box-shadow: none !important;
+}
+
+.app-layout .page-content :is(
+  .fmeca-result-card, .mil217f-result-card, .weibull-kpi, .weibull-metric,
+  .lcc-metric, .lcc-pm-result-card, .lcc-cm-result-card, .spares-result-card,
+  .metric-card, .header-kpis > div
+) span {
+  color: var(--e-muted) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .page-content :is(
+  .fmeca-result-card, .mil217f-result-card, .weibull-kpi, .weibull-metric,
+  .lcc-metric, .lcc-pm-result-card, .lcc-cm-result-card, .spares-result-card,
+  .metric-card, .header-kpis > div
+) strong {
+  color: var(--e-ink) !important;
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.2 !important;
+}
+
+.app-layout .page-content :is(
+  .fmeca-result-card, .mil217f-result-card, .weibull-kpi, .weibull-metric,
+  .lcc-metric, .lcc-pm-result-card, .lcc-cm-result-card, .spares-result-card,
+  .metric-card
+) small {
+  color: var(--e-muted) !important;
+  font-size: 10.5px !important;
+}
+
+.app-layout .page-content .fmeca-result-card.critical strong {
+  color: var(--e-danger) !important;
+}
+
+/* Notes, hints, empty states */
+.app-layout .page-content :is(.note, .hint, .muted, .table-empty, .register-empty, .fb-empty) {
+  color: var(--e-muted) !important;
+}
+
+.app-layout .page-content .register-empty,
+.app-layout .page-content .fb-empty {
+  font-size: 12.5px !important;
+}
+
+/* Status pills */
+.app-layout .page-content :is(.trend, .risk, .register-state, .badge, [data-slot="badge"]) {
+  border-radius: 20px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+}
+
+/* --------------------------------------------------------------------------
+   Dialogs and menus
+   -------------------------------------------------------------------------- */
+.app-layout [data-slot="dialog-content"],
+.app-layout .export-dialog,
+.app-layout [data-slot="dropdown-menu-content"],
+.app-layout .account-menu {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 18px 44px -12px rgba(10, 16, 22, 0.28) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout [data-slot="dropdown-menu-item"] {
+  font-size: 12.5px !important;
+  border-radius: 5px !important;
+  min-height: 32px;
+}
+
+.app-layout [data-slot="dropdown-menu-item"]:hover,
+.app-layout [data-slot="dropdown-menu-item"]:focus {
+  background: var(--e-surface-3) !important;
+}
+
+/* Scrollbars */
+.app-layout :is(.page-content, .sidebar, .register-table-wrap, .fmeca-sheet-scroll,
+  .mil217f-table-scroll, .weibull-scroll, .fb-scroll, [class*="scroll"]) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--e-line-strong) transparent;
+}
+
+.app-layout ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.app-layout ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-layout ::-webkit-scrollbar-thumb {
+  background: var(--e-line-strong);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+
+.app-layout ::selection {
+  background: var(--e-accent-soft);
+  color: var(--e-ink);
+}
+
+/* Dark surfaces for module internals that still use light literals */
+html[data-theme="dark"] .app-layout .page-content :is(
+  .workbench-body, .component-library, .workbench-inspector, .library-heading,
+  .inspector-heading, .fmeca-main, .fmeca-side, .mil217f-main, .mil217f-parts-panel,
+  .mil217f-panel-head, .weibull-main, .weibull-material-panel, .lcc-main, .lcc-side,
+  .spares-main, .spares-side
+) {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-ink) !important;
+}
+
+html[data-theme="dark"] .app-layout .page-content :is(td, th, tr) {
+  border-color: var(--e-line) !important;
+}
+
+html[data-theme="dark"] .app-layout .page-content :is(thead th) {
+  background: var(--e-surface-2) !important;
+  color: var(--e-muted) !important;
+}
+
+html[data-theme="dark"] .app-layout .page-content :is(tbody td, tbody tr) {
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+}
+
+/* ==========================================================================
+   Hardening pass â€” raise specificity above the legacy !important layers and
+   settle the data grids that were built independently per module.
+   ========================================================================== */
+
+/* Primary actions keep the accent even where older layers hard-force black. */
+.app-layout .main-area .page-content :is(
+  .primary-button, .wb-action.save-action, .register-add, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  .header-kpis-action.primary, [data-slot="button"][data-variant="default"]
+) {
+  background: var(--e-accent) !important;
+  border-color: var(--e-accent) !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .primary-button, .wb-action.save-action, .register-add, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  [data-slot="button"][data-variant="default"]
+):hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+  color: #ffffff !important;
+}
+
+.app-layout .main-area .page-content :is(.primary-button, .wb-action.save-action, .register-add, .wb-action.run, .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary, .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary, [data-slot="button"][data-variant="default"]) svg {
+  color: #ffffff !important;
+}
+
+/* Secondary buttons, same reason. */
+.app-layout .main-area .page-content :is(
+  .secondary-button, .wb-action, .fmeca-button, .mil217f-button, .weibull-button,
+  .spares-button, .lcc-pm-button, .lcc-cm-button, .header-kpis-action,
+  [data-slot="button"][data-variant="outline"]
+) {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  color: var(--e-ink-2) !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .wb-action.clear, .fmeca-button.danger, .mil217f-button.danger,
+  .weibull-button.danger, .spares-button.danger, .lcc-pm-button.danger,
+  .lcc-cm-button.danger, [data-slot="button"][data-variant="destructive"]
+) {
+  background: var(--e-surface) !important;
+  border-color: var(--e-danger-line) !important;
+  color: var(--e-danger) !important;
+  box-shadow: none !important;
+}
+
+/* Inputs inside grids: the cell is the field. */
+.app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table
+) tbody td :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+  height: 30px !important;
+  padding: 0 5px !important;
+  color: var(--e-ink) !important;
+  font-size: 12px !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table
+) tbody td :is(input, select, textarea):hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table
+) tbody td :is(input, select, textarea):focus {
+  border-color: var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: inset 0 0 0 1px var(--e-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Data register header: labels get two lines instead of an ellipsis.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .register-table thead th {
+  height: auto !important;
+  min-height: 40px;
+  padding: 7px 8px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  vertical-align: bottom;
+  font-size: 9.5px !important;
+  letter-spacing: 0.045em !important;
+  line-height: 1.25 !important;
+}
+
+.app-layout .main-area .page-content .register-table thead th .th-label {
+  display: inline !important;
+  max-width: none !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+  line-height: 1.25 !important;
+}
+
+.app-layout .main-area .page-content .register-table thead th .register-filter {
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--e-faint);
+  font-size: 7px;
+  vertical-align: middle;
+  opacity: 0.75;
+}
+
+.app-layout .main-area .page-content .register-table thead th .register-filter:hover,
+.app-layout .main-area .page-content .register-table thead th .register-filter.active {
+  background: var(--e-surface-3);
+  color: var(--e-accent);
+  opacity: 1;
+}
+
+.app-layout .main-area .page-content .register-table td {
+  padding-inline: 4px !important;
+}
+
+.app-layout .main-area .page-content .register-table td:first-child {
+  padding-left: 8px !important;
+}
+
+.app-layout .main-area .page-content .register-table td.computed span {
+  font-family: var(--ui-font) !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+  color: var(--e-ink) !important;
+  letter-spacing: 0 !important;
+}
+
+.app-layout .main-area .page-content .register-table select.register-state {
+  height: 24px !important;
+  border-radius: 20px !important;
+  padding: 0 22px 0 9px !important;
+  font-size: 10.5px !important;
+  font-weight: 550 !important;
+  width: auto;
+  min-width: 92px;
+}
+
+.app-layout .main-area .page-content .register-table select.state-draft {
+  background: var(--e-surface-3) !important;
+  color: var(--e-muted) !important;
+}
+
+.app-layout .main-area .page-content .register-table select.state-in-review {
+  background: var(--e-warn-soft) !important;
+  color: var(--e-warn) !important;
+}
+
+.app-layout .main-area .page-content .register-table select.state-validated {
+  background: var(--e-ok-soft) !important;
+  color: var(--e-ok) !important;
+}
+
+/* The register shell reads as one card, not a framed page inside a framed page. */
+.app-layout .main-area .page-content .register-workbench {
+  border-radius: var(--e-radius-lg) !important;
+  overflow: hidden;
+}
+
+.app-layout .main-area .page-content .register-toolbar {
+  min-height: 46px;
+  gap: 10px;
+}
+
+.app-layout .main-area .page-content .register-matches {
+  color: var(--e-muted) !important;
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .register-search {
+  height: 32px !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 6px !important;
+  background: var(--e-surface) !important;
+  width: 260px;
+}
+
+.app-layout .main-area .page-content .register-search input {
+  border: 0 !important;
+  box-shadow: none !important;
+  height: 100% !important;
+  font-size: 12px !important;
+}
+
+/* ==========================================================================
+   Data-grid polish per module
+   ========================================================================== */
+
+/* Sentence-case, readable headers everywhere in the app. */
+.app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .fmeca-matrix, .fmeca-mini-table,
+  .mil217f-parts-table, .mil217f-mini-table, .weibull-material-table,
+  .weibull-data-table, .lcc-pm-data-table, .lcc-pm-task-table,
+  .lcc-cm-data-table, .spares-data-table, .file-preview-table
+) thead th {
+  text-transform: none !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  color: var(--e-muted) !important;
+  line-height: 1.3 !important;
+}
+
+.app-layout .main-area .page-content .register-table thead th {
+  font-size: 11px !important;
+  letter-spacing: 0 !important;
+}
+
+/* Weibull material grid: two-line headers instead of clipped labels. */
+.app-layout .main-area .page-content .weibull-material-table thead th {
+  height: auto !important;
+  min-height: 46px;
+  padding: 8px 10px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  vertical-align: bottom;
+}
+
+.app-layout .main-area .page-content .weibull-heading-label {
+  display: block;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.25 !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table {
+  min-width: 1180px;
+}
+
+.app-layout .main-area .page-content .weibull-material-table .weibull-heading-filter {
+  height: 26px !important;
+  margin-top: 6px !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 4px !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-head {
+  background: var(--e-surface-2) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  padding: 12px 16px !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-head strong {
+  color: var(--e-ink) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-head span {
+  color: var(--e-muted) !important;
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-horizon {
+  color: var(--e-muted) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-sheet,
+.app-layout .main-area .page-content .weibull-formula-reference {
+  border: 1px solid var(--e-line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+  background: var(--e-surface) !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table tbody td {
+  height: 40px !important;
+  border-right: 1px solid var(--e-line) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  font-size: 12.5px !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-calc {
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 12px !important;
+  font-weight: 550 !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-policy {
+  background: var(--e-surface) !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-index {
+  color: var(--e-faint) !important;
+  font-size: 10.5px !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table thead th.weibull-col-calc,
+.app-layout .main-area .page-content .weibull-material-table thead th.weibull-col-policy {
+  background: var(--e-surface-3) !important;
+  color: var(--e-muted) !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-sheet-head {
+  background: var(--e-surface-2) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  color: var(--e-ink) !important;
+  font-size: 12px !important;
+}
+
+.app-layout .main-area .page-content .weibull-formula-grid > div {
+  border-color: var(--e-line) !important;
+  padding: 12px 16px !important;
+}
+
+.app-layout .main-area .page-content .weibull-formula-grid b {
+  color: var(--e-ink-2) !important;
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .weibull-formula-grid code {
+  color: var(--e-accent) !important;
+  font: 600 12.5px/1.5 var(--ui-mono) !important;
+}
+
+/* FMECA worksheet headers wrap cleanly and the risk matrix stays legible. */
+.app-layout .main-area .page-content .fmeca-sheet thead th {
+  height: auto !important;
+  min-height: 42px;
+  padding: 8px 8px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  vertical-align: bottom;
+  font-size: 10.5px !important;
+  letter-spacing: 0 !important;
+  line-height: 1.25 !important;
+  text-transform: none !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-muted) !important;
+  border-color: var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet td {
+  border-color: var(--e-line) !important;
+  font-size: 12px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-item-row td {
+  background: var(--e-surface-2) !important;
+  border-bottom: 1px solid var(--e-line-strong) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-item-row .sticky-col {
+  background: var(--e-surface-2) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet td input.fmeca-ref {
+  color: var(--e-ink) !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet td input.fmeca-item-name {
+  color: var(--e-muted) !important;
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-item-meta > span,
+.app-layout .main-area .page-content .fmeca-item-meta input {
+  font-size: 11.5px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet-scroll {
+  height: auto !important;
+  max-height: 420px;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix-wrap {
+  overflow-x: auto;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix {
+  min-width: 340px;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix thead th,
+.app-layout .main-area .page-content .fmeca-matrix tbody th {
+  height: 28px !important;
+  padding: 5px 6px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: nowrap !important;
+  text-align: center;
+  color: var(--e-muted) !important;
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix tbody th {
+  color: var(--e-ink) !important;
+  font-weight: 600 !important;
+  width: 36px;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix td {
+  height: 26px;
+  border-color: var(--e-line) !important;
+  font-size: 11px !important;
+}
+
+/* LCC / spares: give the working table room, keep the analysis rail calm. */
+.app-layout .main-area .page-content :is(.lcc-pm-layout, .lcc-cm-layout, .spares-layout) {
+  grid-template-columns: minmax(0, 1fr) 330px !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) {
+  min-width: 940px;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) thead th {
+  height: auto !important;
+  min-height: 42px;
+  padding: 8px 8px !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  vertical-align: bottom;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-results-panel, .lcc-cm-results-panel, .spares-results-panel) {
+  background: var(--e-surface) !important;
+  border-left: 1px solid var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-panel-head, .lcc-cm-panel-head, .spares-panel-head, .mil217f-panel-head) {
+  background: var(--e-surface-2) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  min-height: 46px;
+  padding: 8px 12px !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-panel-head, .lcc-cm-panel-head, .spares-panel-head, .mil217f-panel-head) strong {
+  color: var(--e-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-panel-head, .lcc-cm-panel-head, .spares-panel-head, .mil217f-panel-head) span,
+.app-layout .main-area .page-content :is(.lcc-pm-panel-head, .lcc-cm-panel-head, .spares-panel-head, .mil217f-panel-head) small {
+  color: var(--e-muted) !important;
+  font-size: 11px !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-period-table, .lcc-cm-period-table, .spares-criticality) thead th {
+  font-size: 10.5px !important;
+  padding: 7px 8px !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-period-table, .lcc-cm-period-table, .spares-criticality) tbody td {
+  height: 30px !important;
+  font-size: 11.5px !important;
+}
+
+/* MIL-HDBK-217F parts table */
+.app-layout .main-area .page-content .mil217f-parts-table {
+  min-width: 460px;
+}
+
+.app-layout .main-area .page-content .mil217f-parts-table thead th {
+  white-space: normal !important;
+  text-overflow: clip !important;
+  height: auto !important;
+  min-height: 38px;
+  padding: 7px 8px !important;
+}
+
+.app-layout .main-area .page-content .mil217f-mini-table thead th {
+  white-space: normal !important;
+  padding: 7px 8px !important;
+}
+
+/* RBD / FTA workbench: stop the canvas frame fighting the card frame. */
+.app-layout .main-area .page-content .workbench {
+  overflow: hidden;
+}
+
+.app-layout .main-area .page-content .canvas-wrap {
+  background: var(--e-surface-3) !important;
+}
+
+.app-layout .main-area .page-content .component-library {
+  background: var(--e-surface-2) !important;
+  border-right: 1px solid var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content .library-heading {
+  background: transparent !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout .main-area .page-content .library-search {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 6px !important;
+}
+
+.app-layout .main-area .page-content .library-card {
+  background: var(--e-surface) !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content .library-card:hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface-2) !important;
+}
+
+.app-layout .main-area .page-content .library-card strong {
+  color: var(--e-ink) !important;
+  font-size: 12px !important;
+}
+
+.app-layout .main-area .page-content .library-card small,
+.app-layout .main-area .page-content .library-card span {
+  font-size: 10.5px !important;
+}
+
+.app-layout .main-area .page-content .drawing-node,
+.app-layout .main-area .page-content .diagram-node,
+.app-layout .main-area .page-content .workbench-node {
+  border-color: var(--e-line-strong) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 1px 2px rgba(10, 16, 22, 0.06) !important;
+}
+
+.app-layout .main-area .page-content .diagram-node.selected,
+.app-layout .main-area .page-content .drawing-node.selected,
+.app-layout .main-area .page-content .workbench-node.selected {
+  border-color: var(--e-accent) !important;
+  box-shadow: 0 0 0 2px var(--e-focus) !important;
+}
+
+/* File browser: calm empty state, consistent toolbar. */
+.app-layout .main-area .page-content .file-manager {
+  overflow: hidden;
+}
+
+.app-layout .main-area .page-content .fb-toolbar,
+.app-layout .main-area .page-content .fb-navigation-row {
+  border-color: var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content .fb-sidebar {
+  background: var(--e-surface-2) !important;
+  border-right: 1px solid var(--e-line) !important;
+}
+
+.app-layout .main-area .page-content .fb-side-title {
+  color: var(--e-faint) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .main-area .page-content .fb-commandbar,
+.app-layout .main-area .page-content .fb-cmd {
+  color: var(--e-ink-2) !important;
+  font-size: 12px !important;
+}
+
+.app-layout .main-area .page-content .fb-empty h2,
+.app-layout .main-area .page-content .fb-empty strong {
+  color: var(--e-ink) !important;
+  font-size: 14px !important;
+}
+
+.app-layout .main-area .page-content .fb-empty p {
+  color: var(--e-muted) !important;
+  font-size: 12.5px !important;
+}
+
+/* Profile */
+.app-layout .main-area .page-content .profile-card,
+.app-layout .main-area .page-content .profile-identity {
+  border: 1px solid var(--e-line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  background: var(--e-surface) !important;
+}
+
+/* Admin */
+.app-layout .admin-users { width: min(1200px, 100%); margin: 0 auto; padding: 8px 0 40px; color: var(--e-ink); }
+.app-layout .admin-users-grid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.app-layout .admin-users-card { background: var(--e-surface) !important; border: 1px solid var(--e-line) !important; border-radius: 8px; box-shadow: none !important; }
+.app-layout .admin-users-card h2, .app-layout .admin-user-copy strong { color: var(--e-ink) !important; }
+.app-layout .admin-hint, .app-layout .admin-card-subtitle, .app-layout .admin-user-copy small { color: var(--e-muted) !important; }
+.app-layout .admin-view-nav, .app-layout .admin-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; margin: 12px 0 18px; background: var(--e-surface-3) !important; border: 1px solid var(--e-line) !important; border-radius: 8px; }
+.app-layout .admin-view-nav button, .app-layout .admin-tab { border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--e-muted); padding: 8px 12px; font-weight: 600; }
+.app-layout .admin-view-nav button:hover, .app-layout .admin-tab:hover { background: var(--e-surface); color: var(--e-ink); }
+.app-layout .admin-view-nav button.active, .app-layout .admin-tab.active { background: var(--e-surface) !important; border-color: var(--e-line-strong) !important; color: var(--e-accent) !important; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.app-layout .admin-tab.active .admin-tab-count { background: var(--e-accent-soft); color: var(--e-accent); }
+.app-layout .admin-users :is(input,select,textarea) { background: var(--e-surface) !important; border-color: var(--e-line-strong) !important; color: var(--e-ink) !important; }
+.app-layout .admin-users :is(input,select,textarea):focus-visible { outline: 2px solid var(--e-accent) !important; outline-offset: 1px; }
+.app-layout .admin-users input[type="checkbox"] { accent-color: var(--e-accent); }
+.app-layout .admin-user-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.app-layout .admin-user-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.app-layout .admin-user-copy { min-width: 0; flex: 1; }
+.app-layout .admin-user-copy :is(strong,small) { display: block; overflow: hidden; text-overflow: ellipsis; }
+.app-layout .admin-role, .app-layout .admin-role.admin { background: var(--e-surface-3) !important; color: var(--e-ink-2) !important; border-radius: 4px; padding: 3px 8px; }
+.app-layout .admin-role.approved, .app-layout .admin-status { color: var(--e-ok) !important; }
+.app-layout .admin-role.rejected, .app-layout .admin-action-link.danger:hover { color: var(--e-danger) !important; }
+.app-layout .admin-directory-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.app-layout .admin-subscriber-table-wrap { width: 100%; overflow-x: auto; }
+.app-layout .admin-subscriber-table { width: 100%; border-collapse: collapse; min-width: 640px; }
+.app-layout .admin-subscriber-table :is(th,td) { padding: 10px 8px; border-bottom: 1px solid var(--e-line); text-align: left; }
+.app-layout .admin-subscriber-table th { background: var(--e-surface-2); color: var(--e-muted); font-size: 11px; }
+@media(max-width: 850px) { .app-layout .admin-users-grid { grid-template-columns: minmax(0,1fr); } }
+.app-layout .main-area .page-content .admin-user-row {
+  border-color: var(--e-line) !important;
+  border-radius: 8px !important;
+}
+
+.app-layout .main-area .page-content .admin-user-avatar,
+.app-layout .main-area .page-content .admin-user-avatar.admin {
+  background: var(--e-surface-3) !important;
+  color: var(--e-ink-2) !important;
+}
+
+/* Tooltip + toast inherit the palette */
+.app-layout [data-slot="tooltip-content"] {
+  background: var(--e-ink) !important;
+  color: var(--e-surface) !important;
+  border-radius: 6px !important;
+  font-size: 11.5px !important;
+}
+
+.ramsport-toast {
+  border: 1px solid var(--e-line, #e3e6e9) !important;
+  border-radius: 8px !important;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif !important;
+  font-size: 12.5px !important;
+}
+
+/* ==========================================================================
+   Structural corrections
+   ========================================================================== */
+
+/* MIL-HDBK-217F: the parts header grows to fit its two-line label instead of
+   overflowing into the toolbar above it. */
+.app-layout .main-area .page-content .mil217f-parts-panel {
+  grid-template-rows: auto minmax(0, 1fr) auto !important;
+}
+
+.app-layout .main-area .page-content .mil217f-panel-head {
+  min-height: 46px !important;
+  padding: 9px 12px !important;
+  flex-wrap: nowrap !important;
+}
+
+.app-layout .main-area .page-content .mil217f-panel-head > div:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
+.app-layout .main-area .page-content .mil217f-panel-head > div > span {
+  margin-top: 2px !important;
+  line-height: 1.35 !important;
+  white-space: normal !important;
+}
+
+/* --------------------------------------------------------------------------
+   FMECA worksheet: fill the workbench instead of leaving a dead band below
+   the sheet; the risk matrix fits its rail without a hidden horizontal scroll.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .fmeca-main {
+  gap: 12px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet-scroll {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 220px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix-wrap {
+  overflow-x: hidden !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix {
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: fixed !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix thead th,
+.app-layout .main-area .page-content .fmeca-matrix tbody th {
+  padding: 4px 2px !important;
+  font-size: 9px !important;
+  letter-spacing: 0 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix thead th:first-child,
+.app-layout .main-area .page-content .fmeca-matrix tbody th {
+  width: 30px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix td {
+  height: 26px !important;
+  padding: 2px !important;
+  font-size: 9.5px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-card {
+  padding: 13px 14px !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 8px !important;
+  background: var(--e-surface) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content .fmeca-card h3 {
+  margin: 0 0 4px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-card-note {
+  margin: 0 0 10px !important;
+  font-size: 11px !important;
+  line-height: 1.5 !important;
+  color: var(--e-muted) !important;
+}
+
+/* --------------------------------------------------------------------------
+   LCC / spares: the working grid fills its pane and the analysis rail gets
+   enough width for six numeric columns.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(.lcc-pm-layout, .lcc-cm-layout, .spares-layout) {
+  grid-template-columns: minmax(0, 1fr) 360px !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) {
+  min-width: 100% !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories, .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity, .spares-criticality
+) {
+  width: 100% !important;
+  table-layout: auto !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories, .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity, .spares-criticality
+) thead th {
+  padding: 6px 5px !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories, .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity, .spares-criticality
+) tbody td {
+  padding: 5px 5px !important;
+  font-size: 10.5px !important;
+  white-space: nowrap;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-results-panel, .lcc-cm-results-panel, .spares-results-panel) {
+  gap: 10px;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-results-panel, .lcc-cm-results-panel, .spares-results-panel) > section {
+  border: 1px solid var(--e-line) !important;
+  border-radius: 8px !important;
+  background: var(--e-surface) !important;
+  overflow: hidden;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-results-panel, .lcc-cm-results-panel, .spares-results-panel) h3 {
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-muted) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
+}
+
+/* Row selection is a tint, not a rail. */
+.app-layout .main-area .page-content .register-table tbody tr.selected td:first-child {
+  box-shadow: none !important;
+}
+
+/* Checkboxes and sliders follow the accent. */
+.app-layout :is(input[type="checkbox"], input[type="radio"], input[type="range"]) {
+  accent-color: var(--e-accent) !important;
+}
+
+/* The floating "Add" affordance inside the grids. */
+.app-layout .main-area .page-content :is(.lcc-pm-add-row, .lcc-cm-add-row, .spares-add-row) {
+  color: var(--e-accent) !important;
+  border-color: var(--e-line) !important;
+  background: var(--e-surface-2) !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-add-row, .lcc-cm-add-row, .spares-add-row):hover {
+  background: var(--e-accent-soft) !important;
+  border-color: var(--e-accent-line) !important;
+}
+
+/* Weibull: let the material sheet use the full pane width. */
+.app-layout .main-area .page-content .weibull-material-table {
+  min-width: 100% !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-scroll {
+  min-height: 0;
+}
+
+/* Secondary text inside result rails. */
+.app-layout .main-area .page-content :is(.lcc-pm-result-card, .lcc-cm-result-card, .spares-result-card) strong {
+  font-size: 17px !important;
+}
+
+.app-layout .main-area .page-content .spares-criticality {
+  border-collapse: collapse !important;
+}
+
+/* ==========================================================================
+   Final alignment + editor chrome
+   ========================================================================== */
+
+/* Toolbars read left-to-right; document actions sit at the far right. */
+.app-layout .main-area .page-content :is(
+  .register-toolbar, .workbench-toolbar, .fmeca-toolbar, .mil217f-toolbar,
+  .weibull-toolbar, .lcc-pm-toolbar, .lcc-cm-toolbar, .spares-toolbar
+) {
+  justify-content: flex-start !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .fmeca-toolbar-spacer, .mil217f-toolbar-spacer, .weibull-toolbar-spacer,
+  .lcc-pm-toolbar-spacer, .lcc-cm-toolbar-spacer, .spares-toolbar-spacer
+) {
+  display: block !important;
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+}
+
+/* "Add component" is the primary action of the register. */
+.app-layout .main-area .page-content .register-toolbar .register-add {
+  background: var(--e-accent) !important;
+  border: 1px solid var(--e-accent) !important;
+  color: #ffffff !important;
+}
+
+.app-layout .main-area .page-content .register-toolbar .register-add:hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+  color: #ffffff !important;
+}
+
+.app-layout .main-area .page-content .register-toolbar .register-add svg {
+  color: currentColor !important;
+}
+
+/* Task chips in the LCC registers. */
+.app-layout .main-area .page-content :is(.lcc-pm-task-toggle, .lcc-cm-task-toggle, .spares-task-toggle) {
+  background: var(--e-accent-soft) !important;
+  border: 1px solid var(--e-accent-line) !important;
+  color: var(--e-accent) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-task-toggle, .lcc-cm-task-toggle, .spares-task-toggle):hover {
+  background: var(--e-surface-3) !important;
+  border-color: var(--e-accent) !important;
+  color: var(--e-accent-hover) !important;
+}
+
+/* Numeric fields line up on the right edge, like the values they hold. */
+.app-layout .main-area .page-content table input[type="number"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   RBD / FTA editors: one accent, no legacy blue rails or warm metric text.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node) {
+  border: 1px solid var(--e-line-strong) !important;
+  border-left-width: 1px !important;
+  border-radius: 7px !important;
+  background: var(--e-surface) !important;
+  box-shadow: 0 1px 2px rgba(15, 22, 28, 0.06) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node):is(.selected) {
+  border-color: var(--e-accent) !important;
+  box-shadow: 0 0 0 2px var(--e-focus) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node) strong {
+  color: var(--e-ink) !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node) small,
+.app-layout .main-area .page-content .rbd-editor .node-metrics {
+  color: var(--e-muted) !important;
+  font-family: var(--ui-font) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .node-metrics b,
+.app-layout .main-area .page-content .rbd-editor .diagram-node small b {
+  color: var(--e-ink-2) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.connection-port, .port) {
+  border: 2px solid var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node):hover :is(.connection-port, .port),
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) :is(.diagram-node, .workbench-node).selected :is(.connection-port, .port) {
+  background: var(--e-accent) !important;
+}
+
+/* Library cards: plain bordered tiles. */
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .asset-library button,
+.app-layout .main-area .page-content .workbench .library-card {
+  border: 1px solid var(--e-line) !important;
+  border-left-width: 1px !important;
+  border-radius: 6px !important;
+  background: var(--e-surface) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .asset-library button:hover,
+.app-layout .main-area .page-content .workbench .library-card:hover {
+  border-color: var(--e-accent-line) !important;
+  background: var(--e-accent-soft) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .asset-library strong,
+.app-layout .main-area .page-content .workbench .library-card strong {
+  color: var(--e-ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .asset-library small,
+.app-layout .main-area .page-content .workbench .library-card small {
+  color: var(--e-muted) !important;
+  font-size: 10.5px !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .asset-library small::after {
+  color: var(--e-accent) !important;
+}
+
+/* Canvas grid: neutral, not blue. */
+.app-layout .main-area .page-content :is(.rbd-editor .canvas, .workbench-canvas, .canvas) {
+  background-color: var(--e-surface) !important;
+  background-image:
+    linear-gradient(#eef1f3 1px, transparent 1px),
+    linear-gradient(90deg, #eef1f3 1px, transparent 1px),
+    linear-gradient(#e2e6e9 1px, transparent 1px),
+    linear-gradient(90deg, #e2e6e9 1px, transparent 1px) !important;
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-editor .canvas, .workbench-canvas, .canvas) {
+  background-color: #12171b !important;
+  background-image:
+    linear-gradient(#1e252b 1px, transparent 1px),
+    linear-gradient(90deg, #1e252b 1px, transparent 1px),
+    linear-gradient(#2a323a 1px, transparent 1px),
+    linear-gradient(90deg, #2a323a 1px, transparent 1px) !important;
+}
+
+/* Drawn paths and gate shapes follow the ink colour. */
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .connections path {
+  stroke: var(--e-line-strong) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-editor, .fta-workbench) .gate-shape {
+  border-color: var(--e-ink-2) !important;
+  color: var(--e-ink-2) !important;
+  background: var(--e-surface) !important;
+}
+
+/* Connection hint ribbon inside the FTA editor. */
+.app-layout .main-area .page-content .fta-result {
+  background: var(--e-ok-soft) !important;
+  border-color: var(--e-ok-line) !important;
+  color: var(--e-ok) !important;
+  box-shadow: none !important;
+}
+
+/* Numeric KPI emphasis inside the diagram properties rail. */
+.app-layout .main-area .page-content .property-result {
+  background: var(--e-accent-soft) !important;
+  border-color: var(--e-accent-line) !important;
+}
+
+.app-layout .main-area .page-content .property-result strong {
+  color: var(--e-accent) !important;
+  font-family: var(--ui-font) !important;
+}
+/* ==========================================================================
+   Data labels, risk coding and remaining warm accents
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Risk coding: keep the EN 50126 semantics but drop the bright amber/orange
+   tints in favour of the enterprise warn tone.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .risk-undesirable {
+  --risk: #8a5a12 !important;
+  --risk-bg: #f7f2e7 !important;
+  --sev: #8a5a12 !important;
+  --sev-bg: #f7f2e7 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .risk-undesirable {
+  --risk: #d8b578 !important;
+  --risk-bg: #302a1f !important;
+  --sev: #d8b578 !important;
+  --sev-bg: #302a1f !important;
+}
+
+.app-layout .main-area .page-content :is(.fmeca-result-card, .fmeca-critical-list li) {
+  background-image: none !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content .fmeca-result-card {
+  border-radius: 8px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-critical-list li {
+  border-left: 1px solid var(--e-line) !important;
+  border-radius: 6px !important;
+  background: var(--e-surface-2) !important;
+}
+
+/* --------------------------------------------------------------------------
+   RBD / FTA library cards: Î», MTBF and MTTR are one type of datum, not three
+   competing accents.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .workbench .library-card :is(.lambda, .mtbf, .mttr, .availability) {
+  color: var(--e-muted) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 10px !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0 !important;
+}
+
+.app-layout .main-area .page-content .workbench .library-card :is(.lambda, .mtbf, .mttr, .availability)::first-letter {
+  color: var(--e-faint);
+}
+
+.app-layout .main-area .page-content .workbench .library-card {
+  gap: 3px !important;
+}
+
+.app-layout .main-area .page-content .workbench .library-card :is(.lambda, .mtbf, .mttr, .availability) + :is(.lambda, .mtbf, .mttr, .availability) {
+  margin-top: 0 !important;
+}
+
+/* Node metrics inside the canvas. */
+.app-layout .main-area .page-content .workbench-node :is(.node-metrics, .node-metric) {
+  color: var(--e-muted) !important;
+}
+
+.app-layout .main-area .page-content .workbench-node :is(.node-metrics b, .node-metric b) {
+  color: var(--e-ink-2) !important;
+}
+
+/* --------------------------------------------------------------------------
+   MIL-217F model checks and other advisory panels: neutral surface, warn ink.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(.mil217f-checks, .mil217f-model-checks, .fmeca-notes) {
+  border: 1px solid var(--e-warn-line) !important;
+  border-radius: 8px !important;
+  background: var(--e-warn-soft) !important;
+  background-image: none !important;
+  color: var(--e-ink-2) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(.mil217f-checks, .mil217f-model-checks, .fmeca-notes) :is(h3, strong, b) {
+  color: var(--e-warn) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Weibull material grid: the row action column absorbs the spare width and
+   sits at the end of the row instead of leaving an empty column.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .weibull-material-table th.weibull-actions-head {
+  padding: 0 !important;
+  border-right: 0 !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table th.weibull-actions-head .weibull-column-resizer {
+  display: none !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table td.weibull-actions-cell {
+  padding: 0 8px 0 0 !important;
+  border-right: 0 !important;
+  text-align: right !important;
+}
+
+.app-layout .main-area .page-content .weibull-material-table tbody tr:last-child td.weibull-actions-cell {
+  border-right: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   Tabular cells: numbers right-aligned, identifiers left-aligned.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .weibull-material-table :is(input[type="number"], .weibull-material-calc) {
+  text-align: right !important;
+}
+/* ==========================================================================
+   Shell width, placeholder modules and diagram editors
+   ========================================================================== */
+
+/* Page headers fill the content column on every route, not only on the pages
+   that happen to contain a module workbench. Without this the header shrinks
+   to its text and floats to the middle of the window. */
+.app-layout .main-area > .page-header {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+}
+
+/* --------------------------------------------------------------------------
+   Planned modules (RCIL, SCIL): a plain panel on the canvas, not a navy slab.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .under-development-module {
+  min-height: calc(100vh - 150px) !important;
+  margin: 0 0 8px !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 10px !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  box-shadow: none !important;
+  text-align: center !important;
+}
+
+.app-layout .main-area .page-content .under-development-icon {
+  width: 56px !important;
+  height: 56px !important;
+  border: 1px solid var(--e-accent-line) !important;
+  border-radius: 12px !important;
+  background: var(--e-accent-soft) !important;
+  color: var(--e-accent) !important;
+}
+
+.app-layout .main-area .page-content .under-development-icon svg {
+  width: 30px !important;
+  height: 30px !important;
+  stroke-width: 1.8 !important;
+}
+
+.app-layout .main-area .page-content .under-development-module h1 {
+  margin: 18px 0 6px !important;
+  color: var(--e-ink) !important;
+  font-size: 20px !important;
+  font-weight: 620 !important;
+  letter-spacing: -0.015em !important;
+}
+
+.app-layout .main-area .page-content .under-development-module p {
+  margin: 0 !important;
+  color: var(--e-muted) !important;
+  font-size: 13px !important;
+}
+
+.app-layout .main-area .page-content .under-development-module > span {
+  margin-top: 16px !important;
+  padding: 4px 10px !important;
+  border: 1px solid var(--e-line) !important;
+  border-radius: 999px !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-muted) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+/* --------------------------------------------------------------------------
+   RBD / FTA engineering blocks.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block {
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 7px !important;
+  background: var(--e-surface) !important;
+  box-shadow: 0 1px 2px rgba(15, 22, 28, 0.06) !important;
+  color: var(--e-ink) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block.selected {
+  border-color: var(--e-accent) !important;
+  box-shadow: 0 0 0 2px var(--e-focus) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block > .part-number {
+  border-bottom: 1px solid var(--e-line) !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values span {
+  color: var(--e-ink-2) !important;
+  font-family: var(--ui-font) !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values span:first-child,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values span:nth-child(2),
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values span:nth-child(3) {
+  color: var(--e-ink-2) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block .block-values b {
+  color: var(--e-muted) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 9px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.02em !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.engineering-block > .component-name {
+  border-top: 1px solid var(--e-line) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-muted) !important;
+  font-size: 9.5px !important;
+  font-weight: 500 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node .port {
+  border: 2px solid var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node:hover .port,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node.selected .port {
+  background: var(--e-accent) !important;
+}
+
+/* Library cards in the two editors. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-card strong {
+  color: var(--e-ink) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-card small {
+  color: var(--e-faint) !important;
+  font-size: 9.5px !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-card :is(.lambda, .mtbf, .mttr) {
+  color: var(--e-muted) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-section-title,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .asset-section-title {
+  color: var(--e-muted) !important;
+  font-size: 10px !important;
+  font-weight: 650 !important;
+  letter-spacing: 0.07em !important;
+  text-transform: uppercase !important;
+}
+
+/* Gate shapes and connectors. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .gate-shape {
+  border-color: var(--e-ink-2) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink-2) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections path {
+  stroke: var(--e-line-strong) !important;
+}
+
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections path.selected {
+  stroke: var(--e-accent) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Result tables in the analysis rail: six number columns inside 336px.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories,
+  .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity,
+  .spares-criticality
+) thead th {
+  padding: 6px 4px !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0.01em !important;
+  text-align: right !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: clip !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories,
+  .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity,
+  .spares-criticality
+) thead th:first-child {
+  text-align: left !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories,
+  .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity,
+  .spares-criticality
+) tbody td {
+  padding: 5px 4px !important;
+  font-size: 9.5px !important;
+  line-height: 1.25 !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories,
+  .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity,
+  .spares-criticality
+) tbody td:first-child {
+  font-weight: 550 !important;
+  color: var(--e-ink-2) !important;
+}
+/* ==========================================================================
+   Dark-theme corrections and severity coding
+   ========================================================================== */
+
+/* Dark primary actions: mint accent with dark ink, never cream-on-cream. */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .primary-button, .wb-action.save-action, .register-add, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  .header-kpis-action.primary, [data-slot="button"][data-variant="default"]
+) {
+  background: var(--e-accent) !important;
+  border-color: var(--e-accent) !important;
+  color: #0b1512 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .primary-button, .wb-action.save-action, .register-add, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  .header-kpis-action.primary, [data-slot="button"][data-variant="default"]
+) svg {
+  color: #0b1512 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .primary-button, .wb-action.save-action, .register-add, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  .header-kpis-action.primary, [data-slot="button"][data-variant="default"]
+):hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+  color: #0b1512 !important;
+}
+
+/* Destructive and neutral toolbar actions in dark. */
+html[data-theme="dark"] .app-layout .main-area .page-content .workbench-toolbar :is(.wb-action.clear, .wb-action.reset) {
+  background: transparent !important;
+  border: 1px solid var(--e-danger-line) !important;
+  color: var(--e-danger) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .workbench-toolbar :is(.wb-action.clear, .wb-action.reset):hover:not(:disabled) {
+  background: var(--e-danger-soft) !important;
+  border-color: var(--e-danger) !important;
+  color: var(--e-danger) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .workbench-toolbar :is(.wb-action.straight, .wb-action.elbow) {
+  background: var(--e-surface-2) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  color: var(--e-ink-2) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Dark data grids: even rows stay neutral grey, not navy.
+   -------------------------------------------------------------------------- */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .mil217f-parts-table, .weibull-data-table,
+  .weibull-material-table, .lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table,
+  .fmeca-matrix, .fmeca-mini-table, .lcc-pm-period-table table, .lcc-cm-period-table table,
+  .spares-period-table table, .lcc-pm-categories table, .lcc-cm-categories table,
+  .lcc-pm-stages table, .lcc-cm-stages table, .lcc-pm-sensitivity table,
+  .lcc-cm-sensitivity table, .spares-criticality table
+) tbody tr:nth-child(even) td {
+  background: #262626 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .register-table, .fmeca-sheet, .mil217f-parts-table, .weibull-data-table,
+  .weibull-material-table, .lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table,
+  .fmeca-matrix, .fmeca-mini-table
+) :is(th, td) {
+  border-color: var(--e-line) !important;
+}
+
+/* Buttons and inputs drawn inside dark cells. */
+html[data-theme="dark"] .app-layout .main-area .page-content table :is(input, select) {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--e-ink) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content table :is(input, select):hover {
+  border-color: var(--e-line-strong) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content table :is(input, select):focus {
+  border-color: var(--e-accent) !important;
+  background: var(--e-surface) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Advisory panels: one warn treatment for every module's model checks.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(
+  .mil217f-warnings, .weibull-warnings,
+  .lcc-pm-warnings, .lcc-cm-warnings, .spares-warnings,
+  .fmeca-notes, .fmeca-assumption-note
+) {
+  border: 1px solid var(--e-warn-line) !important;
+  border-radius: 8px !important;
+  background: var(--e-warn-soft) !important;
+  background-image: none !important;
+  color: var(--e-ink-2) !important;
+  box-shadow: none !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .mil217f-warnings, .weibull-warnings,
+  .lcc-pm-warnings, .lcc-cm-warnings, .spares-warnings
+) > strong {
+  color: var(--e-warn) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+}
+
+.app-layout .main-area .page-content :is(
+  .mil217f-warnings, .weibull-warnings,
+  .lcc-pm-warnings, .lcc-cm-warnings, .spares-warnings
+) li {
+  color: var(--e-ink-2) !important;
+  font-size: 11px !important;
+  line-height: 1.5 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .mil217f-warnings, .weibull-warnings,
+  .lcc-pm-warnings, .lcc-cm-warnings, .spares-warnings
+) {
+  background: var(--e-warn-soft) !important;
+  border-color: var(--e-warn-line) !important;
+}
+
+/* --------------------------------------------------------------------------
+   EN 50126 severity palette: no orange or blue tiers.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content :is(.sev-S1, .risk-intolerable) {
+  --risk: #b3261e !important;
+  --risk-bg: #fdf3f2 !important;
+  --sev: #b3261e !important;
+  --sev-bg: #fdf3f2 !important;
+}
+
+.app-layout .main-area .page-content :is(.sev-S2, .risk-undesirable) {
+  --risk: #8a5a12 !important;
+  --risk-bg: #f7f2e7 !important;
+  --sev: #8a5a12 !important;
+  --sev-bg: #f7f2e7 !important;
+}
+
+.app-layout .main-area .page-content :is(.sev-S3, .risk-tolerable) {
+  --risk: #5f6f1f !important;
+  --risk-bg: #f4f6e9 !important;
+  --sev: #5f6f1f !important;
+  --sev-bg: #f4f6e9 !important;
+}
+
+.app-layout .main-area .page-content :is(.sev-S4, .risk-negligible) {
+  --risk: #12694f !important;
+  --risk-bg: #edf6f2 !important;
+  --sev: #12694f !important;
+  --sev-bg: #edf6f2 !important;
+}
+
+.app-layout .main-area .page-content .sev-S5 {
+  --risk: #5e6772 !important;
+  --risk-bg: #f2f4f6 !important;
+  --sev: #5e6772 !important;
+  --sev-bg: #f2f4f6 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.sev-S1, .risk-intolerable) {
+  --risk: #e98a82 !important;
+  --risk-bg: #2b1a19 !important;
+  --sev: #e98a82 !important;
+  --sev-bg: #2b1a19 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.sev-S2, .risk-undesirable) {
+  --risk: #d8b26a !important;
+  --risk-bg: #2a2418 !important;
+  --sev: #d8b26a !important;
+  --sev-bg: #2a2418 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.sev-S3, .risk-tolerable) {
+  --risk: #b9c47a !important;
+  --risk-bg: #23261a !important;
+  --sev: #b9c47a !important;
+  --sev-bg: #23261a !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.sev-S4, .risk-negligible) {
+  --risk: #6fc4a4 !important;
+  --risk-bg: #16281f !important;
+  --sev: #6fc4a4 !important;
+  --sev-bg: #16281f !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .sev-S5 {
+  --risk: #98a2ac !important;
+  --risk-bg: #1c2227 !important;
+  --sev: #98a2ac !important;
+  --sev-bg: #1c2227 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-mode-row :is(.sev-S1, .sev-S2, .sev-S3, .sev-S4, .sev-S5) .fmeca-mode-cell {
+  box-shadow: inset 3px 0 0 var(--sev) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet select:is(.sev-S1, .sev-S2, .sev-S3, .sev-S4, .sev-S5) {
+  color: var(--sev) !important;
+  border-color: var(--sev-bg) !important;
+  background: var(--sev-bg) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-mini-table tr:is(.risk-intolerable, .risk-undesirable, .risk-tolerable, .risk-negligible) td:first-child {
+  color: var(--sev) !important;
+}
+/* ==========================================================================
+   Dark module surfaces and remaining detail fixes
+   ========================================================================== */
+
+/* The workbench shells share one surface in dark mode. */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-workbench, .lcc-pm-workbench, .lcc-cm-workbench,
+  .spares-workbench, .fmeca-workbench, .mil217f-workbench
+) {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-ink) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-input-panel, .weibull-statusbar, .weibull-table-scroll,
+  .weibull-material-view, .weibull-material-sheet, .weibull-material-scroll,
+  .weibull-formula-reference, .weibull-table-card, .weibull-result-card,
+  .weibull-method-note, .weibull-input-footer,
+  .lcc-pm-main, .lcc-cm-main, .spares-main,
+  .lcc-pm-table-scroll, .lcc-cm-table-scroll, .spares-table-scroll,
+  .lcc-pm-rail, .lcc-cm-rail, .spares-results-panel
+) {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-toolbar, .weibull-panel-head, .weibull-material-head,
+  .weibull-material-sheet-head, .weibull-method-group,
+  .lcc-pm-toolbar, .lcc-cm-toolbar, .spares-toolbar,
+  .lcc-pm-statusbar, .lcc-cm-statusbar, .spares-statusbar
+) {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+/* Method switches and secondary buttons. */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-method-group button, .weibull-button, .weibull-example-buttons button,
+  .lcc-pm-button, .lcc-cm-button, .spares-button
+) {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line-strong) !important;
+  color: var(--e-ink-2) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-method-group button.active,
+  .weibull-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  .spares-button.primary
+) {
+  background: var(--e-accent) !important;
+  border-color: var(--e-accent) !important;
+  color: #0b1512 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .weibull-method-group button:hover:not(.active), .weibull-button:hover:not(:disabled),
+  .lcc-pm-button:hover:not(:disabled), .lcc-cm-button:hover:not(:disabled),
+  .spares-button:hover:not(:disabled)
+) {
+  background: var(--e-surface-3) !important;
+  border-color: var(--e-accent-line) !important;
+  color: var(--e-ink) !important;
+}
+
+/* Weibull material sheet in dark. */
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-material-table thead th,
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-material-table thead th:is(.weibull-col-calc, .weibull-col-policy) {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-material-table tbody td {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-ink-2) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-material-table tbody tr:nth-child(even) td {
+  background: #262626 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-material-table :is(.weibull-material-calc, .weibull-material-policy) {
+  background: transparent !important;
+  color: var(--e-ink-2) !important;
+}
+
+/* Weibull life-data grid. */
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-data-table :is(th) {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-data-table td {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-data-table tr:nth-child(even) td {
+  background: #262626 !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .weibull-data-table :is(input, select) {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-ink) !important;
+}
+
+/* LCC / spares flat fills. */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench
+) :is(.lcc-pm-task-row, .lcc-cm-task-row, .spares-task-row) td {
+  background: var(--e-surface) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench
+) :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) thead th {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench
+) :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) tbody td {
+  background: var(--e-surface) !important;
+  border-color: var(--e-line) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench
+) :is(.lcc-pm-data-table, .lcc-cm-data-table, .spares-data-table) tbody tr:nth-child(even) td {
+  background: #262626 !important;
+}
+
+/* Result tables inside the rail. */
+html[data-theme="dark"] .app-layout .main-area .page-content :is(
+  .lcc-pm-period-table, .lcc-cm-period-table, .spares-period-table,
+  .lcc-pm-categories, .lcc-cm-categories, .lcc-pm-stages, .lcc-cm-stages,
+  .lcc-pm-sensitivity, .lcc-cm-sensitivity, .spares-criticality
+) table thead th {
+  background: var(--e-surface-2) !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-muted) !important;
+}
+
+/* Active tool buttons (Pan) and the matrix's recorded cells. */
+html[data-theme="dark"] .app-layout .main-area .page-content .workbench-toolbar .wb-action.active {
+  background: var(--e-accent-soft) !important;
+  border-color: var(--e-accent-line) !important;
+  color: var(--e-accent) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-matrix td.filled {
+  background: var(--e-accent-soft) !important;
+  color: var(--e-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--e-accent) !important;
+}
+
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-matrix td.filled {
+  background: var(--e-accent-soft) !important;
+  color: var(--e-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--e-accent) !important;
+}
+
+/* The stage behind the sheets. */
+.app-layout .main-area .page-content :is(.weibull-material-view, .weibull-life-data-view, .fmeca-main) {
+  background: transparent !important;
+}
+
+/* Severity colours inside the worksheet selects stay legible in dark. */
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet select:is(.sev-S1, .sev-S2, .sev-S3, .sev-S4, .sev-S5) {
+  background: var(--sev-bg) !important;
+  border-color: var(--e-line) !important;
+  color: var(--sev) !important;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench) :is(.lcc-pm-button.primary, .lcc-cm-button.primary, .spares-button.primary) {
+  background: var(--e-accent) !important;
+  border-color: var(--e-accent) !important;
+  color: #0b1512 !important;
+}
+
+.app-layout .main-area .page-content :is(.lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench) :is(.lcc-pm-button.primary, .lcc-cm-button.primary, .spares-button.primary):hover:not(:disabled) {
+  background: var(--e-accent-hover) !important;
+  border-color: var(--e-accent-hover) !important;
+  color: #0b1512 !important;
+}
+
+/* Admin dark mode: remove inherited blue surfaces and blue-tinted copy. */
+html[data-theme="dark"] .app-layout .admin-users {
+  --e-surface: #202020;
+  --e-surface-2: #242424;
+  --e-surface-3: #2b2b2b;
+  --e-sunken: #191919;
+  --e-line: #3c3c3c;
+  --e-line-strong: #565656;
+  --e-ink: #f2f0ec;
+  --e-ink-2: #d9d5cf;
+  --e-muted: #b8b3ac;
+  --e-faint: #9e9992;
+  color: var(--e-ink) !important;
+}
+html[data-theme="dark"] .app-layout .admin-users :is(.admin-users-card, .admin-directory-panel, .admin-module-picker, .admin-fixed-access, .admin-directory-search, .admin-subscriber-table-wrap, .admin-user-row) {
+  background: var(--e-surface) !important;
+  background-image: none !important;
+  border-color: var(--e-line) !important;
+  color: var(--e-ink) !important;
+}
+html[data-theme="dark"] .app-layout .admin-users :is(.admin-view-nav, .admin-tabs) { background: var(--e-surface-3) !important; border-color: var(--e-line) !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(.admin-view-nav button, .admin-tab) { color: var(--e-ink-2) !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(.admin-view-nav button.active, .admin-tab.active) { background: var(--e-surface) !important; border-color: var(--e-line-strong) !important; color: #74c9ad !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(h1, h2, strong, label, legend, .admin-user-copy strong) { color: var(--e-ink) !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(p, small, .admin-hint, .admin-card-subtitle, .admin-user-copy small, .admin-fixed-access span, .admin-module-picker legend) { color: var(--e-muted) !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(input:not([type="checkbox"]), select, textarea) { background: var(--e-sunken) !important; border-color: var(--e-line-strong) !important; color: var(--e-ink) !important; }
+html[data-theme="dark"] .app-layout .admin-users :is(input, textarea)::placeholder { color: var(--e-faint) !important; }
+html[data-theme="dark"] .app-layout .admin-users .admin-subscriber-table :is(th, td) { background: var(--e-surface) !important; border-color: var(--e-line) !important; color: var(--e-ink-2) !important; }
+html[data-theme="dark"] .app-layout .admin-users .admin-subscriber-table th { background: var(--e-surface-3) !important; }
+
+/* Each administration section is a distinct view and a distinct control. */
+.app-layout .admin-users .admin-view-nav { display: flex; gap: 12px; padding: 0; background: transparent !important; border: 0 !important; }
+.app-layout .admin-users .admin-view-nav button { display: inline-flex; align-items: center; gap: 8px; background: var(--e-surface) !important; border: 1px solid var(--e-line) !important; border-radius: 7px; min-height: 42px; }
+.app-layout .admin-users .admin-view-nav button.active { border-color: var(--e-accent) !important; }
+.app-layout .admin-users-grid > [data-admin-panel][data-active="false"] { display: none !important; }
+.app-layout .admin-users-grid > [data-admin-panel="enquiries"] { grid-column: 1 / -1; }
+.app-layout .admin-validity-input { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.app-layout .admin-validity-input > label { font-size: 12px; font-weight: 600; }
+.app-layout .admin-validity-input > div { display: flex; gap: 8px; }
+.app-layout .admin-validity-input input { min-width: 70px; width: 90px; height: 38px; padding: 0 10px; }
+.app-layout .admin-validity-input select { min-width: 110px; flex: 1; height: 38px; padding: 0 10px; }
+.app-layout .admin-validity-cell strong, .app-layout .admin-validity-cell small { display: block; white-space: nowrap; }
+.app-layout .admin-validity-cell small { margin-top: 4px; color: var(--e-muted); }
+@media(max-width: 650px) { .app-layout .admin-users .admin-view-nav { flex-direction: column; } }
+
+/* RBD drafting surface: light reference and matching dark counterpart. */
+.app-layout .main-area .page-content .rbd-workbench {
+  --rbd-paper: #fff;
+  --rbd-grid: #e2ebf3;
+  --rbd-grid-major: #d3e1ed;
+  --rbd-ink: #163c55;
+  --rbd-line: #39738e;
+  --rbd-blue: #007f9c;
+  --rbd-selection: #009bc1;
+  --rbd-selection-fill: rgba(0, 155, 193, .09);
+  --rbd-block: #fff;
+  --rbd-block-head: #f1f5f8;
+  --rbd-block-border: #59809a;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-canvas-wrap {
+  background-color: var(--rbd-paper) !important;
+  background-image: linear-gradient(var(--rbd-grid) 1px, transparent 1px), linear-gradient(90deg, var(--rbd-grid) 1px, transparent 1px), linear-gradient(var(--rbd-grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--rbd-grid-major) 1px, transparent 1px) !important;
+  background-size: var(--grid-small, 22px) var(--grid-small, 22px), var(--grid-small, 22px) var(--grid-small, 22px), var(--grid-large, 110px) var(--grid-large, 110px), var(--grid-large, 110px) var(--grid-large, 110px) !important;
+  background-position: var(--grid-x, 0) var(--grid-y, 0), var(--grid-x, 0) var(--grid-y, 0), var(--grid-x, 0) var(--grid-y, 0), var(--grid-x, 0) var(--grid-y, 0) !important;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-canvas { background: transparent !important; background-image: none !important; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block {
+  width: 196px; height: 108px; min-height: 0; padding: 0;
+  background: var(--rbd-block) !important; border: 1.5px solid var(--rbd-block-border) !important;
+  border-radius: 2px !important; box-shadow: 0 2px 4px rgba(16, 50, 72, .13) !important;
+  color: var(--rbd-ink) !important;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block > .part-number {
+  display: flex; align-items: center; justify-content: center; height: 31px; margin: 0; padding: 0 8px;
+  background: var(--rbd-block-head) !important; border-bottom: 1px solid var(--rbd-block-border) !important;
+  color: var(--rbd-ink) !important; text-align: center; font-weight: 650 !important;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values {
+  display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 10px 4px;
+  height: 74px; padding: 6px 10px; font-size: 10px; line-height: 1.1;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values span:first-child { grid-column: 1 / -1; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values b { display: inline; margin-right: 5px; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values span,
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values b { color: var(--rbd-blue) !important; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block > .component-name { position: absolute; top: 115px; left: -12px; width: calc(100% + 24px); margin: 0; color: var(--rbd-ink) !important; background: transparent !important; border: 0 !important; text-align: center; font-size: 10px !important; }
+.app-layout .main-area .page-content .rbd-workbench .connections path { stroke: var(--rbd-line) !important; stroke-width: 2 !important; }
+.app-layout .main-area .page-content .rbd-workbench .connections path.selected,
+.app-layout .main-area .page-content .rbd-workbench .connections path.connection-preview { stroke: var(--rbd-selection) !important; }
+.app-layout .main-area .page-content .rbd-workbench .connections .flow-arrow { fill: var(--rbd-line) !important; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node .port { background: var(--rbd-selection) !important; border-color: var(--rbd-ink) !important; }
+.app-layout .main-area .page-content .rbd-workbench .selection-region,
+.app-layout .main-area .page-content .rbd-workbench .selection-marquee { position: absolute; z-index: 3; box-sizing: border-box; border: 2px dashed var(--rbd-selection) !important; background: var(--rbd-selection-fill) !important; pointer-events: none; }
+.app-layout .main-area .page-content .rbd-workbench .selection-region { z-index: 4; }
+.app-layout .main-area .page-content .rbd-workbench .selection-region b { position: absolute; bottom: calc(100% + 5px); left: 0; padding: 4px 7px; border-radius: 3px; background: var(--rbd-selection) !important; color: #fff !important; font-size: 10px; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block.selected { border-color: var(--rbd-selection) !important; box-shadow: 0 0 0 2px var(--rbd-selection-fill) !important; }
+html[data-theme="dark"] .app-layout .main-area .page-content .rbd-workbench {
+  --rbd-paper: #151d23;
+  --rbd-grid: #26333c;
+  --rbd-grid-major: #33434d;
+  --rbd-ink: #e4edf2;
+  --rbd-line: #82b9c9;
+  --rbd-blue: #a1d8e3;
+  --rbd-selection: #69c6d8;
+  --rbd-selection-fill: rgba(105, 198, 216, .12);
+  --rbd-block: #202b32;
+  --rbd-block-head: #2a3942;
+  --rbd-block-border: #7595a5;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .rbd-workbench .selection-region b { color: #10212a !important; }
+
+/* FTA: clear engineering diagram in both workspace themes. */
+.app-layout .fta-header-kpis {
+  --fta-kpi-border: #cbd9e2; --fta-kpi-surface: #fff; --fta-kpi-muted: #617588;
+  --fta-kpi-ink: #173b53; --fta-kpi-accent: #087e92;
+  height: 58px; border-color: var(--fta-kpi-border) !important;
+  background: var(--fta-kpi-surface) !important; box-shadow: 0 2px 8px rgba(19, 45, 64, .06);
+}
+.app-layout .fta-header-kpis .header-kpi { padding: 0 14px; border-color: var(--fta-kpi-border) !important; }
+.app-layout .fta-header-kpis .header-kpi-name { color: var(--fta-kpi-muted) !important; font-size: 9px; letter-spacing: 0; }
+.app-layout .fta-header-kpis .header-kpi > strong { color: var(--fta-kpi-ink) !important; font-size: clamp(13px, 1.05vw, 18px); }
+.app-layout .fta-header-kpis .header-kpi > strong em,
+.app-layout .fta-header-kpis .header-kpi.primary > strong { color: var(--fta-kpi-accent) !important; }
+.app-layout .fta-header-kpis .header-kpi > strong small { color: var(--fta-kpi-muted) !important; }
+.app-layout .fta-header-kpis .header-kpis-action { background: var(--fta-kpi-surface) !important; color: var(--fta-kpi-accent) !important; border-color: var(--fta-kpi-border) !important; font-size: 10px; }
+.app-layout .fta-header-kpis .header-kpis-action:hover { background: color-mix(in srgb, var(--fta-kpi-accent) 9%, var(--fta-kpi-surface)) !important; }
+
+.app-layout .main-area .page-content .fta-workbench {
+  --fta-paper: #fff; --fta-grid: #e3ebf2; --fta-grid-major: #d2dfe9;
+  --fta-surface: #fff; --fta-panel: #f5f8fb; --fta-heading: #f0f5f8;
+  --fta-ink: #163c55; --fta-muted: #5d7588; --fta-line: #4b7188;
+  --fta-border: #a8becd; --fta-accent: #087f9b; --fta-accent-soft: #e8f5f8;
+  --fta-rate: #b5434b; --fta-mtbf: #087f93; --fta-mttr: #a65e27;
+}
+.app-layout .main-area .page-content .fta-workbench .component-library { background: var(--fta-panel) !important; border-color: var(--fta-border) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-heading { background: var(--fta-heading) !important; border-color: var(--fta-border) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-heading strong { color: var(--fta-ink) !important; font-size: 11px; }
+.app-layout .main-area .page-content .fta-workbench .library-heading button { color: var(--fta-accent) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-search { background: var(--fta-surface) !important; border-color: var(--fta-border) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-search input { background: transparent !important; color: var(--fta-ink) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card { position: relative; min-height: 96px; padding: 12px 10px 9px 12px; background: var(--fta-surface) !important; border: 1px solid var(--fta-border) !important; border-left: 4px solid var(--fta-accent) !important; border-radius: 5px !important; box-shadow: 0 1px 3px rgba(22, 54, 75, .08) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card:hover { background: var(--fta-accent-soft) !important; border-color: var(--fta-accent) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card strong { margin-bottom: 7px; padding-right: 14px; color: var(--fta-ink) !important; font-size: 11px !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card small { color: var(--fta-muted) !important; font-size: 8px !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card span { font-family: Consolas, monospace !important; font-size: 9px !important; line-height: 1.5; }
+.app-layout .main-area .page-content .fta-workbench .library-card .lambda { color: var(--fta-rate) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card .mtbf { color: var(--fta-mtbf) !important; }
+.app-layout .main-area .page-content .fta-workbench .library-card .mttr { color: var(--fta-mttr) !important; }
+.app-layout .main-area .page-content .fta-workbench .workbench-canvas-wrap { background-color: var(--fta-paper) !important; background-image: linear-gradient(var(--fta-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fta-grid) 1px, transparent 1px), linear-gradient(var(--fta-grid-major) 1px, transparent 1px), linear-gradient(90deg, var(--fta-grid-major) 1px, transparent 1px) !important; }
+.app-layout .main-area .page-content .fta-workbench .workbench-canvas { background: transparent !important; background-image: none !important; }
+.app-layout .main-area .page-content .fta-workbench .workbench-node.fta-event-node { width: 196px; height: 108px; min-height: 0; padding: 0; overflow: visible; background: var(--fta-surface) !important; border: 1.5px solid var(--fta-line) !important; border-radius: 3px !important; box-shadow: 0 2px 5px rgba(25, 54, 75, .12) !important; color: var(--fta-ink) !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node > .part-number { display: flex; align-items: center; justify-content: center; height: 31px; margin: 0; padding: 0 8px; overflow: hidden; background: var(--fta-heading) !important; border-bottom: 1px solid var(--fta-border) !important; color: var(--fta-ink) !important; text-overflow: ellipsis; white-space: nowrap; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .block-values { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 11px 4px; height: 74px; padding: 7px 10px; font: 10px/1.2 Consolas, monospace !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .block-values span:first-child { grid-column: 1 / -1; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .block-values b { display: inline; margin-right: 5px; color: var(--fta-muted) !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .block-values span { color: var(--fta-mtbf) !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node > .component-name { position: absolute; top: 115px; left: -12px; width: calc(100% + 24px); margin: 0; background: transparent !important; border: 0 !important; color: var(--fta-ink) !important; text-align: center; font-size: 10px !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .port { left: 50%; top: auto; margin-left: -5px; background: var(--fta-surface) !important; border-color: var(--fta-accent) !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .port.top { top: -7px; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .port.bottom { bottom: -7px; }
+.app-layout .main-area .page-content .fta-workbench .logic-gate-node { width: 54px; height: 60px; min-height: 0; padding: 0; overflow: visible; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.app-layout .main-area .page-content .fta-workbench .logic-gate-node .port { left: 50%; top: auto; margin-left: -5px; background: var(--fta-surface) !important; border-color: var(--fta-accent) !important; }
+.app-layout .main-area .page-content .fta-workbench .logic-gate-node .port.top { top: -7px; }
+.app-layout .main-area .page-content .fta-workbench .logic-gate-node .port.bottom { bottom: 5px; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic { position: absolute; left: -5px; top: -5px; width: 64px; height: 66px; text-align: center; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic svg { display: block; width: 64px; height: 54px; overflow: visible; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic :is(path, circle) { fill: var(--fta-surface); stroke: var(--fta-line); stroke-width: 2.2; stroke-linejoin: round; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic .gate-detail { fill: none; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic > b { position: absolute; left: 0; right: 0; top: -12px; color: var(--fta-ink); font-size: 9px; }
+.app-layout .main-area .page-content .fta-workbench .fta-gate-graphic > small { display: block; margin-top: -2px; color: var(--fta-muted) !important; font-size: 8px !important; }
+.app-layout .main-area .page-content .fta-workbench .connections path { stroke: var(--fta-line) !important; stroke-width: 2 !important; }
+.app-layout .main-area .page-content .fta-workbench .connections path.selected { stroke: var(--fta-accent) !important; }
+.app-layout .main-area .page-content .fta-workbench .connections .flow-arrow { fill: var(--fta-line) !important; }
+.app-layout .main-area .page-content .fta-workbench .fta-event-node.calculated-symbol .fta-standard-event { position: absolute; inset: 0; display: grid; grid-template-rows: 18px 72px 18px; text-align: center; pointer-events: none; }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event > strong { overflow: hidden; padding: 2px 8px; color: var(--fta-ink) !important; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event svg { width: 196px; height: 72px; }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event svg > :is(circle, rect) { fill: var(--fta-accent-soft); stroke: var(--fta-line); stroke-width: 1.5; }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event .symbol-label-band { fill: var(--fta-surface); }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event text { fill: var(--fta-ink); font-size: 10px; font-weight: 700; text-anchor: middle; }
+.app-layout .main-area .page-content .fta-workbench .fta-standard-event > small { color: var(--fta-muted) !important; font-size: 8px !important; }
+html[data-theme="dark"] .app-layout .fta-header-kpis { --fta-kpi-border: #3a5361; --fta-kpi-surface: #202d35; --fta-kpi-muted: #a6bdc9; --fta-kpi-ink: #e7f1f5; --fta-kpi-accent: #7ed5e3; box-shadow: 0 2px 12px rgba(0, 0, 0, .16); }
+html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench { --fta-paper: #16222a; --fta-grid: #263740; --fta-grid-major: #344954; --fta-surface: #22313a; --fta-panel: #1d2a32; --fta-heading: #2b3c46; --fta-ink: #e4eff3; --fta-muted: #abc0cb; --fta-line: #91b3c2; --fta-border: #45616e; --fta-accent: #78ccdb; --fta-accent-soft: #2b4650; --fta-rate: #f3a5a8; --fta-mtbf: #8adce7; --fta-mttr: #e9bc8a; }
+
+/* One solid evergreen for primary actions throughout the workspace. */
+html { --app-action-green: #0f7a5a; --app-action-green-hover: #0d684c; --app-action-ink: #fff; }
+html[data-theme="dark"] { --app-action-green: #0f7a5a; --app-action-green-hover: #11946c; --app-action-ink: #fff; }
+.app-layout .main-area .page-content :is(
+  .primary-button, .register-add, .wb-action.save-action, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  [data-slot="button"][data-variant="default"]
+),
+.app-layout .admin-users .primary-button,
+.app-dialog:not(.danger) .app-dialog-confirm,
+.app-layout .main-area .page-content .group-dialog .group-create {
+  background: var(--app-action-green) !important;
+  background-image: none !important;
+  border-color: var(--app-action-green) !important;
+  color: var(--app-action-ink) !important;
+}
+.app-layout .main-area .page-content :is(
+  .primary-button, .register-add, .wb-action.save-action, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  [data-slot="button"][data-variant="default"]
+):hover:not(:disabled),
+.app-layout .admin-users .primary-button:hover:not(:disabled),
+.app-dialog:not(.danger) .app-dialog-confirm:hover:not(:disabled),
+.app-layout .main-area .page-content .group-dialog .group-create:hover:not(:disabled) {
+  background: var(--app-action-green-hover) !important;
+  background-image: none !important;
+  border-color: var(--app-action-green-hover) !important;
+  color: var(--app-action-ink) !important;
+}
+.app-layout .main-area .page-content :is(
+  .primary-button, .register-add, .wb-action.save-action, .wb-action.run,
+  .fmeca-button.primary, .mil217f-button.primary, .weibull-button.primary,
+  .spares-button.primary, .lcc-pm-button.primary, .lcc-cm-button.primary,
+  [data-slot="button"][data-variant="default"]
+) svg,
+.app-layout .admin-users .primary-button svg { color: currentColor !important; }
+
+/* Keep the action cluster centered without hiding its start when it overflows. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) > .workbench-toolbar {
+  justify-content: safe center !important;
+}
+
+/* Remove the blue cast from module work surfaces and diagram paper. */
+.app-layout .main-area .page-content .rbd-workbench {
+  --rbd-paper: #fff;
+  --rbd-grid: #e9e9e7;
+  --rbd-grid-major: #d9d9d6;
+  --rbd-block-head: #f3f3f1;
+}
+.app-layout .main-area .page-content .fta-workbench {
+  --fta-paper: #fff;
+  --fta-grid: #e9e9e7;
+  --fta-grid-major: #d9d9d6;
+  --fta-panel: #f6f6f4;
+  --fta-heading: #f1f1ef;
+}
+.app-layout .fta-header-kpis {
+  --fta-kpi-surface: #fff;
+  --fta-kpi-border: #d6d6d2;
+}
+.app-layout .main-area .page-content :is(
+  .weibull-input-panel, .weibull-table-card, .weibull-material-sheet,
+  .mil217f-parts-panel, .mil217f-main, .fmeca-main, .fmeca-side,
+  .lcc-pm-main, .lcc-cm-main, .spares-main,
+  .lcc-pm-rail, .lcc-cm-rail, .spares-results-panel
+) {
+  background: var(--e-surface) !important;
+  background-image: none !important;
+}
+.app-layout .main-area .page-content :is(
+  .weibull-panel-head, .weibull-material-head, .weibull-material-sheet-head,
+  .mil217f-panel-head, .fmeca-panel-head,
+  .lcc-pm-panel-head, .lcc-cm-panel-head, .spares-panel-head
+) {
+  background: var(--e-surface-2) !important;
+  background-image: none !important;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .rbd-workbench {
+  --rbd-paper: #202020;
+  --rbd-grid: #323232;
+  --rbd-grid-major: #404040;
+  --rbd-block: #292929;
+  --rbd-block-head: #353535;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench {
+  --fta-paper: #202020;
+  --fta-grid: #323232;
+  --fta-grid-major: #404040;
+  --fta-surface: #292929;
+  --fta-panel: #252525;
+  --fta-heading: #353535;
+  --fta-accent-soft: #2d3835;
+}
+html[data-theme="dark"] .app-layout .fta-header-kpis {
+  --fta-kpi-surface: #292929;
+  --fta-kpi-border: #494949;
+}
+.app-layout .main-area .page-content :is(
+  .fmeca-mode-group, .mil217f-method-group, .weibull-method-group
+) button.active,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .wb-action.history-action.active[aria-pressed="true"] {
+  background: var(--app-action-green) !important;
+  background-image: none !important;
+  border-color: var(--app-action-green) !important;
+  color: var(--app-action-ink) !important;
+}
+
+/* Spreadsheet treatment for editable and result tables. */
+.app-layout .main-area .page-content table {
+  border-collapse: collapse !important;
+  background: var(--e-surface) !important;
+  font-variant-numeric: tabular-nums;
+}
+.app-layout .main-area .page-content table thead th {
+  background: var(--e-surface-3) !important;
+  color: var(--e-ink-2) !important;
+  border: 1px solid var(--e-line-strong) !important;
+  font-weight: 650 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+.app-layout .main-area .page-content table tbody td {
+  border: 1px solid var(--e-line) !important;
+}
+.app-layout .main-area .page-content table tbody tr:hover > td {
+  background: var(--e-surface-2) !important;
+}
+
+/* Keep calculated results in the page header band. The band has a stable
+   footprint, so showing a result never moves the canvas or its objects. */
+.app-layout .main-area > .page-header {
+  min-height: 88px;
+  flex-wrap: nowrap;
+}
+.app-layout .main-area > .page-header .page-kpis {
+  min-height: 56px;
+  align-self: center;
+}
+.app-layout .main-area > .page-header .header-kpis {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+}
+.app-layout .main-area > .page-header .header-kpi {
+  border-color: var(--e-line) !important;
+}
+.app-layout .main-area > .page-header .header-kpi-name,
+.app-layout .main-area > .page-header .header-kpi > strong,
+.app-layout .main-area > .page-header .header-kpi > strong b,
+.app-layout .main-area > .page-header .header-kpi > strong small {
+  color: var(--e-ink-2) !important;
+}
+.app-layout .main-area > .page-header .header-kpi > strong em,
+.app-layout .main-area > .page-header .header-kpi.primary > strong {
+  color: var(--app-action-green) !important;
+}
+
+/* Excel-like table alignment: readable, vertically centered cell content. */
+.app-layout .main-area .page-content table :is(th, td) {
+  text-align: left !important;
+  vertical-align: middle !important;
+}
+.app-layout .main-area .page-content table :is(td, th) > :is(input, select, textarea) {
+  text-align: left !important;
+  vertical-align: middle !important;
+}
+
+/* FTA uses the same engineering-card language as RBD in both panes. */
+.app-layout .main-area .page-content .fta-workbench .library-card,
+.app-layout .main-area .page-content .fta-workbench .fta-event-node {
+  border: 1px solid var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  box-shadow: none !important;
+}
+.app-layout .main-area .page-content .fta-workbench .library-card:hover,
+.app-layout .main-area .page-content .fta-workbench .fta-event-node.selected {
+  border-color: var(--app-action-green) !important;
+}
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .part-number,
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .block-values,
+.app-layout .main-area .page-content .fta-workbench .fta-event-node .component-name {
+  color: var(--e-ink-2) !important;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .library-card,
+html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .fta-event-node {
+  background: #292929 !important;
+  border-color: #505050 !important;
+}
+
+@media (max-width: 760px) {
+  .app-layout .main-area > .page-header {
+    flex-wrap: wrap;
+  }
+  .app-layout .main-area > .page-header .page-kpis {
+    flex-basis: 100%;
+  }
+}
+
+/* Selection badges are informational; group naming belongs in the dialog. */
+.app-layout .main-area .page-content .selection-region b {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-layout .main-area .page-content .selection-region b small {
+  color: var(--e-muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+.app-layout .page-content .excel-column-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.app-layout .page-content .excel-column-heading > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-layout .page-content .excel-filter-control {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--e-line-strong);
+  border-radius: 3px;
+  background: var(--e-surface);
+  color: var(--e-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+.app-layout .page-content .excel-filter-control.active {
+  border-color: var(--app-action-green);
+  color: var(--app-action-green);
+}
+.app-layout .page-content .excel-filter-control select {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  opacity: 0;
+  cursor: pointer;
+}

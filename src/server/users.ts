@@ -26,8 +26,9 @@ const USERS_KEY = "users";
 const SEED_DATE = "2026-01-01T00:00:00.000Z";
 
 /**
- * Development sign-in accounts are seeded outside production so a fresh
- * workstation is usable, and are never seeded in production. Set
+ * The test login remains available for local verification, but the ordinary
+ * `user` login has been removed. The test account can be restricted by the
+ * administrator through the application access controls. Set
  * RAMSPORT_DEV_ACCOUNTS=true or =false to override the default.
  */
 export function devAccountsEnabled(): boolean {
@@ -52,38 +53,25 @@ const ADMIN_SEED: StoredUser = {
   createdBy: "system",
 };
 
+const TEST_SEED: StoredUser = {
+  accountId: "test-user",
+  username: "test",
+  usernameKey: "test",
+  role: "user",
+  passwordSalt: "esMYJMh/zQkj2KHRZTWL1w==",
+  passwordHash: "+d5I9PdZv6yM/9CAY/KuOTzwhdca0fg4LYjNI+FzAJw=",
+  active: true,
+  createdAt: SEED_DATE,
+  createdBy: "system",
+};
+
 /**
  * Development-only accounts. They keep the original verifiers so the
  * documented `test` / `test` and `user` / `user` logins continue to work.
  * They are never seeded in production.
  */
-const DEV_SEED_USERS: StoredUser[] = [
-  {
-    accountId: "test-user",
-    username: "test",
-    usernameKey: "test",
-    role: "user",
-    passwordSalt: "esMYJMh/zQkj2KHRZTWL1w==",
-    passwordHash: "+d5I9PdZv6yM/9CAY/KuOTzwhdca0fg4LYjNI+FzAJw=",
-    active: true,
-    createdAt: SEED_DATE,
-    createdBy: "system",
-  },
-  {
-    accountId: "standard-user",
-    username: "user",
-    usernameKey: "user",
-    role: "user",
-    passwordSalt: "byyEtYAXGej1I0vEeKsEbA==",
-    passwordHash: "HmtnVvMDMZFyTEVeXctOwA4v4Ot/y4/38rql0doYUrg=",
-    active: true,
-    createdAt: SEED_DATE,
-    createdBy: "system",
-  },
-];
-
 function builtInSeeds(): StoredUser[] {
-  return devAccountsEnabled() ? [ADMIN_SEED, ...DEV_SEED_USERS] : [ADMIN_SEED];
+  return devAccountsEnabled() ? [ADMIN_SEED, TEST_SEED] : [ADMIN_SEED];
 }
 
 function isStoredUser(value: unknown): value is StoredUser {
@@ -104,6 +92,7 @@ function withBuiltIns(users: StoredUser[]) {
   const seeds = builtInSeeds();
   const seedKeys = new Set(seeds.map(seed => seed.usernameKey));
   const seedIds = new Set(seeds.map(seed => seed.accountId));
+  const previous = new Map(users.filter(user => seedKeys.has(user.usernameKey)).map(user => [user.usernameKey, user]));
   const merged: StoredUser[] = users
     // Drop the stored copy of every seed row so the current verifier wins, and
     // drop any other system row (for example a development account left behind
@@ -113,7 +102,7 @@ function withBuiltIns(users: StoredUser[]) {
     // Only the seeded administrator may be an admin; every other stored account
     // is a standard user.
     .map(user => ({ ...user, role: "user" as const }));
-  for (const seed of seeds) merged.push({ ...seed });
+  for (const seed of seeds) merged.push({ ...seed, active: previous.get(seed.usernameKey)?.active ?? seed.active });
   return merged;
 }
 
@@ -167,6 +156,18 @@ export async function upsertCloudUser(email: string, provider: "google" | "micro
     }
     result = { accountId: `cloud-${provider}-${Buffer.from(usernameKey).toString("base64url").slice(0, 48)}`, username, usernameKey, role: "user", provider, modules: modules ?? [], active: true, createdAt: new Date().toISOString(), createdBy: "cloud-sign-in" }; 
     users.push(result); return result;
+  });
+  return result;
+}
+
+export async function setBuiltInAccountActive(accountId: string, active: boolean): Promise<StoredUser> {
+  let result!: StoredUser;
+  await updateUsers(users => {
+    const target = users.find(user => user.accountId === accountId);
+    if (!target || target.createdBy !== "system") throw new Error("That built-in account cannot be changed here.");
+    target.active = active;
+    result = target;
+    return target;
   });
   return result;
 }

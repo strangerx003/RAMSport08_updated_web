@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import AppShell from "@/components/layout/AppShell";
 import { getAccountSession } from "@/services/auth/session";
 import { useRouter } from "next/navigation";
+import { notifyError } from "@/lib/notify";
 
 type TrackerData = {
   application: { status: string; storage: string; uptimeSeconds: number };
@@ -26,7 +27,7 @@ export default function TrackerPage() {
       if (!session || session.role !== "admin") { router.replace("/dashboard"); return; }
       const response = await fetch("/api/admin/tracker", { cache: "no-store" });
       const result = await response.json() as TrackerData & { error?: string };
-      if (!response.ok) { setError(result.error || "Tracker data could not be loaded."); return; }
+      if (!response.ok) { const message = result.error || "Tracker data could not be loaded."; setError(message); notifyError(message); return; }
       setData(result);
     })();
   }, [router]);

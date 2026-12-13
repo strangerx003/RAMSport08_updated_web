@@ -211,7 +211,7 @@
 .register-table td.num input,
 .register-table td.num.computed span { text-align: right; }
 .register-table td.computed span {
-  color: #0b6b7c;
+  color: #3f3c36;
   font: 600 10px/1 Consolas, "SF Mono", monospace;
   letter-spacing: -.01em;
 }
@@ -333,7 +333,7 @@ html[data-theme="dark"] .register-table input:hover,
 html[data-theme="dark"] .register-table select:hover,
 html[data-theme="dark"] .register-table input:focus,
 html[data-theme="dark"] .register-table select:focus { background: #0d1926; }
-html[data-theme="dark"] .register-table td.computed span { color: #4fd0e0; }
+html[data-theme="dark"] .register-table td.computed span { color: #e6e1d9; }
 html[data-theme="dark"] .register-status { background: #172433; border-color: #2a3c52; color: #93a7b8; }
 html[data-theme="dark"] .register-status b { color: #dbe6f1; }
 html[data-theme="dark"] .register-notice { background: #133240; border-color: #1f4a58; color: #8fd8e4; }

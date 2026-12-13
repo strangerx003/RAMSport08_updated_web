@@ -160,14 +160,14 @@ assert.doesNotMatch(api, /for \(const folder of \["RBD"/, "Creating a project mu
 
 assert.match(usersServer, /username: "siva905"/, "The built-in administrator must remain available");
 assert.match(usersServer, /username: "test"/, "The development test login must remain available");
-assert.match(usersServer, /username: "user"/, "The development standard user must remain available");
-assert.match(usersServer, /HmtnVvMDMZFyTEVeXctOwA4v4Ot\/y4\/38rql0doYUrg=/, "The development user account must keep the verified password hash");
+assert.doesNotMatch(usersServer, /username: "user"/, "The development standard user must be removed");
+assert.match(usersServer, /\+d5I9PdZv6yM\/9CAY\/KuOTzwhdca0fg4LYjNI\+FzAJw=/, "The development test password hash must remain available");
 assert.match(usersServer, /devAccountsEnabled/, "Development accounts must be gated");
 assert.match(usersServer, /RAMSPORT_DEV_ACCOUNTS/, "The development account gate must be overridable");
 assert.match(usersServer, /NODE_ENV !== "production"/, "Development accounts must never seed in production by default");
 assert.match(usersServer, /updateUsers/, "The user directory must be updated atomically");
-assert.match(api, /The built-in administrator cannot be removed/, "The sole administrator must remain protected from deletion");
-assert.match(api, /createdBy === "system"/, "Seeded development accounts must be protected from deletion");
+assert.doesNotMatch(api, /The built-in administrator cannot be removed/, "Administrators must control seeded accounts");
+assert.doesNotMatch(api, /createdBy === "system"/, "Seeded accounts must not be undeletable by policy");
 assert.doesNotMatch(api, /The standard user account cannot be removed/, "Administrators must be able to remove ordinary standard users");
 assert.doesNotMatch(api, /temporary test login is currently retained/, "The old evaluation-login message must stay gone");
 assert.match(cryptoServer, /310_000/, "Password verification must keep the PBKDF2 iteration count");

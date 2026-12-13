@@ -919,7 +919,7 @@ html[data-theme="dark"]
   --lw-muted: #93a6ba;
   --lw-faint: #7f93a9;
   --lw-accent: #22a7bd;
-  --lw-accent-strong: #5cc6d6;
+  --lw-accent-strong: #34d399;
   --lw-accent-soft: #102f3b;
   --lw-input: #0f1a28;
   --lw-card: #111c2b;
@@ -1066,7 +1066,7 @@ html[data-theme="dark"]
   :is(.lcc-pm-button, .lcc-cm-button, .spares-button):hover:not(:disabled) {
   border-color: #22a7bd;
   background: #102f3b;
-  color: #5cc6d6;
+  color: #34d399;
 }
 
 html[data-theme="dark"]

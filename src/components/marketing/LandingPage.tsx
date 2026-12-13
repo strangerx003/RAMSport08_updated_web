@@ -3,6 +3,7 @@
 import Link from "next/link";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { FormEvent, useState } from "react";
+import { notifyError } from "@/lib/notify";
 
 const audiences = [
   ["Independent consultants", "Move from brief to evidence faster", "Build a credible model, explain the result and prepare a client-ready export without maintaining a maze of private spreadsheets."],
@@ -35,14 +36,14 @@ const modules = [
 
 export default function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [contactState, setContactState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [contactState, setContactState] = useState<"idle" | "sending" | "sent">("idle");
   const [contactMessage, setContactMessage] = useState("");
   async function submitEnquiry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setContactState("sending"); setContactMessage("");
     const form = new FormData(event.currentTarget);
     const response = await fetch("/api/contact", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.fromEntries(form.entries())) }).catch(() => null);
     const result = response ? await response.json().catch(() => ({})) as { error?: string } : {};
-    if (!response?.ok) { setContactState("error"); setContactMessage(result.error || "Your enquiry could not be sent. Please try again."); return; }
+    if (!response?.ok) { setContactState("idle"); notifyError(result.error || "Your enquiry could not be sent. Please try again."); return; }
     event.currentTarget.reset(); setContactState("sent"); setContactMessage("Thank you. Your enquiry has been received by the RAMSport team.");
   }
   return <div className="nova-page">
@@ -70,7 +71,7 @@ export default function LandingPage() {
 
       <section className="nova-storage" id="storage"><div><p className="nova-label">05 / User-owned data</p><h2>Your files.<br/>Your cloud.<br/>Your control.</h2></div><div><p className="nova-storage-lead">RAMSport saves engineering files in the approved user’s own cloud account.</p><ul><li>Google accounts use Google Drive</li><li>Microsoft and Outlook accounts use OneDrive</li><li>RAMSport access remains subscription-controlled</li></ul></div></section>
 
-      <section className="nova-contact" id="contact"><div><p className="nova-kicker" id="standards">Built around recognised RAMS methods</p><h2>Discuss your RAMS work with the RAMSport team.</h2><p>Contact us about application access, subscriptions, demonstrations or project workflows.</p></div><form className="nova-contact-form" onSubmit={submitEnquiry}><label>Name<input name="name" minLength={2} maxLength={80} autoComplete="name" required/></label><label>Organisation <span>(optional)</span><input name="organisation" maxLength={120} autoComplete="organization"/></label><label className="wide">Email<input name="email" type="email" maxLength={254} autoComplete="email" required/></label><label className="wide">Enquiry<textarea name="query" rows={5} minLength={10} maxLength={3000} required/></label><button className="nova-button light" type="submit" disabled={contactState === "sending"}>{contactState === "sending" ? "Sending…" : "Submit enquiry"}</button>{contactMessage && <p className={`wide nova-contact-status ${contactState}`} role={contactState === "error" ? "alert" : "status"}>{contactMessage}</p>}</form></section>
+      <section className="nova-contact" id="contact"><div><p className="nova-kicker" id="standards">Built around recognised RAMS methods</p><h2>Discuss your RAMS work with the RAMSport team.</h2><p>Contact us about application access, subscriptions, demonstrations or project workflows.</p></div><form className="nova-contact-form" onSubmit={submitEnquiry}><label>Name<input name="name" minLength={2} maxLength={80} autoComplete="name" required/></label><label>Organisation <span>(optional)</span><input name="organisation" maxLength={120} autoComplete="organization"/></label><label className="wide">Email<input name="email" type="email" maxLength={254} autoComplete="email" required/></label><label className="wide">Enquiry<textarea name="query" rows={5} minLength={10} maxLength={3000} required/></label><button className="nova-button light" type="submit" disabled={contactState === "sending"}>{contactState === "sending" ? "Sending…" : "Submit enquiry"}</button>{contactMessage && <p className={`wide nova-contact-status ${contactState}`} role="status">{contactMessage}</p>}</form></section>
     </main>
     <footer className="nova-footer"><div className="nova-footer-lead"><div className="nova-brand"><BrandLogo className="nova-mark"/><span><strong>RAMSport</strong><small>The port for RAMS engineering</small></span></div><h2>Connect the analysis.<br/>Keep the evidence.</h2><Link className="nova-button" href="/login">Open RAMSport</Link></div><div className="nova-footer-links"><div><strong>Workspace</strong><a href="#benefits">Why RAMSport</a><a href="#modules">Workspace modules</a><a href="#workflow">Working method</a></div><div><strong>Access</strong><Link href="/login">Sign in</Link><a href="#storage">Data ownership</a><a href="#contact">Contact</a></div><div><strong>Methods</strong><span>IEC 61078 RBD</span><span>IEC 61025 FTA</span><span>RAMS engineering</span></div></div><div className="nova-footer-bottom"><span>© 2026 RAMSport</span><p>Prove reliability. Defend availability. Sign off safety.</p><a href="#main">Back to top</a></div></footer>
   </div>;

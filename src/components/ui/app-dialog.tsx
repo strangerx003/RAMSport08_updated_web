@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { notifyError } from "@/lib/notify";
 
 export type ConfirmOptions = {
   title: string;
@@ -44,7 +45,6 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
   const [request, setRequest] = useState<ActiveDialog | null>(null);
   const requestRef = useRef<ActiveDialog | null>(null);
   const [value, setValue] = useState("");
-  const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -68,7 +68,6 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
     if (!request) return;
     previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setValue(request.kind === "prompt" ? request.options.defaultValue ?? "" : "");
-    setError("");
     const focusTimer = window.setTimeout(() => {
       if (request.kind === "prompt") inputRef.current?.focus();
       else confirmRef.current?.focus();
@@ -97,7 +96,7 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
   function submitPrompt() {
     if (!request || request.kind !== "prompt") return;
     const validation = request.options.validate?.(value) ?? null;
-    if (validation) { setError(validation); inputRef.current?.focus(); return; }
+    if (validation) { notifyError(validation); inputRef.current?.focus(); return; }
     finish(value);
   }
 
@@ -126,11 +125,10 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
                     type={request.options.inputType ?? "text"}
                     value={value}
                     placeholder={request.options.placeholder}
-                    onChange={event => { setValue(event.target.value); setError(""); }}
+                    onChange={event => setValue(event.target.value)}
                     autoComplete="off"
                   />
                 </label>}
-                {error && <p className="app-dialog-error" role="alert">{error}</p>}
               </div>
               <footer className="app-dialog-actions">
                 <button type="button" className="app-dialog-cancel" onClick={() => finish(null)}>{request.options.cancelLabel ?? "Cancel"}</button>

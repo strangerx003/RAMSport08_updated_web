@@ -21,6 +21,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 
 const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "day", label: "1 day" },
@@ -61,6 +62,9 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [systemFilter, setSystemFilter] = useState("");
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [periodKey, setPeriodKey] = useState<LccPeriodKey>("year");
@@ -264,6 +268,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
     setNotice(`Saved to ${path}.`);
   }
 
+  const visibleAssets = record.assets.filter(asset => `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || asset.tag === tagFilter) && (!systemFilter || asset.system === systemFilter));
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled LCC-PM";
 
@@ -276,7 +281,12 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function formatCurrency(value: number) {
-    return formatValue(value);
+    if (!Number.isFinite(value)) return "—";
+    /* Currency is never shown in scientific notation: whole euros once the
+       value reaches seven figures, cents below that. */
+    return Math.abs(value) >= 1e6
+      ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
+      : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
 
   return (
@@ -285,9 +295,9 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
         ariaLabel="Life cycle cost headline results"
         metrics={[
           { symbol: "NPV", name: "Total life cycle cost", value: formatCurrency(analysis.selected.npv), primary: true },
-          { symbol: "°C", name: "Undiscounted total", value: formatCurrency(analysis.selected.undiscounted), primary: true },
+          { symbol: "ΣC", name: "Undiscounted total", value: formatCurrency(analysis.selected.undiscounted), primary: true },
           { symbol: "EAC", name: "Equivalent annual cost", value: formatCurrency(analysis.selected.eac), unit: "/yr" },
-          { symbol: "c/h", name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
+          { symbol: "€/h", name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
         ]}
       />}
       <header className="lcc-pm-toolbar">
@@ -353,7 +363,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
         <aside className="lcc-pm-input-panel">
           <div className="lcc-pm-panel-head">
             <div><strong>Preventive-maintenance register</strong><span>Use one Quantity value per part; open a task to edit its maintenance line.</span></div>
-            <button type="button" className="lcc-pm-button small" onClick={importRegister} disabled={registerLoading}>
+            <label className="module-table-filter"><span>Filter assets</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag or description"/></label><button type="button" className="lcc-pm-button small" onClick={importRegister} disabled={registerLoading}>
               <Icons.table/><span>{registerLoading ? "Loading…" : "Import"}</span>
             </button>
           </div>
@@ -361,23 +371,23 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
           <div className="lcc-pm-table-scroll">
             <table className="lcc-pm-data-table">
               <colgroup>
-                <col style={{ width: 26 }} />
-                <col style={{ width: 76 }} />
-                <col style={{ width: 160 }} />
-                <col style={{ width: 86 }} />
-                <col style={{ width: 48 }} />
-                <col style={{ width: 80 }} />
-                <col style={{ width: 62 }} />
-                <col style={{ width: 76 }} />
+                <col style={{ width: 40 }} />
+                <col style={{ width: 104 }} />
+                <col style={{ width: 228 }} />
+                <col style={{ width: 148 }} />
+                <col style={{ width: 68 }} />
+                <col style={{ width: 104 }} />
+                <col style={{ width: 72 }} />
+                <col style={{ width: 116 }} />
                 <col style={{ width: 34 }} />
                 <col />
               </colgroup>
               <thead>
                 <tr>
                   <th>Line</th>
-                  <th>P/N</th>
+                  <th><ExcelColumnFilter label="P/N" values={record.assets.map(asset => asset.tag)} value={tagFilter} onChange={setTagFilter}/></th>
                   <th>Description</th>
-                  <th>System / coach type</th>
+                  <th><ExcelColumnFilter label="System / coach type" values={record.assets.map(asset => asset.system)} value={systemFilter} onChange={setSystemFilter}/></th>
                   <th>Quantity</th>
                   <th>Failure rate (1/h)</th>
                   <th>Repair time (h)</th>
@@ -387,7 +397,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                 </tr>
               </thead>
               <tbody>
-                {record.assets.map((asset, index) => (
+                {visibleAssets.map((asset, index) => (
                   <Fragment key={asset.id}>
                     <tr>
                       <td>{index + 1}</td>
@@ -465,7 +475,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                     )}
                   </Fragment>
                 ))}
-                {!record.assets.length && <tr><td colSpan={10} className="lcc-pm-table-empty">No assets. Import the Data Register or add an asset manually.</td></tr>}
+                {!visibleAssets.length && <tr><td colSpan={10} className="lcc-pm-table-empty">{record.assets.length ? "No assets match these filters." : "No assets. Import the Data Register or add an asset manually."}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -484,10 +494,10 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                       <tr>
                         <th>Period</th>
                         <th>Years</th>
-                        <th>Undiscounted</th>
+                        <th>Cost</th>
                         <th>NPV</th>
                         <th>EAC</th>
-                        <th>per hour</th>
+                        <th>€/h</th>
                       </tr>
                     </thead>
                     <tbody>

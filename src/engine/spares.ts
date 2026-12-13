@@ -511,7 +511,7 @@ export function analyzeSpares(document: SparesDocument, selectedKey: LccPeriodKe
     const undiscounted = totals.initialCost + recurringNominal(recurring, years, escalation);
     return {
       key: period.key,
-      label: period.key === "custom" ? `${years.toFixed(2)} years` : period.label,
+      label: period.key === "custom" ? "Custom" : period.label,
       years,
       undiscounted,
       npv,

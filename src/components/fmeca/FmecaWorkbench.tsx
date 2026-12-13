@@ -31,8 +31,19 @@ import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 
 const DEFAULT_MISSION_TIME = 1;
+/* The EN 50126 matrix is narrow by nature; abbreviate the axis labels so the
+   six frequency classes stay readable instead of stacking letter by letter. */
+const FREQUENCY_ABBREVIATIONS: Record<string, string> = {
+  Frequent: "FRQ",
+  Probable: "PRB",
+  Occasional: "OCC",
+  Remote: "REM",
+  Improbable: "IMP",
+  "Highly improbable": "HIP",
+};
 const FMECA_COLUMN_WIDTHS = [118, 112, 96, 78, 112, 118, 112, 104, 126, 82, 92, 58, 58, 92, 76, 72, 38];
 const MIN_COLUMN_WIDTH = 44;
 const MAX_COLUMN_WIDTH = 360;
@@ -133,6 +144,9 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
+  const [referenceFilter, setReferenceFilter] = useState("");
+  const [failureModeFilter, setFailureModeFilter] = useState("");
   const [columnWidths, setColumnWidths] = useState(FMECA_COLUMN_WIDTHS);
   const hydratedPath = useRef<string | null>(null);
 
@@ -344,6 +358,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled FMECA";
   const quantitative = record.mode === "fmeca";
+  const visibleResults = analysis.items.filter(result => `${result.item.reference} ${result.item.item} ${result.item.function}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!referenceFilter || result.item.reference === referenceFilter) && (!failureModeFilter || result.modes.some(mode => mode.failureMode === failureModeFilter)));
   const columnHeaders = quantitative
     ? ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood (β)", "Mode rate share (α)", "Base failure rate λ (FPMH)", "Operating time (h)", "Mode criticality", ""]
     : ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", ""];
@@ -419,6 +434,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
           </section>
 
           <div className="fmeca-toolrow">
+            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Reference or item"/></label>
             <button type="button" className="fmeca-button" onClick={importRegister} disabled={registerLoading}><Icons.table/><span>Import register</span></button>
             <button type="button" className="fmeca-button" onClick={addItem}><Icons.plus/><span>Add item</span></button>
             <span className="fmeca-toolrow-note">{quantitative ? "FMECA adds β, α, λp and t to compute Cm and Cr; risk tiers follow EN 50126." : "FMEA records effects and the EN 50126 severity/frequency pair; switch to FMECA for criticality numbers."}</span>
@@ -438,11 +454,11 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                     onResize={resizeColumn}
                     className={index === 0 ? "sticky-col" : undefined}
                     ariaLabel={header || "Remove"}
-                  >{header}</ResizableHeader>)}
+                  >{index === 0 ? <ExcelColumnFilter label={header} values={record.items.map(item => item.reference)} value={referenceFilter} onChange={setReferenceFilter}/> : index === 1 ? <ExcelColumnFilter label={header} values={record.items.flatMap(item => item.modes.map(mode => mode.failureMode))} value={failureModeFilter} onChange={setFailureModeFilter}/> : header}</ResizableHeader>)}
                 </tr>
               </thead>
               <tbody>
-                {analysis.items.map((result, index) => (
+                {visibleResults.map((result, index) => (
                   <Fragment key={`fmeca-item-${index}-${result.item.id}`}>
                     <tr className="fmeca-item-row fmeca-item-context" key={`fmeca-item-row-${index}`}>
                       <td className="sticky-col">
@@ -460,7 +476,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                         </span>
                       </td>
                     </tr>
-                    {result.modes.map(mode => (
+                    {result.modes.filter(mode => !failureModeFilter || mode.failureMode === failureModeFilter).map(mode => (
                       <tr key={`fmeca-mode-${index}-${mode.id}`} className={`fmeca-mode-row sev-${mode.severity}`}>
                         <td className="sticky-col fmeca-mode-cell" title={`${result.item.item}${result.item.function ? ` — ${result.item.function}` : ""}`}><span className="fmeca-mode-tag">{result.item.reference} · {mode.id}</span></td>
                         <td><input value={mode.failureMode} onChange={event => updateMode(result.item.id, mode.id, { failureMode: event.target.value })} aria-label="Failure mode"/></td>
@@ -496,8 +512,8 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                     )}
                   </Fragment>
                 ))}
-                {!record.items.length && (
-                  <tr><td colSpan={quantitative ? 17 : 12} className="fmeca-table-empty">No items yet. Import the Data Register or add an item.</td></tr>
+                {!visibleResults.length && (
+                  <tr><td colSpan={quantitative ? 17 : 12} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Import the Data Register or add an item."}</td></tr>
                 )}
               </tbody>
             </table>
@@ -511,7 +527,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
             <div className="fmeca-matrix-wrap">
               <table className="fmeca-matrix">
                 <thead>
-                  <tr><th>Sev</th>{FMECA_FREQUENCIES.map(frequency => <th key={frequency.value} title={`${frequency.label} — ${frequency.range}`}>{frequency.short}</th>)}</tr>
+                  <tr><th>Sev</th>{FMECA_FREQUENCIES.map(frequency => <th key={frequency.value} title={`${frequency.label} - ${frequency.range}`} aria-label={frequency.label}>{FREQUENCY_ABBREVIATIONS[frequency.short] ?? frequency.short}</th>)}</tr>
                 </thead>
                 <tbody>
                   {FMECA_SEVERITIES.map(severity => (

@@ -24,14 +24,15 @@ import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import WeibullPlot from "./WeibullPlot";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 
 const DEFAULT_MISSION_TIMES = [100, 500, 1000, 5000, 10000];
-const MATERIAL_COLUMN_DEFAULTS = [34, 154, 148, 62, 52, 94, 98, 84, 96, 118, 34];
+const MATERIAL_COLUMN_DEFAULTS = [44, 180, 168, 66, 50, 96, 100, 88, 104, 126, 34];
 const LIFE_DATA_COLUMN_DEFAULTS = [30, 104, 68, 112, 32];
 const WEIBULL_COLUMN_MIN = 34;
 const WEIBULL_COLUMN_MAX = 360;
 
-function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize, className, ariaLabel }: {
+function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize, className, ariaLabel, filter }: {
   children?: ReactNode;
   index: number;
   width: number;
@@ -39,6 +40,7 @@ function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize
   onResize: (index: number, width: number) => void;
   className?: string;
   ariaLabel?: string;
+  filter?: { value: string; options: string[]; onChange: (value: string) => void };
 }) {
   function startResize(event: React.PointerEvent<HTMLSpanElement>) {
     event.preventDefault();
@@ -55,7 +57,7 @@ function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize
   }
 
   return <th className={className} aria-label={ariaLabel}>
-    {children}
+    <span className="weibull-heading-label">{filter ? <ExcelColumnFilter label={ariaLabel ?? "Column"} values={filter.options} value={filter.value} onChange={filter.onChange}/> : children}</span>
     <span className="weibull-column-resizer" role="separator" aria-orientation="vertical" aria-label={`Resize ${typeof children === "string" ? children : ariaLabel ?? "column"}`} aria-valuemin={WEIBULL_COLUMN_MIN} aria-valuemax={WEIBULL_COLUMN_MAX} aria-valuenow={Math.round(width)} tabIndex={0} onPointerDown={startResize} onDoubleClick={() => onResize(index, defaultWidth)} onKeyDown={event => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
@@ -127,14 +129,23 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
   const [lifeFilter, setLifeFilter] = useState({ query: "", status: "all" });
+  const [materialQuery, setMaterialQuery] = useState("");
+  const [componentFilter, setComponentFilter] = useState("");
+  const [materialFilter, setMaterialFilter] = useState("");
+  const [libraryQuery, setLibraryQuery] = useState("");
+  const [lifeTimeFilter, setLifeTimeFilter] = useState("");
+  const [lifeQtyFilter, setLifeQtyFilter] = useState("");
+  const [libraryMaterialFilter, setLibraryMaterialFilter] = useState("");
+  const [libraryModeFilter, setLibraryModeFilter] = useState("");
+  const visibleLibrary = WEIBULL_MATERIAL_LIBRARY.filter(entry => `${entry.material} ${entry.failureMode} ${entry.reason}`.toLowerCase().includes(libraryQuery.trim().toLowerCase()) && (!libraryMaterialFilter || entry.material === libraryMaterialFilter) && (!libraryModeFilter || entry.failureMode === libraryModeFilter));
   const [materialColumnWidths, setMaterialColumnWidths] = useState(MATERIAL_COLUMN_DEFAULTS);
   const [lifeDataColumnWidths, setLifeDataColumnWidths] = useState(LIFE_DATA_COLUMN_DEFAULTS);
   const hydratedPath = useRef<string | null>(null);
   const filteredLifePoints = useMemo(() => record.points.filter(point => {
     const matchesStatus = lifeFilter.status === "all" || (lifeFilter.status === "suspended" ? point.suspended : !point.suspended);
     const query = lifeFilter.query.trim().toLowerCase();
-    return matchesStatus && (!query || String(point.time).toLowerCase().includes(query) || String(point.quantity).toLowerCase().includes(query));
-  }), [record.points, lifeFilter]);
+    return matchesStatus && (!lifeTimeFilter || String(point.time) === lifeTimeFilter) && (!lifeQtyFilter || String(point.quantity) === lifeQtyFilter) && (!query || String(point.time).toLowerCase().includes(query) || String(point.quantity).toLowerCase().includes(query));
+  }), [record.points, lifeFilter, lifeTimeFilter, lifeQtyFilter]);
 
   useEffect(() => {
     setSaveTarget(documentPath ?? null);
@@ -396,13 +407,13 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
           <section className="weibull-material-sheet">
             <header className="weibull-material-head">
               <div><strong>All LRUs — Weibull expected life</strong><span>Based on material expected life — indoor railway application</span></div>
+              <label className="module-table-filter"><span>Filter LRUs</span><input value={materialQuery} onChange={event => setMaterialQuery(event.target.value)} placeholder="Component or material"/></label>
               <span className="weibull-material-horizon">FPMH and R(t) at t = {material.horizonYears} years</span>
             </header>
             <div className="weibull-material-scroll">
               <table className="weibull-material-table">
                 <colgroup>
                   {materialColumnWidths.map((width, index) => <col key={`material-col-${index}`} style={{ width }}/>) }
-                  <col className="weibull-filler-col"/>
                 </colgroup>
                 <thead>
                   <tr>
@@ -412,14 +423,14 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                       width={materialColumnWidths[index]}
                       defaultWidth={MATERIAL_COLUMN_DEFAULTS[index]}
                       onResize={(column, width) => setMaterialColumnWidths(current => current.map((value, currentIndex) => currentIndex === column ? width : value))}
-                      className={index >= 5 && index <= 7 ? "weibull-col-calc" : index === 8 || index === 9 ? "weibull-col-policy" : undefined}
+                      className={index >= 5 && index <= 7 ? "weibull-col-calc" : index === 8 || index === 9 ? "weibull-col-policy" : index === 10 ? "weibull-actions-head" : undefined}
                       ariaLabel={label || "Remove"}
+                      filter={index === 1 ? { value: componentFilter, options: [...new Set(materialRows.map(row => row.lru.component).filter(Boolean))].sort(), onChange: setComponentFilter } : index === 2 ? { value: materialFilter, options: [...new Set(materialRows.map(row => row.library?.material).filter((value): value is string => Boolean(value)))].sort(), onChange: setMaterialFilter } : undefined}
                     >{label}</ResizableWeibullHeader>)}
-                    <th className="weibull-filler" data-no-resize aria-hidden="true"/>
                   </tr>
                 </thead>
                 <tbody>
-                  {materialRows.map(({ lru, library, life }, index) => (
+                  {materialRows.filter(({ lru, library }) => (!componentFilter || lru.component === componentFilter) && (!materialFilter || library?.material === materialFilter) && `${lru.component} ${library?.material ?? ""}`.toLowerCase().includes(materialQuery.trim().toLowerCase())).map(({ lru, library, life }, index) => (
                     <tr key={lru.id}>
                       <td className="weibull-material-index">{index + 1}</td>
                       <td><input value={lru.component} onChange={event => updateLru(lru.id, { component: event.target.value })} aria-label={`Component for row ${index + 1}`}/></td>
@@ -437,11 +448,10 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                         <input type="number" min="0.1" step="0.1" value={lru.replaceAt} onChange={event => updateLru(lru.id, { replaceAt: Math.max(0.1, Number(event.target.value) || 0.1) })} title="Planned age for scheduled replacement." aria-label={`Planned replacement age for row ${index + 1}`}/>
                       </td>
                       <td className="weibull-material-policy weibull-replacement-reliability">{Number.isFinite(life.reliabilityAtReplace) ? `${life.reliabilityAtReplace.toFixed(0)}%` : "—"}</td>
-                      <td><button type="button" className="weibull-row-delete" onClick={() => removeLru(lru.id)} aria-label={`Remove row ${index + 1}`}><Icons.trash/></button></td>
-                      <td className="weibull-filler" aria-hidden="true"/>
+                      <td className="weibull-actions-cell"><button type="button" className="weibull-row-delete" onClick={() => removeLru(lru.id)} aria-label={`Remove row ${index + 1}`}><Icons.trash/></button></td>
                     </tr>
                   ))}
-                  {!materialRows.length && <tr><td colSpan={12} className="weibull-table-empty">No LRUs yet. Add one or load the example table.</td></tr>}
+                  {!materialRows.some(({ lru, library }) => (!componentFilter || lru.component === componentFilter) && (!materialFilter || library?.material === materialFilter) && `${lru.component} ${library?.material ?? ""}`.toLowerCase().includes(materialQuery.trim().toLowerCase())) && <tr><td colSpan={11} className="weibull-table-empty">{materialRows.length ? "No LRUs match this filter." : "No LRUs yet. Add one or load the example table."}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -460,13 +470,13 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
           </section>
 
           <section className="weibull-material-sheet">
-            <div className="weibull-material-sheet-head"><span>•</span><strong>Beta (β) values used</strong></div>
+            <div className="weibull-material-sheet-head"><strong>Beta (β) values used</strong><label className="module-table-filter"><span>Filter materials</span><input value={libraryQuery} onChange={event => setLibraryQuery(event.target.value)} placeholder="Material or failure mode"/></label></div>
             <div className="weibull-material-scroll">
               <table className="weibull-material-table weibull-library-table">
                 <colgroup><col style={{ width: 40 }}/><col/><col style={{ width: 74 }}/><col style={{ width: 140 }}/><col style={{ width: 108 }}/><col style={{ width: 100 }}/><col/></colgroup>
-                <thead><tr><th>Sr.</th><th>Material / component type</th><th>β value</th><th>Failure mode</th><th>Life range</th><th>η used (years)</th><th>Reason</th></tr></thead>
+                <thead><tr><th>Sr.</th><th><ExcelColumnFilter label="Material / component type" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.material)} value={libraryMaterialFilter} onChange={setLibraryMaterialFilter}/></th><th>β value</th><th><ExcelColumnFilter label="Failure mode" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.failureMode)} value={libraryModeFilter} onChange={setLibraryModeFilter}/></th><th>Life range</th><th>η used (years)</th><th>Reason</th></tr></thead>
                 <tbody>
-                  {WEIBULL_MATERIAL_LIBRARY.map((entry, index) => (
+                  {visibleLibrary.map((entry, index) => (
                     <tr key={entry.key}>
                       <td className="weibull-material-index">{index + 1}</td>
                       <td>{entry.material}</td>
@@ -477,6 +487,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                       <td>{entry.reason}</td>
                     </tr>
                   ))}
+                  {!visibleLibrary.length && <tr><td colSpan={7} className="weibull-table-empty">No materials match these filters.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -494,12 +505,11 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
             </div>
           </div>
 
-          <details className="weibull-table-filter">
-            <summary>Filter life data</summary>
+          <div className="weibull-table-filter" role="search" aria-label="Filter life data">
             <label>Find<input value={lifeFilter.query} onChange={event => setLifeFilter(current => ({ ...current, query: event.target.value }))} placeholder="Time or quantity"/></label>
             <label>Status<select value={lifeFilter.status} onChange={event => setLifeFilter(current => ({ ...current, status: event.target.value }))}><option value="all">All</option><option value="failure">Failure</option><option value="suspended">Suspended</option></select></label>
             <button type="button" onClick={() => setLifeFilter({ query: "", status: "all" })}>Clear</button>
-          </details>
+          </div>
 
           <div className="weibull-table-scroll">
             <table className="weibull-data-table">
@@ -512,7 +522,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                   defaultWidth={LIFE_DATA_COLUMN_DEFAULTS[index]}
                   onResize={(column, width) => setLifeDataColumnWidths(current => current.map((value, currentIndex) => currentIndex === column ? width : value))}
                   ariaLabel={label || "Remove"}
-                >{label}</ResizableWeibullHeader>)}</tr>
+                >{index === 1 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.time)} value={lifeTimeFilter} onChange={setLifeTimeFilter}/> : index === 2 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.quantity)} value={lifeQtyFilter} onChange={setLifeQtyFilter}/> : label}</ResizableWeibullHeader>)}</tr>
               </thead>
               <tbody>
                 {filteredLifePoints.map((point, index) => (

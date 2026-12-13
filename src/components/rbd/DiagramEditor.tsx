@@ -6,11 +6,12 @@ import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliabi
 import { analyzeRbd, kOutOfNEquivalentMetrics, type RbdAnalysis } from "@/engine/rbd";
 import { lockRbdConnectionPorts, lockedPortPoint, routeRbdConnection, type PortSide } from "@/engine/rbd-routing";
 import { Icons } from "@/lib/icons";
-import { Asset, DiagramEdge, DiagramNode, DiagramReportRow, DiagramState, RbdGroup, RBD_GROUPS_UPDATED_EVENT, REGISTER_UPDATED_EVENT, isDiagramState, readAssets, readDiagram, readRbdGroups, saveDiagram, saveRbdGroups, starterAssets } from "@/data/workspace";
+import { Asset, DiagramEdge, DiagramNode, DiagramReportRow, DiagramState, RbdGroup, RBD_GROUPS_UPDATED_EVENT, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, readRbdGroups, saveRbdGroups, starterAssets } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppDialog } from "@/components/ui/app-dialog";
+import { notifyError } from "@/lib/notify";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -131,6 +132,12 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   useEffect(() => {
     let active = true;
     void (async () => {
+      const libraryPromise = Promise.all([
+        readAssets(documentPath),
+        mode === "rbd" ? readRbdGroups(documentPath) : Promise.resolve([] as RbdGroup[]),
+        loadProjectRegister(documentPath).catch(() => null),
+      ]);
+      const documentPromise = documentPath ? loadDocument(documentPath) : null;
       const saved = await readDiagram(mode, blankDiagram, documentPath);
       if (!active) return;
       const normalizedEdges = mode === "rbd" ? lockRbdConnectionPorts(saved.nodes, saved.edges) : saved.edges;
@@ -138,11 +145,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       setNodes(saved.nodes); setEdges(normalizedEdges); setSelected(saved.nodes[0]?.id || 0); setSelectedNodes(saved.nodes[0] ? [saved.nodes[0].id] : []);
 
       // The component library always originates from the project Data Register.
-      const [snapshotAssets, snapshotGroups, projectRegister] = await Promise.all([
-        readAssets(documentPath),
-        mode === "rbd" ? readRbdGroups(documentPath) : Promise.resolve([] as RbdGroup[]),
-        loadProjectRegister(documentPath).catch(() => null),
-      ]);
+      const [snapshotAssets, snapshotGroups, projectRegister] = await libraryPromise;
       if (!active) return;
       setAssets(projectRegister?.assets ?? snapshotAssets);
       setRegisterPath(projectRegister?.registerPath ?? null);
@@ -170,7 +173,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       } else {
         hydratedPath.current = null;
         setHydrated(false);
-        const remote = await loadDocument(documentPath);
+        const remote = await documentPromise;
         if (!active) return;
         if (isDiagramState(remote) && (remote.nodes.length || remote.edges.length)) {
           const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
@@ -198,7 +201,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   useEffect(() => {
     latest.current = { nodes, edges };
     if (hydrated && (!saveTarget || hydratedPath.current === saveTarget)) {
-      void saveDiagram(mode, { nodes, edges }, saveTarget ?? undefined);
+      queueDiagramSave(mode, { nodes, edges }, saveTarget ?? undefined);
       if (saveTarget) queueDocumentSave(saveTarget, { nodes, edges });
       const rows = createDiagramReportRows(mode, nodes, assets, groups);
       if (mode === "rbd" && analysis) rows.push({ reference: "SYSTEM", component: "Overall connected RBD", type: analysis.configuration, failureRate: engineeringNumber(analysis.failureRate), mtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", mttr: analysis.mttr.toFixed(2), availability: `${(analysis.availability * 100).toFixed(5)}%`, description: "Overall connected RBD", quantity: "", n: analysis.koon?.n ?? "", r: analysis.koon?.k ?? "", componentMtbf: "", componentFailureRate: "", componentMttr: "", componentAvailability: "", systemMtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", systemFailureRate: engineeringNumber(analysis.failureRate), systemMttr: analysis.mttr.toFixed(2), systemAvailability: analysis.availability.toFixed(6), lambdaMttr: engineeringNumber(analysis.failureRate * analysis.mttr) });
@@ -245,7 +248,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     });
     if (minimumText === null) return;
     const minimum = Number(minimumText);
-    if (!Number.isInteger(minimum) || minimum < 1) { setNotice("R must be a whole number of at least 1."); return; }
+    if (!Number.isInteger(minimum) || minimum < 1) { notifyError("R must be a whole number of at least 1."); return; }
     const totalText = await dialog.prompt({
       title: "Redundancy configuration",
       message: `At least ${minimum} channel${minimum === 1 ? "" : "s"} must operate.`,
@@ -256,7 +259,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     });
     if (totalText === null) return;
     const total = Number(totalText);
-    if (!Number.isInteger(total) || total < minimum) { setNotice("N must be a whole number greater than or equal to R."); return; }
+    if (!Number.isInteger(total) || total < minimum) { notifyError("N must be a whole number greater than or equal to R."); return; }
     remember(); setNodes(current => current.map(item => item.id === node.id ? { ...item, r: minimum, n: total } : item)); setGroupMenu(null); invalidateAnalysis();
   }
 
@@ -266,14 +269,15 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
 
   function runAnalysis() {
     const components = rbdComponents();
-    if (!components.length) { setAnalysis(null); setResultVisible(false); setNotice("Add at least one component before calculating the RBD."); return; }
+    if (!components.length) { setAnalysis(null); setResultVisible(false); notifyError("Add at least one component before calculating the RBD."); return; }
     setCalculating(true);
     window.setTimeout(() => {
       const result = analyzeRbd(components, edges);
       setAnalysis(result);
       setResultVisible(result.configuration !== "Open");
       setPaneOpen(result.configuration !== "Open");
-      setNotice(result.configuration === "Open" ? "No complete RBD path was found. Connect the required blocks, then calculate again." : "");
+      if (result.configuration === "Open") notifyError("No complete RBD path was found. Connect the required blocks, then calculate again.");
+      else setNotice("");
       setCalculating(false);
     }, 220);
   }
@@ -284,9 +288,10 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   async function saveNow() {
     if (!saveTarget) { setSaveOpen(true); return; }
     setSaving(true);
+    flushDiagramSaves();
     const saved = await saveDocument(saveTarget, { nodes, edges }, true);
     setSaving(false);
-    if (!saved) setNotice("Save failed. Your latest changes remain open; check the connection and try again.");
+    if (!saved) notifyError("Save failed.", "Your latest changes remain open; check the connection and try again.");
   }
 
   function handleSaved(path: string) {
@@ -349,8 +354,8 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       const asset = assets.find(item => item.id === id), group = groups.find(item => item.id === groupId);
       const rect = event.currentTarget.getBoundingClientRect();
       const position = { x: Math.max(12, ((event.clientX - rect.left) - pan.x) * 100 / zoom - BLOCK_WIDTH / 2), y: Math.max(12, ((event.clientY - rect.top) - pan.y) * 100 / zoom - BLOCK_HEIGHT / 2) };
-      if (asset) addAsset(asset, position, false); else if (mode === "rbd" && group) addGroup(group, position, false); else setNotice("That item is not available in the active component library.");
-    } catch { setNotice("The dropped item could not be added. Drag a component from the library and try again."); }
+      if (asset) addAsset(asset, position, false); else if (mode === "rbd" && group) addGroup(group, position, false); else notifyError("That item is not available in the active component library.");
+    } catch { notifyError("The dropped item could not be added.", "Drag a component from the library and try again."); }
   }
 
   function dragNode(event: ReactPointerEvent, node: DiagramNode) {
@@ -393,21 +398,21 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     const point = (x: number, y: number) => ({ x: ((x - (rect?.left || 0)) - pan.x) * 100 / zoom, y: ((y - (rect?.top || 0)) - pan.y) * 100 / zoom });
     setPortDrag({ from: node.id, side, start: portPoint(node, side), current: point(event.clientX, event.clientY) });
     const move = (pointer: PointerEvent) => setPortDrag(current => current ? { ...current, current: point(pointer.clientX, pointer.clientY) } : null);
-    const up = (pointer: PointerEvent) => { const target = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-port-node]"); const to = Number(target?.dataset.portNode); const toSide = target?.dataset.portSide as PortSide | undefined; if (to && to !== node.id && toSide) connect(node.id, to, side, toSide); else setNotice("Connection not created. Release the line on a connection dot of a different block."); setPortDrag(null); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    const up = (pointer: PointerEvent) => { const target = document.elementFromPoint(pointer.clientX, pointer.clientY)?.closest<HTMLElement>("[data-port-node]"); const to = Number(target?.dataset.portNode); const toSide = target?.dataset.portSide as PortSide | undefined; if (to && to !== node.id && toSide) connect(node.id, to, side, toSide); else notifyError("Connection not created.", "Release the line on a connection dot of a different block."); setPortDrag(null); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
   function addEdge(from: number, to: number, fromSide?: PortSide, toSide?: PortSide) {
     remember();
     setEdges(current => {
-      if (current.some(edge => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from))) { setNotice("These two blocks are already connected."); return current; }
+      if (current.some(edge => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from))) { notifyError("These two blocks are already connected."); return current; }
       const candidate: DiagramEdge = { from, to, style: "elbow", fromSide, toSide };
       const fixed = mode === "rbd" ? lockRbdConnectionPorts(nodes, [candidate])[0] : candidate;
       return [...current, fixed];
     });
     invalidateAnalysis();
   }
-  function connect(from: number, to: number, fromSide?: PortSide, toSide?: PortSide) { const source = nodes.find(node => node.id === from), target = nodes.find(node => node.id === to); if (!source || !target) { setNotice("Connection not created because one of the selected blocks is no longer available."); return; } if (mode === "rbd" || isGate(source) || isGate(target)) addEdge(from, to, fromSide, toSide); else setPendingGate({ from, to }); }
+  function connect(from: number, to: number, fromSide?: PortSide, toSide?: PortSide) { const source = nodes.find(node => node.id === from), target = nodes.find(node => node.id === to); if (!source || !target) { notifyError("Connection not created because one of the selected blocks is no longer available."); return; } if (mode === "rbd" || isGate(source) || isGate(target)) addEdge(from, to, fromSide, toSide); else setPendingGate({ from, to }); }
   function confirmGate(type: GateType | "direct") {
     if (!pendingGate) return;
     if (type === "direct") addEdge(pendingGate.from, pendingGate.to);
@@ -459,15 +464,15 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function openGroupDialog() {
-    setGroupMenu(null); setNotice(""); setGroupError(""); setGroupName(""); setGroupDialog(true);
+    setGroupMenu(null); setNotice(""); setGroupName(""); setGroupDialog(true);
   }
 
   function createGroup() {
     const name = groupName.trim();
     const ids = new Set(selectedNodes);
     const members = nodes.filter(node => ids.has(node.id) && !isGate(node));
-    if (!name) { setGroupError("Enter a group name."); return; }
-    if (members.length < 2) { setGroupError("Select at least two RBD blocks."); return; }
+    if (!name) { notifyError("Enter a group name."); return; }
+    if (members.length < 2) { notifyError("Select at least two RBD blocks."); return; }
     const internalEdges = edges.filter(edge => ids.has(edge.from) && ids.has(edge.to));
     const orderedMembers = [...members].sort((first, second) => first.x - second.x || first.y - second.y);
     const functionalSeriesEdges = orderedMembers.slice(1).map((member, index) => ({ from: orderedMembers[index].id, to: member.id, style: "straight" as const }));
@@ -512,7 +517,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function ungroupNode(node: DiagramNode) {
-    const group = groups.find(item => item.id === node.groupId); if (!group?.members?.length) { setNotice("This legacy group has no saved member layout to expand."); setGroupMenu(null); return; }
+    const group = groups.find(item => item.id === node.groupId); if (!group?.members?.length) { notifyError("This legacy group has no saved member layout to expand."); setGroupMenu(null); return; }
     remember();
     let nextId = Math.max(0, ...nodes.map(item => item.id));
     const idMap = new Map<number, number>();
@@ -537,8 +542,12 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     const up = (pointer: PointerEvent) => {
       const current = point(pointer.clientX, pointer.clientY);
       const box = { x: Math.min(start.x, current.x), y: Math.min(start.y, current.y), width: Math.abs(current.x - start.x), height: Math.abs(current.y - start.y) };
-      const picked = Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 4 ? [] : nodes.filter(node => node.x >= box.x && node.x + BLOCK_WIDTH <= box.x + box.width && node.y >= box.y && node.y + BLOCK_HEIGHT <= box.y + box.height).map(node => node.id);
-      const nextSelection = pointer.shiftKey ? [...new Set([...selectedNodes, ...picked])] : picked;
+      const picked = Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 4 ? [] : nodes
+        .filter(node => !isGate(node))
+        .filter(node => node.x >= box.x && node.x + BLOCK_WIDTH <= box.x + box.width && node.y >= box.y && node.y + BLOCK_HEIGHT <= box.y + box.height)
+        .map(node => node.id);
+      const additiveSelection = pointer.ctrlKey || pointer.metaKey || pointer.shiftKey;
+      const nextSelection = additiveSelection ? [...new Set([...selectedNodes, ...picked])] : picked;
       setSelectedNodes(nextSelection); setSelected(nextSelection.length === 1 ? nextSelection[0] : 0); setSelectionBox(null); setGroupName("");
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
     };
@@ -616,13 +625,13 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
       <div className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startCanvasInteraction} onContextMenu={event => { if (mode === "rbd" && selectedNodes.length >= 2) setGroupMenu({ x: event.clientX, y: event.clientY }); }} onWheel={wheelZoom} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
-        {notice && <div className="workbench-notice" role="alert"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
+        {notice && <div className="workbench-notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
         <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom / 100})`, transformOrigin: "top left" }}>
           <svg className="connections">{edges.map((edge, index) => { const arrow = edgeArrow(edge); return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); setSelectedNodes([]); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>; })}{portDrag && <path className="connection-preview" d={`M${portDrag.start.x} ${portDrag.start.y} L${portDrag.current.x} ${portDrag.current.y}`}/>}</svg>
           {edges.map((edge, index) => selectedEdge === index ? <button key={`handle-${index}`} className="edge-handle" style={{ left: edgeHandle(edge).x, top: edgeHandle(edge).y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to adjust connector bend"/> : null)}
           {nodes.map(node => {
             const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined, gate = isGate(node), metrics = nodeMetrics(node);
-            return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); const count = selectedNodes.includes(node.id) ? selectedNodes.length : 1; setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); if (!node.groupId && count < 2) setNotice("Select at least two blocks before creating a group."); } }}>
+            return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); const count = selectedNodes.includes(node.id) ? selectedNodes.length : 1; setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); if (!node.groupId && count < 2) notifyError("Select at least two blocks before creating a group."); } }}>
               {blockPorts.map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title="Drag to another connection point"/>)}
               {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && <span className="koon-badge">{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
             </div>;
@@ -631,7 +640,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
             className="selection-marquee"
             style={{ left: selectionBox.x, top: selectionBox.y, width: selectionBox.width, height: selectionBox.height }}
           />}
-          {persistentSelection && <div className="selection-region" style={{ left: persistentSelection.left, top: persistentSelection.top, width: persistentSelection.right - persistentSelection.left, height: persistentSelection.bottom - persistentSelection.top }}><b><span>{selectedMembers.length} blocks selected</span><input autoFocus aria-label="Group name" placeholder="Name group, then press Enter" value={groupName} maxLength={80} onPointerDown={event => event.stopPropagation()} onChange={event => setGroupName(event.target.value)} onKeyDown={event => { if (event.key === "Enter") createGroup(); if (event.key === "Escape") { setSelectedNodes([]); setGroupName(""); } }}/></b></div>}
+          {persistentSelection && <div className="selection-region" style={{ left: persistentSelection.left, top: persistentSelection.top, width: persistentSelection.right - persistentSelection.left, height: persistentSelection.bottom - persistentSelection.top }}><b><span>{selectedMembers.length} blocks selected</span><small>Ctrl-click to add or remove</small></b></div>}
         </div>
         <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))}>−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))}>+</button><b>{zoom}%</b></div></footer>
       </div>
@@ -644,7 +653,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>RBD CALCULATION EXPLANATION</span><h2>{analysis.configuration} reduction</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><ol className="calculation-steps">{edges.map((edge, index) => { const from = nodes.find(node => node.id === edge.from); const to = nodes.find(node => node.id === edge.to); return from && to ? <li key={`${edge.from}-${edge.to}-${index}`}><b>{from.title} → {to.title}</b><span>Reduce this connected pair using the {analysis.configuration.toLowerCase()} relationship.</span></li> : null; })}</ol><p>The reduced equivalent is λ = {analysis.failureRate.toExponential(4)}/h, MTBF = {Number.isFinite(analysis.mtbf) ? `${Math.round(analysis.mtbf).toLocaleString()} h` : "—"}, MTTR = {analysis.mttr.toFixed(2)} h and availability = {(analysis.availability * 100).toFixed(6)}%.</p><code>{analysis.formula}</code><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
     {pendingGate && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true"><section className="gate-dialog"><span>FAULT-TREE CONNECTION</span><h2>Select logic gate</h2><p>The selected symbol will be inserted between the two component events.</p><div><button onClick={() => confirmGate("gate and")}>AND</button><button onClick={() => confirmGate("gate or")}>OR</button><button onClick={() => confirmGate("gate xor")}>XOR</button><button onClick={() => confirmGate("gate not")}>NOT</button></div><button className="gate-direct" onClick={() => confirmGate("direct")}>Direct / end-event connection</button><button className="gate-cancel" onClick={() => setPendingGate(null)}>Cancel</button></section></div>}
     {gateMenu && <div className="gate-change-menu" style={{ left: gateMenu.x, top: gateMenu.y }} onClick={event => event.stopPropagation()}><strong>Change gate</strong>{(["gate and", "gate or", "gate xor", "gate not"] as GateType[]).map(type => <button key={type} onClick={() => changeGate(gateMenu.nodeId, type)}><span className={`mini-gate ${type.replace("gate ", "")}`}/>{gateLabel(type)}</button>)}</div>}
-    {groupDialog && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setGroupDialog(false); }}><section className="gate-dialog group-dialog"><span>REUSABLE RBD SUBSYSTEM</span><h2>Name this group</h2><p>The {selectedNodes.length} selected blocks and their internal connections will be calculated as one equivalent reliability block. External connections will stay attached.</p><label>Group name<input autoFocus value={groupName} maxLength={80} onChange={event => { setGroupName(event.target.value); setGroupError(""); }} onKeyDown={event => { if (event.key === "Enter") createGroup(); if (event.key === "Escape") setGroupDialog(false); }} placeholder="e.g. Traction power subsystem"/></label>{groupError && <p className="group-error" role="alert">{groupError}</p>}<div className="group-dialog-actions"><button className="group-cancel" onClick={() => setGroupDialog(false)}>Cancel</button><button className="group-create" onClick={createGroup}>Create group</button></div></section></div>}
+    {groupDialog && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setGroupDialog(false); }}><section className="gate-dialog group-dialog"><span>REUSABLE RBD SUBSYSTEM</span><h2>Name this group</h2><p>The {selectedNodes.length} selected blocks and their internal connections will be calculated as one equivalent reliability block. External connections will stay attached.</p><label>Group name<input autoFocus value={groupName} maxLength={80} onChange={event => { setGroupName(event.target.value); }} onKeyDown={event => { if (event.key === "Enter") createGroup(); if (event.key === "Escape") setGroupDialog(false); }} placeholder="e.g. Traction power subsystem"/></label><div className="group-dialog-actions"><button className="group-cancel" onClick={() => setGroupDialog(false)}>Cancel</button><button className="group-create" onClick={createGroup}>Create group</button></div></section></div>}
     <SaveDialog open={saveOpen} kind={mode} defaultFolder={saveFolder} defaultName={saveName} data={{ nodes, edges }} onClose={() => setSaveOpen(false)} onSaved={handleSaved}/>
   </section>;
 }

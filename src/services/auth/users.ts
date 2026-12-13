@@ -7,6 +7,7 @@ export type StoredUser = {
   username: string;
   usernameKey: string;
   role: AccountRole;
+  active: boolean;
   createdAt: string;
   createdBy: string;
 };
@@ -42,6 +43,7 @@ export async function listUsers(): Promise<StoredUser[]> {
         username: user.username,
         usernameKey: user.usernameKey || user.username.toLocaleLowerCase(),
         role: user.role === "admin" ? "admin" : "user",
+        active: user.active !== false,
         createdAt: user.createdAt,
         createdBy: user.createdBy || "system",
       }))
@@ -76,11 +78,19 @@ export async function removeUser(id: string, actorId?: string): Promise<void> {
   notifyUsersChanged();
 }
 
+export async function setUserActive(id: string, active: boolean): Promise<StoredUser> {
+  const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ active }) });
+  const payload = await readJson<{ user?: StoredUser }>(response);
+  if (!payload.user) throw new Error("The account status could not be changed.");
+  notifyUsersChanged();
+  return payload.user;
+}
+
 const BUILT_IN_USERNAME_KEYS = new Set(["siva905", "test"]);
 
 /**
- * The sole administrator and temporary evaluation login are protected. Every
- * subscriber or administrator-created standard user remains removable.
+ * Only the bootstrap administrator is protected from accidental self-removal.
+ * Every administrator-created user remains removable from the admin panel.
  */
 export function isBuiltInAccount(user: StoredUser) {
   return BUILT_IN_USERNAME_KEYS.has(user.usernameKey);

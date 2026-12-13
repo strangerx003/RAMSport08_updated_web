@@ -115,14 +115,14 @@ export async function authorizeSubscriber(email: string, createdBy: string, expi
 }
 
 export async function listSubscribers() {
-  return (await readRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY) ?? []).filter(active);
+  return (await readRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY) ?? []).filter(item => item.active);
 }
 
 export async function isSubscriberAuthorized(email: string) {
   const key = email.trim().toLowerCase();
   if (adminEmails().has(key)) return true;
   const domain = key.split("@").at(-1) ?? "";
-  return (await listSubscribers()).some(item => (item.kind ?? "email") === "email" ? item.emailKey === key : item.emailKey === domain);
+  return (await listSubscribers()).some(item => active(item) && ((item.kind ?? "email") === "email" ? item.emailKey === key : item.emailKey === domain));
 }
 export async function subscriberModules(email: string): Promise<string[]> {
   const key = email.trim().toLowerCase();
@@ -135,11 +135,30 @@ export async function revokeSubscriber(email: string) {
   await mutateRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY, current => (Array.isArray(current) ? current as SubscriberAccess[] : []).map(item => item.emailKey === key ? { ...item, active: false } : item));
 }
 
+export async function updateSubscriberAccess(email: string, modules: string[], expiresAt?: string) {
+  const key = accessTarget(email).key;
+  const selectedModules = [...new Set(modules.filter(module => (ENGINEERING_MODULES as readonly string[]).includes(module)))];
+  const expiry = expiresAt?.trim();
+  if (expiry && (!Number.isFinite(new Date(expiry).getTime()) || new Date(expiry).getTime() <= Date.now())) throw new Error("Access expiry must be a future date.");
+  let result!: SubscriberAccess;
+  await mutateRecord<SubscriberAccess[]>(SUBSCRIBERS_KEY, current => {
+    const records = Array.isArray(current) ? current as SubscriberAccess[] : [];
+    const existing = records.find(item => item.emailKey === key);
+    if (!existing) throw new Error("That subscriber no longer exists.");
+    existing.modules = selectedModules;
+    if (expiry) existing.expiresAt = new Date(expiry).toISOString();
+    result = existing;
+    return records;
+  });
+  return result;
+}
+
 export async function createInvitation(email: string, invitedBy: string, expiresAt?: string, modules?: string[]) {
   const normalized = email.trim().toLowerCase();
   const token = makeInvitationToken();
   const access = await authorizeSubscriber(email, invitedBy, expiresAt, modules);
-  const invitation: Invitation = { email, emailKey: normalized, tokenHash: hashInvitationToken(token), provider: access.provider, expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), invitedBy, createdAt: new Date().toISOString() };
+  const invitationExpiry = Math.min(Date.now() + 7 * 24 * 60 * 60 * 1000, access.expiresAt ? new Date(access.expiresAt).getTime() : Infinity);
+  const invitation: Invitation = { email, emailKey: normalized, tokenHash: hashInvitationToken(token), provider: access.provider, expiresAt: new Date(invitationExpiry).toISOString(), invitedBy, createdAt: new Date().toISOString() };
   await mutateRecord<Invitation[]>(INVITATIONS_KEY, current => {
     const records = Array.isArray(current) ? current as Invitation[] : [];
     return [...records.filter(item => item.emailKey !== normalized), invitation];

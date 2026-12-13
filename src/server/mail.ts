@@ -164,13 +164,17 @@ export async function sendMail(to: string, subject: string, text: string, replyT
   const routed = routeInternalRecipient(to, subject);
   to = routed.to;
   subject = routed.subject;
+  // Prefer the explicitly configured transactional provider. Gmail OAuth is
+  // retained as the fallback so a stale Google refresh token cannot silently
+  // block approval mail when Resend is configured.
+  const resend = resendMail();
+  if (resend) return sendViaResend(resend, to, subject, text, replyTo);
+
   const auth = oauthMail();
   if (auth) return sendViaGmailApi(auth, to, subject, text, replyTo);
 
   const password = appPassword();
   if (password) return sendViaSmtp(password, to, subject, text, replyTo);
 
-  const resend = resendMail();
-  if (resend) return sendViaResend(resend, to, subject, text, replyTo);
   throw new Error("Email delivery is not configured.");
 }

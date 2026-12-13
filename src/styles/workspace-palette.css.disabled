@@ -1,0 +1,57 @@
+/* Authenticated application palette. Scoped so the sign-in and marketing pages
+   retain their own branding. Module styles consume these shared tokens. */
+.app-layout {
+  --navy: #242321;
+  --navy-2: #33312e;
+  --ink: #292723;
+  --muted: #625e57;
+  --line: #dedbd5;
+  --soft: #f7f6f3;
+  --cyan: #a54b2a;
+  --cyan-dark: #873a20;
+  --blue: #675c4c;
+  --violet: #706455;
+  --ds-canvas: #f7f6f3;
+  --ds-surface: #fff;
+  --ds-surface-muted: #f4f2ee;
+  --ds-surface-sunken: #eeece7;
+  --ds-ink: #292723;
+  --ds-ink-soft: #3b3833;
+  --ds-muted: #625e57;
+  --ds-faint: #777168;
+  --ds-line: #dedbd5;
+  --ds-accent: #9b472b !important;
+  --ds-accent-strong: #80371f !important;
+  --ds-accent-soft: #f8ece6 !important;
+  --ds-accent-line: #d9aa96 !important;
+  --ds-focus: rgba(155, 71, 43, .28) !important;
+}
+.app-layout .nav-item.active { background: #f1e9e3 !important; color: #502718 !important; }
+.app-layout .nav-item.active svg { color: #873a20 !important; }
+.app-layout .new-workspace-button { background: #302b27 !important; color: #fff !important; border-color: #302b27 !important; }
+.app-layout .new-workspace-button:hover { background: #4a3d34 !important; color: #fff !important; }
+.app-layout .page-content :is(.primary-button, [data-slot="button"][data-variant="default"]) { background: #302b27 !important; border-color: #302b27 !important; color: #fff !important; }
+.app-layout .page-content :is(.primary-button, [data-slot="button"][data-variant="default"]):hover:not(:disabled) { background: #4a3d34 !important; border-color: #4a3d34 !important; }
+.app-layout :is(button, a, input, select, textarea):focus-visible { outline: 2px solid #9b472b !important; outline-offset: 2px; }
+.app-layout .page-header h1 { letter-spacing: -.025em; text-wrap: balance; }
+.app-layout .page-content :is(.fb-row, .fb-columns, .register-table, .fmeca-sheet) { font-variant-numeric: tabular-nums; }
+html[data-theme="dark"] .app-layout {
+  --navy: #181716;
+  --ink: #f0ece5;
+  --muted: #beb6aa;
+  --line: #49433d;
+  --soft: #1e1d1b;
+  --cyan: #df9875;
+  --cyan-dark: #e7a989;
+  --blue: #c7ad90;
+  --violet: #b8a794;
+  --ds-accent: #e2ae91 !important;
+  --ds-accent-strong: #f0c4aa !important;
+  --ds-accent-soft: #392a23 !important;
+  --ds-accent-line: #705043 !important;
+  --ds-focus: rgba(226, 174, 145, .34) !important;
+}
+html[data-theme="dark"] .app-layout .nav-item.active { background: #403027 !important; color: #f5e9df !important; }
+html[data-theme="dark"] .app-layout .nav-item.active svg { color: #e2ae91 !important; }
+html[data-theme="dark"] .app-layout .new-workspace-button { background: #e9dfd4 !important; border-color: #e9dfd4 !important; color: #24211e !important; }
+html[data-theme="dark"] .app-layout .page-content :is(.primary-button, [data-slot="button"][data-variant="default"]) { background: #e9dfd4 !important; border-color: #e9dfd4 !important; color: #24211e !important; }

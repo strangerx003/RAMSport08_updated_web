@@ -6,10 +6,11 @@ import { basicEventProbability, evaluateGate, gateFormula, type FtaGateType } fr
 import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
 import { Icons } from "@/lib/icons";
 import { Spinner } from "@/components/ui/spinner";
-import { Asset, DiagramEdge, DiagramNode, DiagramState, REGISTER_UPDATED_EVENT, isDiagramState, readAssets, readDiagram, saveDiagram, starterAssets } from "@/data/workspace";
+import { Asset, DiagramEdge, DiagramNode, DiagramState, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, starterAssets } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import { useAppDialog } from "@/components/ui/app-dialog";
+import { notifyError } from "@/lib/notify";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -111,6 +112,11 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   useEffect(() => {
     let active = true;
     void (async () => {
+      const libraryPromise = Promise.all([
+        readAssets(documentPath),
+        loadProjectRegister(documentPath).catch(() => null),
+      ]);
+      const documentPromise = documentPath ? loadDocument(documentPath) : null;
       const saved = await readDiagram("fta", EMPTY, documentPath);
       if (!active) return;
       latest.current = saved;
@@ -119,10 +125,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       setSelected(saved.nodes[0]?.id ?? 0);
 
       // The component library always originates from the project Data Register.
-      const [snapshotAssets, projectRegister] = await Promise.all([
-        readAssets(documentPath),
-        loadProjectRegister(documentPath).catch(() => null),
-      ]);
+      const [snapshotAssets, projectRegister] = await libraryPromise;
       if (!active) return;
       setAssets(projectRegister?.assets ?? snapshotAssets);
       setRegisterPath(projectRegister?.registerPath ?? null);
@@ -150,7 +153,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       } else {
         hydratedPath.current = null;
         setHydrated(false);
-        const remote = await loadDocument(documentPath);
+        const remote = await documentPromise;
         if (!active) return;
         if (isDiagramState(remote) && (remote.nodes.length || remote.edges.length)) {
           latest.current = remote;
@@ -174,7 +177,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   useEffect(() => {
     latest.current = { nodes, edges };
     if (hydrated && (!saveTarget || hydratedPath.current === saveTarget)) {
-      void saveDiagram("fta", { nodes, edges }, saveTarget ?? undefined);
+      queueDiagramSave("fta", { nodes, edges }, saveTarget ?? undefined);
       if (saveTarget) queueDocumentSave(saveTarget, { nodes, edges });
       onReportChange?.(reportRows(nodes, edges, assets));
     }
@@ -197,9 +200,10 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   async function saveNow() {
     if (!saveTarget) { setSaveOpen(true); return; }
     setSaving(true);
+    flushDiagramSaves();
     const saved = await saveDocument(saveTarget, { nodes, edges }, true);
     setSaving(false);
-    if (!saved) setNotice("Save failed. Your latest changes remain open; check the connection and try again.");
+    if (!saved) notifyError("Save failed.", "Your latest changes remain open; check the connection and try again.");
   }
 
   function handleSaved(path: string) {
@@ -311,8 +315,8 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       const asset = assets.find(item => item.id === id);
       const rect = event.currentTarget.getBoundingClientRect();
       if (asset) addAsset(asset, { x: Math.max(12, ((event.clientX - rect.left) - pan.x) * 100 / zoom - EVENT_WIDTH / 2), y: Math.max(12, ((event.clientY - rect.top) - pan.y) * 100 / zoom - EVENT_HEIGHT / 2) }, false);
-      else setNotice("That item is not available in the Data Register.");
-    } catch { setNotice("The dropped item could not be added. Drag a component from the Data Register and try again."); }
+      else notifyError("That item is not available in the Data Register.");
+    } catch { notifyError("The dropped item could not be added.", "Drag a component from the Data Register and try again."); }
   }
 
   function dragNode(event: ReactPointerEvent, node: DiagramNode) {
@@ -356,7 +360,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       const targetId = Number(target?.dataset.portNode);
       const targetSide = target?.dataset.portSide as PortSide | undefined;
       if (targetId && targetSide && targetId !== node.id) connect(node.id, side, targetId, targetSide);
-      else setNotice("Connection not created. Release the line on the top dot of a cause or the bottom dot of the gate above it.");
+      else notifyError("Connection not created.", "Release the line on the top dot of a cause or the bottom dot of the gate above it.");
       setPortDrag(null);
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
     };
@@ -364,7 +368,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   }
 
   function addEdge(from: number, to: number) {
-    if (edges.some(edge => edge.from === from && edge.to === to)) { setNotice("These items are already connected."); return; }
+    if (edges.some(edge => edge.from === from && edge.to === to)) { notifyError("These items are already connected."); return; }
     remember(); setEdges(current => [...current, { from, to, style: "elbow" }]); setNotice(""); invalidateAnalysis();
   }
   function parentOf(id: number) { return edges.find(edge => edge.from === id)?.to; }
@@ -390,19 +394,19 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
    */
   function connect(firstId: number, firstSide: PortSide, secondId: number, secondSide: PortSide) {
     const first = nodes.find(node => node.id === firstId), second = nodes.find(node => node.id === secondId);
-    if (!first || !second) { setNotice("Connection not created because one of the selected items is no longer available."); return; }
+    if (!first || !second) { notifyError("Connection not created because one of the selected items is no longer available."); return; }
     let child: DiagramNode, parent: DiagramNode;
     if (firstSide === "top" && secondSide === "bottom") { child = first; parent = second; }
     else if (firstSide === "bottom" && secondSide === "top") { child = second; parent = first; }
     else {
-      setNotice("Connect the top dot of a cause to the bottom dot of the gate or event above it.");
+      notifyError("Connect the top dot of a cause to the bottom dot of the gate or event above it.");
       return;
     }
-    if (parentOf(child.id) !== undefined) { setNotice(`"${child.title}" already has a parent. In a fault tree every event or gate has exactly one parent; remove the existing connection first.`); return; }
-    if (isAncestor(child.id, parent.id)) { setNotice("Connection not created: it would close a loop in the fault tree."); return; }
-    if (edges.some(edge => edge.from === child.id && edge.to === parent.id)) { setNotice("These items are already connected."); return; }
+    if (parentOf(child.id) !== undefined) { notifyError(`"${child.title}" already has a parent. In a fault tree every event or gate has exactly one parent; remove the existing connection first.`); return; }
+    if (isAncestor(child.id, parent.id)) { notifyError("Connection not created: it would close a loop in the fault tree."); return; }
+    if (edges.some(edge => edge.from === child.id && edge.to === parent.id)) { notifyError("These items are already connected."); return; }
     if (!isGate(parent)) {
-      if (edges.some(edge => edge.to === parent.id)) { setNotice(`"${parent.title}" already has the gate that produces it. An event has exactly one gate beneath it.`); return; }
+      if (edges.some(edge => edge.to === parent.id)) { notifyError(`"${parent.title}" already has the gate that produces it. An event has exactly one gate beneath it.`); return; }
       if (!isGate(child)) { setPendingGate({ from: child.id, to: parent.id, demote: child.type === "event top" }); return; }
     }
     // A top event is only the top because nothing produces it yet. Once it is
@@ -449,7 +453,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   function confirmGate(type: GateType) {
     if (!pendingGate) return;
     const source = nodes.find(node => node.id === pendingGate.from), target = nodes.find(node => node.id === pendingGate.to);
-    if (!source || !target) { setPendingGate(null); setNotice("The gate could not be created because the selected events are no longer available."); return; }
+    if (!source || !target) { setPendingGate(null); notifyError("The gate could not be created because the selected events are no longer available."); return; }
     remember();
     const id = Math.max(0, ...nodes.map(node => node.id)) + 1;
     // The gate sits on the branch between the parent (the event it produces)
@@ -615,7 +619,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     const check = checkTree();
     if (!check.top || check.errors.length) {
       setAnalysis(null); setResultVisible(false);
-      setNotice(check.errors.join(" "));
+      notifyError(check.errors.join(" "));
       return;
     }
     const eventNodes = nodes.filter(node => !isGate(node));
@@ -655,6 +659,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   const topLevelItems = nodes.filter(node => !edges.some(edge => edge.from === node.id));
   return <section className="workbench fta-workbench fta-standard" style={{ "--component-library-width": `${libraryWidth}px` } as CSSProperties} onClick={() => setContextMenu(null)}>
     {analysis && <ModuleKpis
+      className="fta-header-kpis"
       ariaLabel="Fault tree quantification results"
       metrics={[
         { symbol: "Q(t)", name: "Top event probability", value: analysis.probability.toExponential(4), primary: true },
@@ -684,7 +689,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
       <div className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startPan} onWheel={wheelZoom} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
-        {notice && <div className="workbench-notice" role="alert"><span>{notice}</span>{topLevelItems.length > 1 && <button type="button" className="notice-action" onClick={connectTopLevelItems}>Connect top-level items</button>}<button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
+        {notice && <div className="workbench-notice" role="status"><span>{notice}</span>{topLevelItems.length > 1 && <button type="button" className="notice-action" onClick={connectTopLevelItems}>Connect top-level items</button>}<button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
         <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom / 100})`, transformOrigin: "top left" }}>
           <svg className="connections">{edges.map((edge, index) => {
             const arrow = edgeArrow(edge);

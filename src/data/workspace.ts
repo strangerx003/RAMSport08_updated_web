@@ -350,3 +350,40 @@ export function readDiagram(mode: "rbd" | "fta", fallback: DiagramState, scope?:
 export async function saveDiagram(mode: "rbd" | "fta", diagram: DiagramState, scope?: string): Promise<void> {
   await writeWorkspace(`${mode}-diagram`, scope, diagram);
 }
+
+const DIAGRAM_SAVE_DELAY_MS = 650;
+const pendingDiagramSaves = new Map<string, { resource: string; scope?: string; value: unknown; timer: ReturnType<typeof setTimeout> }>();
+
+/**
+ * Debounced scratchpad write for the diagram editors.
+ *
+ * Dragging a block commits a new `nodes` array on almost every pointer move, so
+ * an immediate write sends a burst of identical-shape PUTs and the server does
+ * a full read + atomic rewrite for each one. Only the final state matters, so
+ * coalesce the burst into a single request.
+ */
+export function queueDiagramSave(mode: "rbd" | "fta", diagram: DiagramState, scope?: string): void {
+  if (typeof window === "undefined") return;
+  const resource = `${mode}-diagram`;
+  const key = workspaceKey(resource, scope);
+  const previous = pendingDiagramSaves.get(key);
+  if (previous) clearTimeout(previous.timer);
+  const timer = setTimeout(() => {
+    pendingDiagramSaves.delete(key);
+    void writeWorkspace(resource, scope, diagram);
+  }, DIAGRAM_SAVE_DELAY_MS);
+  pendingDiagramSaves.set(key, { resource, scope, value: diagram, timer });
+}
+
+/** Write every queued diagram now (leaving the page, explicit save). */
+export function flushDiagramSaves(): void {
+  for (const entry of pendingDiagramSaves.values()) {
+    clearTimeout(entry.timer);
+    void writeWorkspace(entry.resource, entry.scope, entry.value);
+  }
+  pendingDiagramSaves.clear();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", flushDiagramSaves);
+}

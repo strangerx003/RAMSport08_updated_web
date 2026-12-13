@@ -17,6 +17,7 @@ export type HeaderKpi = {
 
 type ModuleKpisProps = {
   metrics: HeaderKpi[];
+  className?: string;
   /** Optional control rendered at the end of the strip. */
   action?: ReactNode;
   ariaLabel: string;
@@ -35,7 +36,7 @@ type ModuleKpisProps = {
  * The strip is portalled into `#page-kpis`, which AppShell renders inside
  * `.page-header`. Nothing renders when the slot is absent (print, embedding).
  */
-export function ModuleKpis({ metrics, action, ariaLabel }: ModuleKpisProps) {
+export function ModuleKpis({ metrics, action, ariaLabel, className }: ModuleKpisProps) {
   const [host, setHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function ModuleKpis({ metrics, action, ariaLabel }: ModuleKpisProps) {
   if (!host) return null;
 
   return createPortal(
-    <div className="header-kpis" role="status" aria-label={ariaLabel}>
+    <div className={`header-kpis${className ? ` ${className}` : ""}`} role="status" aria-label={ariaLabel}>
       {metrics.map(metric => (
         <div key={metric.symbol + metric.name} className={`header-kpi${metric.primary ? " primary" : ""}`}>
           <span className="header-kpi-name">{metric.name}</span>

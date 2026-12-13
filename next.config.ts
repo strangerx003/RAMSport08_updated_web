@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+// Next bundles Webpack for its config pipeline; the project does not need a
+// direct runtime dependency on Webpack.
+// @ts-expect-error Next provides this module when evaluating next.config.ts.
+import webpack from "webpack";
 
 /**
  * RAMSport server build.
@@ -42,6 +46,33 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   // The PostgreSQL driver is a Node package; keep it out of the bundler.
   serverExternalPackages: ["pg"],
+  webpack(config, { isServer }) {
+    if (!isServer) {
+      config.resolve ??= {};
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        https: false,
+        http: false,
+        net: false,
+        tls: false,
+        child_process: false,
+      };
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        "node:fs": false,
+        "node:https": false,
+        "node:http": false,
+        "node:net": false,
+        "node:tls": false,
+        "node:child_process": false,
+      };
+      config.plugins.push(new webpack.NormalModuleReplacementPlugin(/^node:(fs|https|http|net|tls|child_process)$/, (resource: { request: string }) => {
+        resource.request = resource.request.replace(/^node:/, "");
+      }));
+    }
+    return config;
+  },
   async rewrites() {
     return [{ source: "/robots.txt", destination: "/website/robots.txt" }];
   },

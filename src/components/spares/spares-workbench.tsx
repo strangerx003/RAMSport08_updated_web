@@ -18,6 +18,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 
 function defaultDocument(): SparesDocument {
   return { formulaVersion: "spares-en50126-3-v1", inputs: { ...DEFAULT_SPARES_INPUTS }, items: [] };
@@ -41,6 +42,9 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [systemFilter, setSystemFilter] = useState("");
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -208,6 +212,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
     setNotice(`Saved to ${path}.`);
   }
 
+  const visibleItems = record.items.filter(item => `${item.tag} ${item.description} ${item.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || item.tag === tagFilter) && (!systemFilter || item.system === systemFilter));
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled Spares";
 
@@ -220,7 +225,12 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   }
 
   function formatCurrency(value: number) {
-    return formatValue(value);
+    if (!Number.isFinite(value)) return "—";
+    /* Currency is never shown in scientific notation: whole euros once the
+       value reaches seven figures, cents below that. */
+    return Math.abs(value) >= 1e6
+      ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
+      : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
 
   return (
@@ -271,7 +281,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
         <aside className="spares-input-panel">
           <div className="spares-panel-head">
             <div><strong>Items</strong><span>Imported from the Data Register or added manually</span></div>
-            <button type="button" className="spares-button small" onClick={importRegister} disabled={registerLoading}>
+            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag, description or system"/></label><button type="button" className="spares-button small" onClick={importRegister} disabled={registerLoading}>
               <Icons.table/><span>{registerLoading ? "Loading…" : "Import"}</span>
             </button>
           </div>
@@ -279,26 +289,26 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
           <div className="spares-table-scroll">
             <table className="spares-data-table">
               <colgroup>
-                <col style={{ width: 28 }} />
-                <col style={{ width: 76 }} />
-                <col style={{ width: 148 }} />
-                <col style={{ width: 86 }} />
+                <col style={{ width: 32 }} />
+                <col style={{ width: 92 }} />
+                <col style={{ width: 168 }} />
+                <col style={{ width: 108 }} />
                 <col style={{ width: 48 }} />
-                <col style={{ width: 80 }} />
-                <col style={{ width: 58 }} />
-                <col style={{ width: 64 }} />
+                <col style={{ width: 92 }} />
                 <col style={{ width: 60 }} />
-                <col style={{ width: 74 }} />
-                <col style={{ width: 82 }} />
-                <col style={{ width: 36 }} />
+                <col style={{ width: 68 }} />
+                <col style={{ width: 64 }} />
+                <col style={{ width: 86 }} />
+                <col style={{ width: 78 }} />
+                <col style={{ width: 32 }} />
                 <col />
               </colgroup>
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Tag</th>
+                  <th><ExcelColumnFilter label="Tag" values={record.items.map(item => item.tag)} value={tagFilter} onChange={setTagFilter}/></th>
                   <th>Description</th>
-                  <th>System</th>
+                  <th><ExcelColumnFilter label="System" values={record.items.map(item => item.system)} value={systemFilter} onChange={setSystemFilter}/></th>
                   <th>Qty</th>
                   <th>λ (1/h)</th>
                   <th>MTTR (h)</th>
@@ -311,7 +321,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
                 </tr>
               </thead>
               <tbody>
-                {record.items.map((item, index) => {
+                {visibleItems.map((item, index) => {
                   const result: SpareItemResult | undefined = resultsById.get(item.id);
                   return (
                     <Fragment key={item.id}>
@@ -393,7 +403,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
                     </Fragment>
                   );
                 })}
-                {!record.items.length && <tr><td colSpan={13} className="spares-table-empty">No items. Import the Data Register or add an item manually.</td></tr>}
+                {!visibleItems.length && <tr><td colSpan={13} className="spares-table-empty">{record.items.length ? "No items match these filters." : "No items. Import the Data Register or add an item manually."}</td></tr>}
               </tbody>
             </table>
           </div>

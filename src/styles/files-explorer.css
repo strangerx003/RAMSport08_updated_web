@@ -18,9 +18,9 @@
   --fb-muted: #5c5c5c;
   --fb-faint: #767676;
   --fb-hover: #ececec;
-  --fb-select: #e5f1fb;
-  --fb-select-line: #cce8ff;
-  --fb-accent: #0067c0;
+  --fb-select: #f1f1ef;
+  --fb-select-line: #dcdcd8;
+  --fb-accent: #1c1c1c;
   --fb-accent-ink: #ffffff;
   position: relative;
   display: flex;
@@ -43,10 +43,10 @@ html[data-theme="dark"] .file-manager.fb-shell.fb-explorer {
   --fb-muted: #c6c6c6;
   --fb-faint: #a0a0a0;
   --fb-hover: #2d2d2d;
-  --fb-select: #1a3a5c;
-  --fb-select-line: #2b5c8a;
-  --fb-accent: #4cc2ff;
-  --fb-accent-ink: #062b40;
+  --fb-select: #2e2e2c;
+  --fb-select-line: #4a4a46;
+  --fb-accent: #f2eee8;
+  --fb-accent-ink: #1c1c1c;
   box-shadow: 0 12px 32px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .3) !important;
 }
 

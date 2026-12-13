@@ -1,0 +1,735 @@
+/*
+ * Last stylesheet loaded for authenticated pages.  The older application
+ * styles contain many literal blue values; this layer deliberately owns the
+ * signed-in theme and prevents those legacy values from leaking through.
+ */
+.app-layout{
+  --ds-accent:#1c1c1c!important;
+  --ds-accent-strong:#000000!important;
+  --ds-accent-soft:#f1f1ef!important;
+  --ds-accent-line:#dcdcd8!important;
+  --ds-focus:rgba(28,28,28,.24)!important;
+  background:#f7f7f5!important;
+}
+.app-layout .sidebar{background:#fff!important;border-color:#dfdfdc!important;color:#302f2b!important}
+.app-layout .main-area,.app-layout .topbar,.app-layout .page-header,.app-layout .page-content{background:#f7f7f5!important;color:#302f2b!important}
+.app-layout .topbar{border-bottom-color:#dfdfdc!important}
+.app-layout .brand strong{color:#24231f!important}.app-layout .brand span{color:#76736c!important}
+.app-layout .brand-logo-mark{filter:none!important}
+.app-layout { --ds-canvas:#f7f7f5;--ds-surface:#fff;--ds-surface-muted:#f2f2ef;--ds-surface-sunken:#eeedea;--ds-line:#deddda;--ds-line-strong:#c7c5c0; }
+html[data-theme="dark"] .app-layout { --ds-canvas:#1e1e1e;--ds-surface:#242424;--ds-surface-muted:#2a2a2a;--ds-surface-sunken:#202020;--ds-surface-raised:#303030;--ds-line:#414141;--ds-line-strong:#535353;--ds-ink:#f2eee8;--ds-ink-soft:#ddd8d1;--ds-muted:#b5afa7;--ds-faint:#969089; }
+.app-layout .fmeca-mode-group button { background:var(--ds-surface);color:var(--ds-ink); }
+.app-layout .fmeca-mode-group button.active,.app-layout .fmeca-button.primary { background:var(--ds-accent)!important;border-color:var(--ds-accent)!important;color:#fff!important; }
+.app-layout .fmeca-button:hover:not(:disabled) { background:var(--ds-accent-soft);border-color:var(--ds-accent-line);color:var(--ds-accent-strong); }
+.app-layout .new-workspace-button{background:#efefec!important;color:#2b2a27!important}.app-layout .new-workspace-button:hover{background:#e5e4e1!important}
+.app-layout .sidebar-search{background:transparent!important;border-color:transparent!important;color:#393733!important}.app-layout .sidebar-search:hover,.app-layout .sidebar-search:focus-visible,.app-layout .sidebar-search[aria-expanded="true"]{background:#f1f0ed!important;border-color:#dfddda!important;color:#252421!important;box-shadow:inset 0 0 0 1px #dfddda!important}.app-layout .sidebar-search kbd{background:#e9e8e5!important;color:#74716a!important}
+.app-layout .nav-item{color:#423f3a!important}.app-layout .nav-item svg{color:#605d56!important}.app-layout .nav-item:hover{background:#f5f4f1!important;color:#262521!important}.app-layout .nav-item.active{background:#efeeeb!important;color:#282622!important;box-shadow:none!important}.app-layout .nav-item.active svg{color:#1c1c1c!important}.app-layout .nav-item.active i{display:none!important}
+.app-layout .document-path :is(a,button,[data-slot="breadcrumb-page"]){background:transparent!important;color:#65625c!important}.app-layout .document-path button:hover{background:#efeeeb!important;color:#292723!important}
+.app-layout .page-content :is(.panel,.metric-card,.workbench,.register-workbench,.professional-sheet,.file-manager,.fb-shell,.weibull-workbench,.fmeca-workbench,.mil217f-workbench,.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench){background:#fff!important;border-color:#deddda!important;color:#302f2b!important}
+.app-layout .page-content :is(.workbench-toolbar,.component-library,.workbench-inspector,.library-heading,.inspector-heading,.workbench-status,.register-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar){background:#f5f4f1!important;border-color:#deddda!important;color:#302f2b!important}
+.app-layout .page-content :is(.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.primary-button,.login-button){background:#1c1c1c!important;border-color:#1c1c1c!important;color:#fff!important}.app-layout .page-content :is(.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.primary-button,.login-button):hover{background:#000000!important;border-color:#000000!important}
+.app-layout .page-content .file-manager.fb-shell :is(.fb-toolbar,.fb-navigation-row,.fb-commandbar,.fb-sidebar,.fb-main,.fb-folder-band,.fb-scroll,.fb-preview,.fb-row){background:#fff!important;border-color:#deddda!important;color:#302f2b!important}.app-layout .page-content .file-manager.fb-shell :is(.fb-row:hover,.fb-row.selected,.fb-side-link.active){background:#f4f2ef!important;border-color:#deddda!important;color:#302f2b!important;box-shadow:none!important}.file-manager.fb-shell :is(.fb-columns,.fb-row){grid-template-columns:minmax(180px,360px) 92px 118px 100px!important}
+
+html[data-theme="dark"] .app-layout{--ds-accent:#f2eee8!important;--ds-accent-strong:#ffffff!important;--ds-accent-soft:#2e2e2c!important;--ds-accent-line:#4a4a46!important;--ds-focus:rgba(255,255,255,.24)!important;background:#1e1e1e!important}
+html[data-theme="dark"] .app-layout .sidebar,html[data-theme="dark"] .app-layout .main-area,html[data-theme="dark"] .app-layout .topbar,html[data-theme="dark"] .app-layout .page-header,html[data-theme="dark"] .app-layout .page-content{background:#1e1e1e!important;color:#eee9e2!important;border-color:#3d3d3d!important}
+html[data-theme="dark"] .app-layout .brand strong{color:#f6f1eb!important}html[data-theme="dark"] .app-layout .brand span{color:#aaa59d!important}html[data-theme="dark"] .app-layout .new-workspace-button{background:#454545!important;color:#fff!important}html[data-theme="dark"] .app-layout .new-workspace-button:hover{background:#505050!important}
+html[data-theme="dark"] .app-layout .sidebar-search{color:#e9e4dd!important}html[data-theme="dark"] .app-layout .sidebar-search:hover,html[data-theme="dark"] .app-layout .sidebar-search:focus-visible,html[data-theme="dark"] .app-layout .sidebar-search[aria-expanded="true"]{background:#2b2b2b!important;border-color:#464646!important;color:#fff!important;box-shadow:inset 0 0 0 1px #464646!important}html[data-theme="dark"] .app-layout .sidebar-search kbd{background:#383838!important;color:#bbb5ac!important}
+html[data-theme="dark"] .app-layout .nav-item{color:#e4ded7!important}html[data-theme="dark"] .app-layout .nav-item svg{color:#d2cbc2!important}html[data-theme="dark"] .app-layout .nav-item:hover{background:#292929!important;color:#fff!important}html[data-theme="dark"] .app-layout .nav-item.active{background:#353535!important;color:#fff!important}html[data-theme="dark"] .app-layout .nav-item.active svg{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .document-path :is(a,button,[data-slot="breadcrumb-page"]){background:transparent!important;color:#bbb5ac!important}html[data-theme="dark"] .app-layout .document-path button:hover{background:#303030!important;color:#fff!important}
+html[data-theme="dark"] .app-layout .page-content :is(.panel,.metric-card,.workbench,.register-workbench,.professional-sheet,.file-manager,.fb-shell,.weibull-workbench,.fmeca-workbench,.mil217f-workbench,.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench,.fb-toolbar,.fb-navigation-row,.fb-commandbar,.fb-sidebar,.fb-main,.fb-folder-band,.fb-scroll,.fb-preview,.fb-row){background:#242424!important;border-color:#454545!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .page-content :is(.workbench-toolbar,.component-library,.workbench-inspector,.library-heading,.inspector-heading,.workbench-status,.register-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar){background:#2a2a2a!important;border-color:#454545!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .page-content :is(.workbench-canvas-wrap,.workbench-canvas){background-color:#202020!important;background-image:linear-gradient(#353535 1px,transparent 1px),linear-gradient(90deg,#353535 1px,transparent 1px)!important}
+html[data-theme="dark"] .app-layout .page-content :is(.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.primary-button,.login-button){background:#f2eee8!important;border-color:#f2eee8!important}html[data-theme="dark"] .app-layout .page-content :is(.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.primary-button,.login-button):hover{background:#ffffff!important;border-color:#ffffff!important}
+
+/* ---------------------------------------------------------------------------
+   Warm charcoal completion layer
+   ---------------------------------------------------------------------------
+   The module stylesheets predate the neutral theme and still carry literal
+   navy/cyan values.  These rules are the last word for authenticated pages,
+   so the remaining blue surfaces, dividers and controls resolve to charcoal
+   and clay without touching the login, landing or public surfaces. */
+
+/* Page headings: the unscoped shell block in design-system.css sets a light
+   heading colour, which must not leak into the light theme. */
+.app-layout .page-header h1{color:#252421!important}
+.app-layout .page-header .eyebrow{color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-header h1{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-header .eyebrow{color:#f2eee8!important}
+html[data-theme="dark"] body:has(.app-layout){background:#1e1e1e!important;color:#f2eee8!important}
+
+/* Shared worksheet grids ---------------------------------------------------- */
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) :is(th,td){border-color:#414141!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody td{background:#242424!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody tr:nth-child(even) td{background:#292929!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody tr:hover td{background:#2e2e2c!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody tr.selected td,html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody tr[aria-selected="true"] td{background:#3d2c25!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody tr.selected td:first-child{box-shadow:inset 3px 0 0 #f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) thead th{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) td.computed span{color:#f2eee8!important}
+
+/* Register spreadsheet chrome ---------------------------------------------- */
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.register-search,.register-status,.register-notice){background:#2a2a2a!important;border-color:#454545!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .register-table-wrap{background:#242424!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .register-search input{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .register-table thead th{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .register-table thead th .th-label{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .register-filter{background:#333!important;border-color:#4d4d4d!important;color:#d9d3ca!important}
+html[data-theme="dark"] .app-layout .page-content .register-filter:hover,html[data-theme="dark"] .app-layout .page-content .register-filter.active{background:#333330!important;border-color:#4a4a46!important;color:#f2eee8!important;box-shadow:none!important}
+html[data-theme="dark"] .app-layout .page-content .register-table .col-resizer::after{background:#5a5a5a!important}
+html[data-theme="dark"] .app-layout .page-content .register-table .col-resizer:hover::after,html[data-theme="dark"] .app-layout .page-content .register-table .col-resizer:active::after{background:#f2eee8!important}
+html[data-theme="dark"] .app-layout .register-filter-menu{background:#2a2a2a!important;border-color:#4d4d4d!important;box-shadow:0 12px 30px rgba(0,0,0,.45)!important}
+html[data-theme="dark"] .app-layout .register-filter-menu :is(strong,small){color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .register-filter-menu :is(select,input){background:#202020!important;border-color:#4d4d4d!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .register-filter-menu button{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .register-filter-menu button:hover{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .register-filter-menu :is(.register-sort-actions,.register-filter-actions){border-color:#414141!important}
+html[data-theme="dark"] .app-layout .register-filter-actions button{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .register-filter-values{border-color:#4d4d4d!important}
+
+/* Toolbar actions: quiet charcoal by default, clay for the primary action. */
+html:not([data-theme="dark"]) .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action:not(:disabled){background:#f2f1ee!important;border-color:#d8d6d2!important;color:#3a3833!important;box-shadow:none!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action:hover:not(:disabled){background:#e9e7e3!important;border-color:#c9c6c1!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action.active{background:#f1f1ef!important;border-color:#dcdcd8!important;color:#000000!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action:not(:disabled){background:#383838!important;border-color:#4d4d4d!important;color:#f2eee8!important;box-shadow:none!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action:hover:not(:disabled){background:#454545!important;border-color:#5a5a5a!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) .wb-action.active{background:#333330!important;border-color:#4a4a46!important;color:#f2eee8!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) :is(.register-add,.wb-action.run,.wb-action.straight,.wb-action.elbow,.wb-action.clear,.wb-action.reset,.wb-action.save-action){background:#1c1c1c!important;border-color:#1c1c1c!important;color:#fff!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) :is(.register-add,.wb-action.run,.wb-action.straight,.wb-action.elbow,.wb-action.clear,.wb-action.reset,.wb-action.save-action):hover{background:#000000!important;border-color:#000000!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) :is(.register-add,.wb-action.run,.wb-action.straight,.wb-action.elbow,.wb-action.clear,.wb-action.reset,.wb-action.save-action){background:#f2eee8!important;border-color:#f2eee8!important;color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) :is(.register-add,.wb-action.run,.wb-action.straight,.wb-action.elbow,.wb-action.clear,.wb-action.reset,.wb-action.save-action):hover{background:#ffffff!important;border-color:#ffffff!important}
+
+/* Module buttons and segmented method switches. */
+.app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button,.mil217f-head-actions button){background:#f2f1ee!important;border-color:#d8d6d2!important;color:#3a3833!important}
+.app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button,.mil217f-head-actions button):hover:not(:disabled){background:#e9e7e3!important;border-color:#c9c6c1!important;color:#252421!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button,.mil217f-head-actions button){background:#333!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button,.mil217f-head-actions button):hover:not(:disabled){background:#3d3d3d!important;border-color:#5a5a5a!important;color:#fff!important}
+.app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary{background:#1c1c1c!important;border-color:#1c1c1c!important;color:#fff!important}
+.app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary:hover:not(:disabled){background:#000000!important;border-color:#000000!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary{background:#f2eee8!important;border-color:#f2eee8!important;color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary:hover:not(:disabled){background:#ffffff!important;border-color:#ffffff!important}
+.app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group){background:#f2f1ee!important;border-color:#d8d6d2!important}
+.app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button{background:#f2f1ee!important;border-color:#e0deda!important;color:#3a3833!important}
+.app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button:hover{background:#e9e7e3!important;color:#252421!important}
+.app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button.active{background:#1c1c1c!important;border-color:#1c1c1c!important;color:#fff!important;box-shadow:none!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group){background:#2a2a2a!important;border-color:#4d4d4d!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button{background:#2a2a2a!important;border-color:#414141!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button:hover{background:#333!important;color:#fff!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button.active{background:#f2eee8!important;border-color:#f2eee8!important;color:#1c1c1c!important;box-shadow:none!important}
+
+/* Diagram libraries and inspector text. */
+.app-layout .page-content .library-search{background:#fff!important;border-color:#d8d6d2!important;color:#76716a!important}
+.app-layout .page-content .library-search input{color:#3a3833!important}
+.app-layout .page-content .library-card strong{color:#3a3833!important}
+.app-layout .page-content .library-card small,.app-layout .page-content .library-section-title{color:#76716a!important}
+.app-layout .page-content .mtbf{color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content .library-search{background:#202020!important;border-color:#4d4d4d!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .library-search input{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .library-search input::placeholder{color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content .library-card{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .page-content .library-card:hover{background:#333!important;border-color:#5a5a5a!important}
+html[data-theme="dark"] .app-layout .page-content .library-card strong{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .library-card small,html[data-theme="dark"] .app-layout .page-content .library-section-title{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .library-section-title{border-color:#414141!important}
+html[data-theme="dark"] .app-layout .page-content .mtbf{color:#f2eee8!important}
+
+/* Header KPI strip: replace navy/teal numerals with warm neutrals. */
+.app-layout .header-kpi-name{color:#6b6660!important}
+.app-layout .header-kpi>strong{color:#3a3833!important}
+.app-layout .header-kpi>strong em,.app-layout .header-kpi.primary>strong{color:#1c1c1c!important}
+.app-layout .header-kpi>strong b{color:#969089!important}
+.app-layout .header-kpi>strong small{color:#76716a!important}
+.app-layout .header-kpis-action{color:#1c1c1c!important}
+.app-layout .header-kpis-action:hover{background:#f1f1ef!important}
+html[data-theme="dark"] .app-layout .header-kpis{background:#2a2a2a!important;border-color:#4d4d4d!important}
+html[data-theme="dark"] .app-layout .header-kpis-action{background:#333!important;border-color:#4d4d4d!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .header-kpis-action:hover{background:#3d3d3d!important}
+html[data-theme="dark"] .app-layout .header-kpi{border-color:#414141!important}
+html[data-theme="dark"] .app-layout .header-kpi-name{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .header-kpi>strong{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .header-kpi>strong em,html[data-theme="dark"] .app-layout .header-kpi.primary>strong{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .header-kpi>strong b{color:#969089!important}
+html[data-theme="dark"] .app-layout .header-kpi>strong small{color:#b5afa7!important}
+
+/* Weibull analysis surfaces and plot marks. */
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-toolbar,.weibull-input-panel,.weibull-input-footer,.weibull-statusbar,.weibull-panel-head,.weibull-plot-panel .weibull-panel-head){background:#2a2a2a!important;border-color:#454545!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-method-group,.weibull-check,.weibull-example-buttons button,.weibull-button,.weibull-add-row){background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-group button{background:#2a2a2a!important;border-color:#414141!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-group button:hover{background:#333!important;color:#fff!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-group button.active{background:#f2eee8!important;border-color:#f2eee8!important;color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-inline-field{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-inline-field :is(input,select),.weibull-input-footer input,.weibull-data-table :is(input,select)){background:#202020!important;border-color:#4d4d4d!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-scroll{background:#242424!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-data-table :is(th,td){background:#242424!important;border-color:#414141!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-data-table th{background:#2a2a2a!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-data-table tr:hover td{background:#332823!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-data-table .row-index{color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-add-row{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-add-row:hover{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-view{background:#202020!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-material-sheet,.weibull-formula-reference){background:#242424!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-material-head,.weibull-material-sheet-head){background:#2a2a2a!important;border-color:#454545!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-head span{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-table thead th{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-table thead th.weibull-col-calc{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-table thead th.weibull-col-policy{background:#332a1b!important;color:#e0c477!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-calc{background:#2c2c2c!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-policy{background:#2e2718!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-horizon{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-row-delete{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-table-empty,.weibull-plot-empty,.weibull-empty){color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content :is(.weibull-plot-empty,.weibull-empty) strong{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-badge{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-badge.mle{background:#333!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-result-card{background:#2a2a2a!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-result-card.primary{background:#2e2e2c!important;border-color:#4a4a46!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-result-card span,html[data-theme="dark"] .app-layout .page-content .weibull-result-card small{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-result-card strong{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-result-card.primary strong{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-regime{background:#2a2a2a!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-regime.random{background:#2a2a2a!important;border-left-color:#4a4a46!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-regime-chip{background:#333!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-regime-chip.random{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card{background:#242424!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card h3{background:#2a2a2a!important;border-color:#454545!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card :is(th,td){border-color:#414141!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card th{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card td{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-table-card tbody tr:hover td{background:#332823!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-note{background:#2a2a2a!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-note summary{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-note summary:hover{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-method-note p{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-plot-bg{fill:#202020!important;stroke:#414141!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-grid{stroke:#3a3a3a!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-axis{stroke:#5a5a5a!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-tick-label{fill:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-axis-title{fill:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-caption{fill:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-fit{stroke:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-point{fill:#f2eee8!important;stroke:#202020!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-whisker line{stroke:#6a6a6a!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-legend circle{fill:#f2eee8!important;stroke:#202020!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-legend line{stroke:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .wbl-legend text{fill:#b5afa7!important}
+
+/* LCC and spares palettes are driven by --lw-* tokens; re-point them at the
+   charcoal scale and clean up the few literal navy values that remain. */
+html[data-theme="dark"] .app-layout :is(.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench){--lw-bg:#242424;--lw-panel:#202020;--lw-panel-2:#2a2a2a;--lw-head:#2a2a2a;--lw-line:#414141;--lw-line-soft:#383838;--lw-ink:#f2eee8;--lw-muted:#b5afa7;--lw-faint:#969089;--lw-accent:#f2eee8;--lw-accent-strong:#f2eee8;--lw-accent-soft:#2e2e2c;--lw-input:#202020;--lw-card:#242424;--lw-hover:#332823;--lw-danger:#e07780;--lw-danger-soft:#2c1a1e}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-main,.lcc-cm-main,.spares-main){background:#202020!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-task-row,.lcc-cm-task-row,.spares-task-row) td{background:#242424!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) thead th{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-period-table,.lcc-cm-period-table,.spares-period-table,.lcc-pm-categories,.lcc-cm-categories,.lcc-pm-stages,.lcc-cm-stages,.lcc-pm-sensitivity,.lcc-cm-sensitivity,.spares-criticality) th{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-period-table,.lcc-cm-period-table,.spares-period-table,.lcc-pm-categories,.lcc-cm-categories,.lcc-pm-stages,.lcc-cm-stages,.lcc-pm-sensitivity,.lcc-cm-sensitivity,.spares-criticality) td{border-color:#414141!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-period-table,.lcc-cm-period-table,.spares-period-table,.lcc-pm-categories,.lcc-cm-categories,.lcc-pm-stages,.lcc-cm-stages,.lcc-pm-sensitivity,.lcc-cm-sensitivity,.spares-criticality) h3{background:#2a2a2a!important;border-color:#454545!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-result-card,.lcc-cm-result-card,.spares-result-card).primary{background:#2e2e2c!important;border-color:#4a4a46!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-result-card,.lcc-cm-result-card,.spares-result-card) :is(span,small){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-notice,.lcc-cm-notice,.spares-notice){background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-task-toggle,.lcc-cm-task-toggle,.spares-task-toggle){background:#2e2e2c!important;border-color:#4a4a46!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-task-toggle,.lcc-cm-task-toggle,.spares-task-toggle):hover{background:#3d3d3d!important;border-color:#565656!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-add-row,.lcc-cm-add-row,.spares-add-row){border-color:#4d4d4d!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-add-row,.lcc-cm-add-row,.spares-add-row):hover{background:#333330!important;border-color:#4a4a46!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-inline-field,.lcc-cm-inline-field,.spares-inline-field){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-task-editor,.lcc-cm-task-editor,.spares-task-editor) :is(legend,label){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-empty,.lcc-cm-empty,.spares-empty){border-color:#4d4d4d!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-empty,.lcc-cm-empty,.spares-empty) strong{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.lcc-pm-statusbar,.lcc-cm-statusbar,.spares-statusbar){background:#202020!important;border-color:#414141!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .lcc-module-choice{background:#242424!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .lcc-choice-grid>a{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .lcc-choice-grid>a:hover{border-color:#4a4a46!important;background:#332823!important}
+
+/* Secondary and design-system buttons. */
+.app-layout .secondary-button{background:#f2f1ee!important;border-color:#d8d6d2!important;color:#3a3833!important}
+.app-layout .secondary-button:hover{background:#e9e7e3!important;border-color:#c9c6c1!important;color:#252421!important}
+html[data-theme="dark"] .app-layout .secondary-button{background:#333!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .secondary-button:hover{background:#3d3d3d!important;border-color:#5a5a5a!important;color:#fff!important}
+.app-layout [data-slot="button"][data-variant="default"]{background:#1c1c1c!important;border-color:#1c1c1c!important;color:#fff!important}
+.app-layout [data-slot="button"][data-variant="default"]:hover:not(:disabled){background:#000000!important;border-color:#000000!important}
+html[data-theme="dark"] .app-layout [data-slot="button"][data-variant="default"]{background:#f2eee8!important;border-color:#f2eee8!important;color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout [data-slot="button"][data-variant="default"]:hover:not(:disabled){background:#ffffff!important;border-color:#ffffff!important}
+html[data-theme="dark"] .app-layout [data-slot="button"][data-variant="outline"]{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout [data-slot="button"][data-variant="secondary"]{background:#333!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout [data-slot="button"][data-variant="ghost"]{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout [data-slot="button"]:focus-visible{box-shadow:0 0 0 3px var(--ds-focus)!important}
+
+/* Focus rings follow the clay accent rather than the legacy cyan. */
+.app-layout .page-content :is(input,select,textarea):focus{border-color:var(--ds-accent)!important;box-shadow:0 0 0 2px var(--ds-focus)!important}
+
+/* Last cool-grey labels: worksheet legends, zoom controls and formula notes. */
+.app-layout .page-content :is(.fmeca-item-actions,.fmeca-row-delete,.fmeca-risk-legend,.risk-intolerable,.risk-undesirable,.risk-tolerable,.risk-negligible,.register-matches){color:#76716a!important}
+.app-layout .page-content .fmeca-sheet thead th span{color:#55524c!important}
+.app-layout .page-content .zoom-control :is(button,b,span){color:#5c5852!important}
+.app-layout .page-content .zoom-control button:hover{background:#e9e7e3!important;color:#252421!important}
+.app-layout .page-content .library-section-title span{color:#76716a!important}
+.app-layout .page-content .weibull-formula-grid>div{border-color:#deddda!important}
+.app-layout .page-content .weibull-formula-grid :is(b,strong){color:#3a3833!important}
+.app-layout .page-content .weibull-formula-grid p{color:#76716a!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-item-actions,.fmeca-row-delete,.fmeca-risk-legend,.risk-intolerable,.risk-undesirable,.risk-tolerable,.risk-negligible,.register-matches){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-sheet thead th span{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .zoom-control :is(button,b,span){color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .zoom-control button:hover{background:#333!important;color:#fff!important}
+html[data-theme="dark"] .app-layout .page-content .library-section-title span{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-formula-grid>div{border-color:#414141!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-formula-grid :is(b,strong),html[data-theme="dark"] .app-layout .page-content :is(.weibull-material-sheet-head,.weibull-material-head) :is(b,strong){color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-formula-grid p{color:#b5afa7!important}
+.app-layout .page-content .fmeca-item-meta :is(span,small):not(.fmeca-worst){color:#76716a!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-item-meta :is(span,small):not(.fmeca-worst){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.sev-S1{background:#3a2222!important;color:#f0a0a0!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.sev-S2{background:#3a2c18!important;color:#e8b06a!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.sev-S3{background:#332e18!important;color:#e0c477!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.sev-S4{background:#1e3328!important;color:#7dd3ae!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.sev-S5{background:#1e2c38!important;color:#8fc2ee!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.risk-intolerable{background:#3a2222!important;color:#f0a0a0!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.risk-undesirable{background:#3a2c18!important;color:#e8b06a!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.risk-tolerable{background:#332e18!important;color:#e0c477!important}
+html[data-theme="dark"] .app-layout .page-content .fmeca-worst.risk-negligible{background:#1e3328!important;color:#7dd3ae!important}
+
+/* The light spreadsheet keeps the same neutral language as the dark one. */
+html:not([data-theme="dark"]) .app-layout .page-content .register-table thead th{background:#f2f1ee!important;border-color:#deddda!important;color:#5c5852!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table thead th .th-label{color:#5c5852!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table tbody td{border-color:#e3e1dd!important;background:#fff!important;color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table tbody tr:nth-child(even) td{background:#f8f7f5!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table tbody tr:hover td{background:#f4f3f0!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table tbody tr.selected td{background:#efece6!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table tbody tr.selected td:first-child{box-shadow:inset 3px 0 #1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table td.computed span{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table .col-resizer::after{background:#c9c6c1!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table .col-resizer:hover::after{background:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-table select.register-state{background:#f7f6f3!important;border-color:#d8d6d2!important;color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-search{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-filter{background:#f2f1ee!important;border-color:#deddda!important;color:#5c5852!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-filter:hover,html:not([data-theme="dark"]) .app-layout .page-content .register-filter.active{background:#f1f1ef!important;border-color:#dcdcd8!important;color:#000000!important;box-shadow:none!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-menu{background:#fff!important;border-color:#c9c6c1!important;box-shadow:0 10px 26px rgba(60,50,40,.16)!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-menu :is(strong,small){color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-menu :is(select,input){background:#fff!important;border-color:#d8d6d2!important;color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-menu button{color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-menu button:hover{background:#f1f1ef!important;color:#000000!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-actions button{background:#f2f1ee!important;color:#000000!important}
+html:not([data-theme="dark"]) .app-layout .register-filter-values{border-color:#deddda!important}
+
+/* Light-theme module labels and library accents. */
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-sheet thead th{color:#55524c!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.fmeca-method-note,.mil217f-method-note) summary{color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content .library-card{color:#3a3833!important;border-left-color:#dcdcd8!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-head strong{color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-head span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-panel-head,.lcc-cm-panel-head,.spares-panel-head) strong{color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-panel-head,.lcc-cm-panel-head,.spares-panel-head) span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-add-row,.lcc-cm-add-row,.spares-add-row){color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-add-row,.lcc-cm-add-row,.spares-add-row) :is(span,small){color:inherit!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-sheet-head{color:#3a3833!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-sheet-head :is(b,strong){color:#3a3833!important}
+
+/* S5 is the lowest severity tier; it reads as neutral rather than blue. */
+.app-layout .page-content .sev-S5{--sev:#6b6660;--sev-bg:#f2f1ee}
+.app-layout .page-content .fmeca-matrix tr.sev-S5 th,.app-layout .page-content .fmeca-mini-table tr.sev-S5 td:first-child,.app-layout .page-content .fmeca-sheet select.sev-S5{color:#5c5852!important}
+html[data-theme="dark"] .app-layout .page-content .sev-S5{--sev:#b5afa7;--sev-bg:#333}
+html[data-theme="dark"] .app-layout .page-content .fmeca-matrix tr.sev-S5 th,html[data-theme="dark"] .app-layout .page-content .fmeca-mini-table tr.sev-S5 td:first-child{color:#b5afa7!important}
+
+/* Native controls: sliders, checks and option lists must not fall back to the
+   browser's blue accent. */
+.app-layout :is(input[type="range"],input[type="checkbox"],input[type="radio"]){accent-color:#1c1c1c!important}
+.app-layout select option{background:#fff;color:#3a3833}
+html[data-theme="dark"] .app-layout :is(input[type="range"],input[type="checkbox"],input[type="radio"]){accent-color:#f2eee8!important}
+html[data-theme="dark"] .app-layout select option{background:#242424;color:#f2eee8}
+
+/* ==========================================================================
+   Readability and fit
+   --------------------------------------------------------------------------
+   The module stylesheets were authored for very dense desktop grids; many
+   labels sit between 6px and 11px.  These rules establish a readable floor
+   for the signed-in workspace and let toolbars wrap instead of clipping
+   their last controls.
+   ========================================================================== */
+
+/* Token scale: worksheets, toolbars and supporting copy. */
+.app-layout{
+  --ui-size:15px;
+  --table-header-size:13px;
+  --table-cell-size:14px;
+  --control-size:13px;
+  --supporting-size:12px;
+}
+
+/* Body copy in the page header and worksheet area. */
+.app-layout :is(.page-header,.page-content){font-size:15px!important}
+.app-layout :is(.page-header,.page-content) :is(p,li,label,button,summary,code,dt,dd,figcaption,legend){font-size:max(13px,1em)!important}
+.app-layout :is(.page-header,.page-content) :is(input,select,textarea,option){font-size:max(13px,1em)!important}
+.app-layout :is(.page-header,.page-content) :is(span,strong,b,em,i,time,abbr):not(:is(h1,h2,h3,h4,h5,h6) *){font-size:max(12px,1em)!important}
+.app-layout :is(.page-header,.page-content) small:not(:is(h1,h2,h3,h4,h5,h6) *){font-size:max(11.5px,.8em)!important}
+.app-layout .page-header .eyebrow{font-size:12px!important}
+.app-layout .page-header h1{font-size:26px!important}
+
+/* Keep display numbers and KPI values larger than their labels. */
+.app-layout .page-header .header-kpi > strong{font-size:20px!important}
+.app-layout .page-header .header-kpi > strong small{font-size:11px!important}
+.app-layout .page-header .header-kpi-name{font-size:11px!important}
+.app-layout .page-content :is([class*="result-card"],.system-result,.availability-row) :is(strong,b,dd){font-size:max(17px,1.3em)!important}
+.app-layout .page-content :is(.fmeca-result-card,.mil217f-result-card,.weibull-result-card) span{font-size:max(11.5px,.8em)!important}
+
+/* Main worksheet grids. */
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) td{font-size:14px!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) th{font-size:13px!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) thead th{white-space:normal!important;line-height:1.25!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) thead th .th-label{white-space:normal!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) :is(th,td){height:auto!important;min-height:42px;padding:8px 9px!important;line-height:1.35!important;vertical-align:middle!important;box-sizing:border-box}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) thead th{min-height:46px;padding:10px 9px!important;line-height:1.3!important;vertical-align:middle!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody td{overflow:visible!important;text-overflow:clip!important}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.mil217f-parts-table,.weibull-data-table,.weibull-material-table,.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) tbody td > :is(input,select,textarea){box-sizing:border-box;min-height:32px;height:32px!important;padding:5px 7px!important;line-height:1.25!important;vertical-align:middle}
+.app-layout .page-content :is(.fmeca-matrix,.fmeca-mini-table,.mil217f-mini-table,.weibull-table-card,.rbd-reference,.system-result) :is(td,th,dd,dt){font-size:max(12px,1em)!important}
+
+/* Toolbars wrap rather than clip their right-hand controls. */
+.app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar){
+  flex-wrap:wrap!important;
+  justify-content:flex-start!important;
+  overflow:visible!important;
+  white-space:normal!important;
+  row-gap:6px!important;
+  height:auto!important;
+  min-height:0!important;
+}
+.app-layout .page-content .fmeca-toolrow{flex-wrap:wrap!important;gap:8px!important}
+.app-layout .page-content .fmeca-toolrow-note{flex:1 1 100%!important;margin-left:0!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.45!important}
+
+/* ==========================================================================
+   Files workspace (the "Files" nav item) and module placeholders
+   --------------------------------------------------------------------------
+   The file browser and the RCIL/SCIL placeholders still carry the legacy
+   navy chrome.  These rules bring them onto the same charcoal/clay surface
+   as the analysis modules, in both themes.
+   ========================================================================== */
+
+/* Files: dark chrome. */
+html[data-theme="dark"] .app-layout .page-content :is(.fb-status,.fb-navigation-row,.fb-toolbar,.fb-commandbar,.fb-sidebar,.fb-main,.fb-folder-band,.fb-scroll,.fb-preview,.fb-row){background:#242424!important;border-color:#454545!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .page-content .fb-status{background:#2a2a2a!important;border-top-color:#454545!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.file-manager-search,.fb-address){background:#202020!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .file-manager-search input{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .file-manager-search input::placeholder{color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content .file-manager-search svg{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-crumb{background:transparent!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .fb-crumb:hover{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-crumb-current{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-crumb-sep{color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link svg{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link em{background:#333!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link:hover{background:#303030!important;border-color:#4d4d4d!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link.active{background:#333330!important;border-color:#4a4a46!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link.active svg{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link.active em{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-folder-band{background:#2a2a2a!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .fb-band-icon{background:#333!important;color:#f2eee8!important;box-shadow:inset 0 0 0 1px #4d4d4d!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fb-band-icon.folder,.fb-band-icon.project){background:#3a2c18!important;color:#e0b45c!important;box-shadow:inset 0 0 0 1px #4a3d22!important}
+html[data-theme="dark"] .app-layout .page-content .fb-band-icon.recent{background:#333!important;color:#d9d3ca!important;box-shadow:inset 0 0 0 1px #4d4d4d!important}
+html[data-theme="dark"] .app-layout .page-content .fb-band-icon.search{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-band-text h2{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-band-text p{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-chip{background:#333!important;border-color:#4d4d4d!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-chip b{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .fb-type-pill{background:#333!important;border-color:#4d4d4d!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-commandbar > button:first-of-type{background:#333330!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-commandbar > button:first-of-type svg{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .fb-commandbar > button svg{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content [data-slot="empty-media"][data-variant="icon"]{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content [data-slot="empty-title"]{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content [data-slot="empty-description"]{color:#b5afa7!important}
+
+/* Files: light chrome. */
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar > button:first-of-type{background:#f1f1ef!important;color:#000000!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar > button:first-of-type svg{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar > button svg{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-sidebar .fb-side-link.active{background:#f6e6df!important;border-color:#dcdcd8!important;color:#000000!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-sidebar .fb-side-link.active::before{background:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-sidebar .fb-side-link.active svg{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-sidebar .fb-side-link.active em{background:#fff!important;color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-band-icon{background:#f2f1ee!important;color:#1c1c1c!important;box-shadow:inset 0 0 0 1px #deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.fb-band-icon.folder,.fb-band-icon.project){background:#fbf3df!important;color:#b27a17!important;box-shadow:inset 0 0 0 1px #eeddb6!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-band-icon.recent{background:#f2f1ee!important;color:#76716a!important;box-shadow:inset 0 0 0 1px #deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-band-icon.search{background:#f1f1ef!important;color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content [data-slot="empty-media"][data-variant="icon"]{background:#f2f1ee!important;color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content [data-slot="empty-title"]{color:#252421!important}
+html:not([data-theme="dark"]) .app-layout .page-content [data-slot="empty-description"]{color:#76716a!important}
+
+/* RCIL / SCIL placeholders and the LCC chooser. */
+.app-layout .page-content .under-development-module{background:#f7f7f5!important;color:#302f2b!important}
+.app-layout .page-content .under-development-icon{background:#f2f1ee!important;color:#1c1c1c!important}
+.app-layout .page-content .under-development-module p,.app-layout .page-content .under-development-module > span{color:#76716a!important}
+html[data-theme="dark"] .app-layout .page-content .under-development-module{background:#1e1e1e!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .under-development-icon{background:#333!important;color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .under-development-module p,html[data-theme="dark"] .app-layout .page-content .under-development-module > span{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .lcc-module-choice{background:#242424!important;border-color:#454545!important}
+html[data-theme="dark"] .app-layout .page-content .lcc-choice-grid>a{background:#2a2a2a!important;border-color:#4d4d4d!important;color:#eee9e2!important}
+html[data-theme="dark"] .app-layout .page-content .lcc-choice-grid>a:hover{border-color:#4a4a46!important}
+html[data-theme="dark"] .app-layout .page-content .lcc-choice-grid>a span{color:#f2eee8!important}
+html:not([data-theme="dark"]) .app-layout .page-content .lcc-choice-grid>a span{color:#1c1c1c!important}
+
+/* Header KPIs get their own row, so long values and labels are never clipped. */
+.app-layout .page-header{flex-wrap:nowrap!important;gap:16px!important;min-width:0!important}
+.app-layout .page-header > div:first-child{order:1!important;flex:0 1 auto!important;min-width:0!important}
+.app-layout .page-header .page-kpis{order:2!important;flex:1 1 auto!important;min-width:0!important;justify-content:flex-end!important;overflow:hidden!important}
+.app-layout .page-header .page-actions{order:3!important;flex:0 0 auto!important;margin-left:0!important}
+.app-layout .page-header .header-kpis{max-width:100%!important;overflow-x:auto!important;scrollbar-width:thin!important}
+.app-layout .page-header .header-kpi{flex:0 0 auto!important;min-width:max-content!important}
+.app-layout .page-header .header-kpi > strong{overflow:visible!important}
+
+/* Dark "Model checks" / "Worksheet checks" callouts were still cream. */
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-warnings,.mil217f-warnings){background:#2a2a2a!important;border-color:#4d4d4d!important;color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-warnings,.mil217f-warnings) :is(strong,b){color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-warnings,.mil217f-warnings) :is(li,p,span){color:#ddd8d1!important}
+
+/* Files active place marker. */
+html[data-theme="dark"] .app-layout .page-content .fb-sidebar .fb-side-link.active::before{background:#f2eee8!important}
+
+/* Light-theme ink and supporting text: warm neutrals instead of slate/navy. */
+html:not([data-theme="dark"]) .app-layout{
+  --ds-ink:#2b2a26;
+  --ds-ink-soft:#3f3c36;
+  --ds-muted:#76716a;
+  --ds-faint:#969089;
+}
+
+/* Remaining dark-mode icon and label accents. */
+html[data-theme="dark"] .app-layout .page-content .register-toolbar .register-add svg{color:#fff!important}
+html[data-theme="dark"] .app-layout .page-content :is(.register-search,.library-search) svg{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .fb-side-title{color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-sheet-head span{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content .weibull-material-head span{color:#b5afa7!important}
+
+/* Profile page dark chrome. */
+html[data-theme="dark"] .app-layout .page-content .profile-card{background:#242424!important;border-color:#454545!important;box-shadow:none!important}
+html[data-theme="dark"] .app-layout .page-content .profile-card h2{color:#f2eee8!important}
+html[data-theme="dark"] .app-layout .page-content :is(.profile-identity>p,.profile-intro){color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content :is(.profile-identity>small,.profile-hint){color:#969089!important}
+html[data-theme="dark"] .app-layout .page-content .profile-form label{color:#ddd8d1!important}
+html[data-theme="dark"] .app-layout .page-content .profile-form input[readonly]{background:#202020!important;color:#b5afa7!important}
+html[data-theme="dark"] .app-layout .page-content .avatar-stock-option{background:#2a2a2a!important}
+html[data-theme="dark"] .app-layout .page-content .avatar-stock-option[data-active="true"]{border-color:#f2eee8!important;box-shadow:0 0 0 3px rgba(255,255,255,.2)!important}
+html[data-theme="dark"] .app-layout .page-content .avatar-stock legend{color:#b5afa7!important}
+
+/* --------------------------------------------------------------------------
+   Light theme: retire the legacy navy/slate/teal ink that still ships in the
+   module stylesheets.  Warm neutrals keep the light surface calm and match
+   the clay accent used elsewhere.
+   -------------------------------------------------------------------------- */
+
+/* Form controls across every worksheet. */
+html:not([data-theme="dark"]) .app-layout .page-content :is(input,select,textarea){color:#2b2a26!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(input,select,textarea)::placeholder{color:#8a857d!important}
+
+/* KPI emphasis. */
+html:not([data-theme="dark"]) .app-layout .page-header .header-kpi > strong em{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-header .header-kpi > strong b{color:#8a857d!important}
+
+/* Files chrome. */
+html:not([data-theme="dark"]) .app-layout .page-content .fb-navigation-row .fb-nav button{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-navigation-row .fb-nav button:hover:not(:disabled){background:#f0efec!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-navigation-row .fb-address{border-color:#deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-navigation-row .file-manager-search{border-color:#deddda!important;border-bottom-color:#c9c5bd!important;background:#fff!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-navigation-row .file-manager-search:focus-within{border-color:#1c1c1c!important;border-bottom-color:#1c1c1c!important;box-shadow:0 0 0 1px rgba(28,28,28,.12)!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar::before{background:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar > button{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fb-commandbar > button svg{color:#76716a!important}
+
+/* Data Register. */
+html:not([data-theme="dark"]) .app-layout .page-content .register-toolbar .register-add svg{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .register-search svg{color:#8a857d!important}
+
+/* RBD / FTA component library. */
+html:not([data-theme="dark"]) .app-layout .page-content :is(.library-search,.register-search) svg{color:#8a857d!important}
+html:not([data-theme="dark"]) .app-layout .page-content .library-card{border-color:#deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content .library-card small{color:#76716a!important}
+
+/* Weibull. */
+html:not([data-theme="dark"]) .app-layout .page-content :is(.weibull-material-sheet,.weibull-formula-reference,.weibull-table-card){border-color:#deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-head{border-bottom-color:#deddda!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-sheet-head{border-bottom-color:#deddda!important;background:#f2f1ee!important;color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-material-sheet-head span{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-row-delete{color:#8a857d!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-table-card th{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .weibull-panel-head > div > span{color:#76716a!important}
+
+/* MIL-STD-217F. */
+html:not([data-theme="dark"]) .app-layout .page-content .mil217f-panel-head > div > span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .mil217f-input-footer p{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .mil217f-result-card span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .mil217f-mini-table th{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .mil217f-mini-table td{color:#3f3c36!important}
+
+/* FMECA. */
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-item-meta > span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-mode-tag{background:#f2f1ee!important;color:#6b665f!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-matrix thead th{background:#f4f3f0!important;color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-mini-table th{background:#f4f3f0!important;color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-mini-table td{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-result-card span{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-toolrow-note{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-item-actions button{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-item-actions button svg{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-item-actions button:hover{color:#1c1c1c!important}
+html:not([data-theme="dark"]) .app-layout .page-content .fmeca-item-actions button:hover svg{color:#1c1c1c!important}
+
+/* LCC-PM / LCC-CM / Spare Parts. */
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-add-row,.lcc-cm-add-row,.spares-add-row){border-color:#deddda!important;color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-task-toggle,.lcc-cm-task-toggle,.spares-task-toggle){color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) th{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-data-table,.lcc-cm-data-table,.spares-data-table) td{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-results-panel,.lcc-cm-results-panel,.spares-results-panel) h3{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-results-panel,.lcc-cm-results-panel,.spares-results-panel) .resizable-table th{color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content :is(.lcc-pm-results-panel,.lcc-cm-results-panel,.spares-results-panel) .resizable-table td{color:#3f3c36!important}
+html:not([data-theme="dark"]) .app-layout .page-content .resizable-table :is(.table-column-resizer,.table-row-resizer){color:#b5afa7!important}
+
+/* Profile. */
+html:not([data-theme="dark"]) .app-layout .page-content .profile-form input{border-color:#deddda!important;color:#2b2a26!important}
+html:not([data-theme="dark"]) .app-layout .page-content .profile-form input[readonly]{background:#f4f3f0!important;color:#76716a!important}
+html:not([data-theme="dark"]) .app-layout .page-content .avatar-stock legend{color:#76716a!important}
+
+/* --------------------------------------------------------------------------
+   Loading scaffold
+   --------------------------------------------------------------------------
+   The boot shell kept the old navy rail and a 236 px sidebar on phones. Warm
+   it to the workspace palette and collapse it to the same 64 px rail the live
+   layout uses below 760 px.
+   -------------------------------------------------------------------------- */
+.app-loading-shell{background:#f7f7f5!important}
+.app-loading-shell aside{background:#fff!important}
+.app-loading-shell aside [data-slot="skeleton"]{background:#ece9e4!important}
+.app-loading-shell main>[data-slot="skeleton"]{background:#e3e0db!important}
+.app-loading-shell main>div [data-slot="skeleton"]{background:#ece9e4!important}
+html[data-theme="dark"] .app-loading-shell{background:#191919!important}
+html[data-theme="dark"] .app-loading-shell aside{background:#1e1e1e!important}
+html[data-theme="dark"] .app-loading-shell aside [data-slot="skeleton"]{background:#333!important}
+html[data-theme="dark"] .app-loading-shell main>[data-slot="skeleton"]{background:#333!important}
+html[data-theme="dark"] .app-loading-shell main>div [data-slot="skeleton"]{background:#2a2a2a!important}
+@media(max-width:760px){
+  .app-loading-shell{grid-template-columns:64px minmax(0,1fr)!important}
+  .app-loading-shell aside{padding:18px 8px!important}
+  .app-loading-shell aside [data-slot="skeleton"]{height:30px!important;margin-bottom:11px!important;border-radius:6px!important}
+  .app-loading-shell aside [data-slot="skeleton"]:first-child{height:34px!important;margin-bottom:26px!important}
+  .app-loading-shell main{padding:16px 14px!important}
+  .app-loading-shell main>div{grid-template-columns:1fr!important;gap:10px!important;margin-top:20px!important}
+  .app-loading-shell main>div [data-slot="skeleton"]{height:96px!important}
+}
+
+/* --------------------------------------------------------------------------
+   Phone workbench layout
+   --------------------------------------------------------------------------
+   Below 760 px every module toolbar wraps so no control is hidden. The shells
+   used to keep a fixed 44 px toolbar row, so a wrapped toolbar painted over
+   the panel beneath it. The first row is now sized to its content, and the
+   panes may shrink instead of forcing the module wider than the phone.
+   -------------------------------------------------------------------------- */
+/* The module shells are single-column grids, but an implicit `auto` column
+   grows to the widest child (a long toolbar field or table) and then clips.
+   Pin the column to the shell width so every pane can shrink and scroll
+   internally instead. */
+.app-layout .page-content > :is(.workbench,.register-workbench,.fmeca-workbench,.mil217f-workbench,.weibull-workbench,.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench){grid-template-columns:minmax(0,1fr)!important}
+
+/* The first (toolbar) row grows to the height of a wrapped toolbar at every
+   width. The shells used to pin it to 44 px, so wherever a toolbar wrapped its
+   second row painted over the panel beneath it. */
+.app-layout .page-content > :is(.workbench,.fmeca-workbench,.mil217f-workbench,.weibull-workbench){grid-template-rows:auto minmax(0,1fr)!important}
+.app-layout .page-content > .register-workbench{grid-template-rows:auto minmax(0,1fr) 30px!important}
+.app-layout .page-content > :is(.fmeca-workbench,.mil217f-workbench,.weibull-workbench):has(:is(.fmeca-statusbar,.mil217f-statusbar,.weibull-statusbar)){grid-template-rows:auto 26px minmax(0,1fr)!important}
+
+/* Under 1200 px the module panels are already fluid and each table owns its
+   own scrollbar, so the shell minimum widths only create a sideways-scrolling
+   workspace on tablets and small laptops. Drop them there. */
+@media (max-width: 1200px) {
+  .main-area > .page-content > :is(.workbench,.register-workbench,.weibull-workbench,.mil217f-workbench,.fmeca-workbench,.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench){
+    --wb-min-width:0px!important;
+    min-width:0!important;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-layout .page-content > :is(.workbench,.fmeca-workbench,.mil217f-workbench,.register-workbench){
+    grid-template-columns:minmax(0,1fr)!important;
+    min-width:0!important;
+    max-width:100%!important;
+  }
+  .app-layout .page-content > .register-workbench{grid-template-rows:auto minmax(280px,60vh) 30px!important}
+  .app-layout .page-content > :is(.weibull-workbench,.lcc-pm-workbench,.lcc-cm-workbench,.spares-workbench){min-width:0!important;max-width:100%!important}
+
+  /* Toolbar controls shrink into the wrapped row instead of forcing the whole
+     workbench wider than the phone. */
+  .app-layout .page-content :is(.register-toolbar,.workbench-toolbar,.fmeca-toolbar,.mil217f-toolbar,.weibull-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) > *{min-width:0!important;max-width:100%!important}
+  .app-layout .page-content :is(.mil217f-inline-field,.weibull-inline-field,.lcc-pm-inline-field,.lcc-cm-inline-field,.spares-inline-field){min-width:0!important;max-width:100%!important}
+  .app-layout .page-content :is(.mil217f-inline-field,.weibull-inline-field,.lcc-pm-inline-field,.lcc-cm-inline-field,.spares-inline-field) :is(select,input){min-width:0!important;max-width:100%!important;flex:1 1 auto!important;width:auto!important}
+
+  /* The diagram owns its own panning; the shell should not need a sideways
+     scroll to reach the canvas. */
+  .app-layout .page-content .workbench .workbench-body{grid-template-columns:minmax(0,1fr)!important}
+
+  /* Comfortable touch targets for controls that were 17-30 px tall. */
+  .app-layout .topbar .account-trigger{min-width:36px!important;min-height:36px!important}
+  .app-layout .document-path :is(a,span){display:inline-flex!important;align-items:center!important;min-height:30px!important}
+  .app-layout .page-content .zoom-control button{width:30px!important;height:30px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+  .app-layout .page-content .zoom-control input[type="range"]{height:24px!important}
+  .app-layout .page-content .register-filter{width:28px!important;height:28px!important}
+  .app-layout .page-content :is(.weibull-toolbar,.fmeca-toolbar,.mil217f-toolbar,.register-toolbar,.workbench-toolbar,.lcc-pm-toolbar,.lcc-cm-toolbar,.spares-toolbar) :is(button,select,input:not([type="checkbox"]):not([type="radio"])){min-height:32px!important}
+  .app-layout .page-content :is(.mil217f-button,.lcc-pm-button,.lcc-cm-button,.spares-button,.weibull-button,.fmeca-button,.mil217f-head-actions button,.register-search input){min-height:32px!important}
+  .app-layout .page-content :is(.file-manager-toolbar,.fb-commandbar) :is(button,input:not([type="checkbox"]):not([type="radio"])){min-height:32px!important}
+  .app-layout .page-content .fb-crumb{min-height:32px!important}
+
+  /* FMECA: let the worksheet flow in the page. Keeping the fixed shell height
+     squeezed the failure-mode table to a couple of pixels once the KPI cards
+     wrapped onto extra rows. */
+  .app-layout .page-content > .fmeca-workbench{height:auto!important;min-height:0!important;overflow:visible!important}
+  .app-layout .page-content .fmeca-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important}
+  .app-layout .page-content .fmeca-main{overflow:visible!important;min-width:0!important}
+  .app-layout .page-content .fmeca-sheet-scroll{min-width:0!important;max-width:100%!important}
+  .app-layout .page-content .fmeca-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .app-layout .page-content .fmeca-result-card strong{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+  .app-layout .page-content .fmeca-sheet-scroll{height:340px!important;flex:none!important}
+  .app-layout .page-content .fmeca-side{max-height:none!important}
+
+  /* MIL-HDBK-217F: the parts panel and the results panel stack in the page so
+     neither is compressed into the other. Headings grow with their copy. */
+  .app-layout .page-content > .mil217f-workbench{height:auto!important;min-height:0!important;overflow:visible!important}
+  .app-layout .page-content .mil217f-layout{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important}
+  .app-layout .page-content .mil217f-main{min-width:0!important}
+  .app-layout .page-content .mil217f-parts-panel{max-height:none!important;grid-template-rows:auto 240px auto!important}
+  .app-layout .page-content .mil217f-panel-head{height:auto!important;min-height:44px!important;padding-block:8px!important}
+  .app-layout .page-content .mil217f-main{overflow:visible!important}
+
+  /* Weibull material heading stacks instead of squeezing into two narrow
+     columns. */
+  .app-layout .page-content .weibull-material-head{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important}
+  .app-layout .page-content .weibull-material-horizon{text-align:left!important}
+}
+/* Shared shadcnblocks/data-table1 presentation for application data tables.
+   Keep the existing table markup and behavior (filters, inline editing,
+   selection and resizing) while giving every primary table the same UI. */
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table){
+  border-collapse:separate;
+  border-spacing:0;
+  background:var(--panel,#fff);
+  color:var(--ink,#15243a);
+}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table) thead th{
+  background:#f8fafc;
+  color:#526276;
+  font-weight:600;
+  border-bottom:1px solid #e2e8f0;
+}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table) tbody tr{
+  transition:background-color .14s ease;
+}
+.app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table) tbody tr:hover td{
+  background:#f8fafc;
+}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table) thead th{
+  background:#182434;
+  color:#c4d2e0;
+  border-bottom-color:#2c3d53;
+}
+html[data-theme="dark"] .app-layout .page-content :is(.register-table,.fmeca-sheet,.fmeca-matrix,.fmeca-mini-table,.mil217f-parts-table,.mil217f-mini-table,.weibull-material-table,.weibull-data-table,.lcc-pm-data-table,.lcc-pm-task-table,.lcc-cm-data-table,.spares-data-table,.file-preview-table) tbody tr:hover td{background:#1b2839}
+
+/* ---------------------------------------------------------------------------
+   Monochrome accent — paper buttons on carbon need ink content.
+   --------------------------------------------------------------------------- */
+html[data-theme="dark"] .app-layout :is(.primary-button,.login-button,[data-slot="button"][data-variant="default"],.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.register-add){color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout :is(.primary-button,.login-button,[data-slot="button"][data-variant="default"],.wb-action.straight,.wb-action.elbow,.wb-action.run,.wb-action.clear,.wb-action.reset,.register-add) svg{color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary,html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button.active{color:#1c1c1c!important}
+html[data-theme="dark"] .app-layout .page-content :is(.fmeca-button,.mil217f-button,.weibull-button,.spares-button,.lcc-pm-button,.lcc-cm-button).primary svg,html[data-theme="dark"] .app-layout .page-content :is(.fmeca-mode-group,.mil217f-method-group,.weibull-method-group) button.active svg{color:#1c1c1c!important}
+html:not([data-theme="dark"]) ::selection{background:#1c1c1c;color:#fff}
+html[data-theme="dark"] ::selection{background:#e8e3db;color:#1c1c1c}

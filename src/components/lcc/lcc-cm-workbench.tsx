@@ -20,6 +20,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
 
 const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "day", label: "1 day" },
@@ -62,6 +63,9 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
+  const [tableQuery, setTableQuery] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
+  const [modeFilter, setModeFilter] = useState("");
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [periodKey, setPeriodKey] = useState<LccPeriodKey>("year");
@@ -242,6 +246,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
     setNotice(`Saved to ${path}.`);
   }
 
+  const visibleAssets = record.assets.filter(asset => `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || asset.tag === tagFilter) && (!modeFilter || asset.worksheet?.failureMode === modeFilter));
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled LCC-CM";
 
@@ -254,7 +259,12 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function formatCurrency(value: number) {
-    return formatValue(value);
+    if (!Number.isFinite(value)) return "—";
+    /* Currency is never shown in scientific notation: whole euros once the
+       value reaches seven figures, cents below that. */
+    return Math.abs(value) >= 1e6
+      ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
+      : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
 
   return (
@@ -263,9 +273,9 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
         ariaLabel="Corrective maintenance life cycle cost headline results"
         metrics={[
           { symbol: "NPV", name: "Total life cycle cost", value: formatCurrency(analysis.selected.npv), primary: true },
-          { symbol: "°C", name: "Undiscounted total", value: formatCurrency(analysis.selected.undiscounted), primary: true },
+          { symbol: "ΣC", name: "Undiscounted total", value: formatCurrency(analysis.selected.undiscounted), primary: true },
           { symbol: "EAC", name: "Equivalent annual cost", value: formatCurrency(analysis.selected.eac), unit: "/yr" },
-          { symbol: "c/h", name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
+          { symbol: "€/h", name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
         ]}
       />}
       <header className="lcc-cm-toolbar">
@@ -331,7 +341,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
         <aside className="lcc-cm-input-panel">
           <div className="lcc-cm-panel-head">
             <div><strong>Corrective-maintenance register</strong><span>One Excel-style line per part; Quantity is entered once and drives all calculations.</span></div>
-            <button type="button" className="lcc-cm-button small" onClick={importRegister} disabled={registerLoading}>
+            <label className="module-table-filter"><span>Filter assets</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag or description"/></label><button type="button" className="lcc-cm-button small" onClick={importRegister} disabled={registerLoading}>
               <Icons.table/><span>{registerLoading ? "Loading…" : "Import"}</span>
             </button>
           </div>
@@ -365,10 +375,10 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
               </colgroup>
               <thead>
                 <tr>
-                  <th>P/N</th>
+                  <th><ExcelColumnFilter label="P/N" values={record.assets.map(asset => asset.tag)} value={tagFilter} onChange={setTagFilter}/></th>
                   <th>Description</th>
                   <th>Quantity</th>
-                  <th>Failure mode</th>
+                  <th><ExcelColumnFilter label="Failure mode" values={record.assets.map(asset => asset.worksheet?.failureMode)} value={modeFilter} onChange={setModeFilter}/></th>
                   <th>Failure rate (FPMH)</th>
                   <th>MTBF (h)</th>
                   <th>Duty cycle (%)</th>
@@ -391,14 +401,14 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                 </tr>
               </thead>
               <tbody>
-                {record.assets.map(asset => (
+                {visibleAssets.map(asset => (
                   <Fragment key={asset.id}>
                     <tr>
                       <td>{asset.tag}</td>
                       <td><input type="text" value={asset.description} onChange={event => updateAsset(asset.id, { description: event.target.value })} aria-label={`Description for ${asset.tag}`}/></td>
                       <td><input type="number" min="1" step="1" value={String(asset.qty)} onChange={event => updateAsset(asset.id, { qty: numberValue(event.target.value, 1) })} aria-label={`Quantity for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.failureMode ?? ""} onChange={event => updateWorksheet(asset.id, { failureMode: event.target.value })} aria-label={`Failure mode for ${asset.tag}`}/></td>
-                      <td><input type="number" min="0" step="0.01" value={String(asset.lambda * 1_000_000)} onChange={event => updateAsset(asset.id, { lambda: numberValue(event.target.value) / 1_000_000 })} aria-label={`Failure rate in FPMH for ${asset.tag}`}/></td>
+                      <td><input type="number" min="0" step="0.01" value={String(Number((asset.lambda * 1_000_000).toFixed(6)))} onChange={event => updateAsset(asset.id, { lambda: numberValue(event.target.value) / 1_000_000 })} aria-label={`Failure rate in FPMH for ${asset.tag}`}/></td>
                       <td>{asset.lambda > 0 ? formatValue(1 / asset.lambda, 0) : "—"}</td>
                       <td><input type="number" min="0" max="100" step="1" value={String(asset.worksheet?.dutyCyclePercent ?? 100)} onChange={event => updateWorksheet(asset.id, { dutyCyclePercent: numberValue(event.target.value) })} aria-label={`Duty cycle for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.maintenanceLevel ?? ""} onChange={event => updateWorksheet(asset.id, { maintenanceLevel: event.target.value })} aria-label={`Maintenance level for ${asset.tag}`}/></td>
@@ -420,7 +430,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                     </tr>
                   </Fragment>
                 ))}
-                {!record.assets.length && <tr><td colSpan={23} className="lcc-cm-table-empty">No parts yet. Import the Data Register or add a row manually.</td></tr>}
+                {!visibleAssets.length && <tr><td colSpan={23} className="lcc-cm-table-empty">{record.assets.length ? "No parts match these filters." : "No parts yet. Import the Data Register or add a row manually."}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -439,10 +449,10 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                       <tr>
                         <th>Period</th>
                         <th>Years</th>
-                        <th>Undiscounted</th>
+                        <th>Cost</th>
                         <th>NPV</th>
                         <th>EAC</th>
-                        <th>per hour</th>
+                        <th>€/h</th>
                       </tr>
                     </thead>
                     <tbody>

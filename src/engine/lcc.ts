@@ -598,7 +598,7 @@ export function analyzeLcc(document: LccDocument, mode: LccMode, selectedKey: Lc
 
   const periods = LCC_PERIODS.map(period => {
     const years = horizonYears(inputs, period.key);
-    return periodResult(inputs, acquisition, disposal, annualRecurring, years, period.key, period.key === "custom" ? `${years.toFixed(2)} years` : period.label);
+    return periodResult(inputs, acquisition, disposal, annualRecurring, years, period.key, period.key === "custom" ? "Custom" : period.label);
   });
   const selected = periods.find(period => period.key === selectedKey) ?? periods[3];
 
