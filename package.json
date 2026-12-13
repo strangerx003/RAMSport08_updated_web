@@ -10,7 +10,7 @@
     "test:security": "node scripts/verify-security.mjs",
     "test:api": "node scripts/verify-api-security.mjs",
     "check": "npm run typecheck && npm run test:workbench && npm run test:security && npm run build",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start"
   },
   "dependencies": {
