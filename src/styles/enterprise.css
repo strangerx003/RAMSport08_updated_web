@@ -3347,6 +3347,51 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .fta
   font-weight: 500;
 }
 
+/* Diagram workspaces are deliberately larger than the viewport. The viewport
+   is only a window onto the model, so a 50-event FTA can be laid out and
+   edited without hitting a 1800 x 1100 canvas boundary. Capture wheel events
+   before the browser can interpret Ctrl+wheel as page zoom. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap {
+  overflow: auto !important;
+  overscroll-behavior: contain;
+  touch-action: none;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas {
+  width: 6000px !important;
+  height: 6000px !important;
+  min-width: 6000px !important;
+  min-height: 6000px !important;
+}
+
+/* Shared, readable library-card typography for RBD and FTA. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card {
+  color: var(--e-ink) !important;
+  background: var(--e-surface) !important;
+  border-color: var(--e-line-strong) !important;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card strong {
+  color: var(--e-ink) !important;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card :is(.lambda, .mtbf, .mttr) {
+  color: var(--e-ink-2) !important;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card small {
+  color: var(--e-muted) !important;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card {
+  background: #292929 !important;
+  border-color: #505050 !important;
+}
+
+@media (max-width: 760px) {
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas {
+    width: 4200px !important;
+    height: 4200px !important;
+    min-width: 4200px !important;
+    min-height: 4200px !important;
+  }
+}
+
 /* Administration controls: one aligned checkbox control, no nested-looking
    field chrome, and no unnecessary horizontal scrollbar for the directory. */
 .app-layout .admin-users .admin-toggle-row {
