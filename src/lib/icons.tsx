@@ -30,7 +30,7 @@ export const Icons = {
   more: (p: IconProps) => <Icon {...p}><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></Icon>,
   logout: (p: IconProps) => <Icon {...p}><path d="M10 17l5-5-5-5M15 12H3M14 3h7v18h-7"/></Icon>,
   pointer: (p: IconProps) => <Icon {...p}><path d="m5 3 14 9-7 2-3 7L5 3Z"/><path d="m12 14 5 5"/></Icon>,
-  pan: (p: IconProps) => <Icon {...p} strokeWidth="2" shapeRendering="geometricPrecision"><path vectorEffect="non-scaling-stroke" d="M8 11V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6.2l.8-1.2a1.5 1.5 0 0 1 2.5 1.6L17.7 20A4 4 0 0 1 14.4 22H12a4 4 0 0 1-3.2-1.6L5 15.2A1.5 1.5 0 1 1 7.4 13.4L8 14.2V11Z"/></Icon>,
+  pan: (p: IconProps) => <Icon {...p} strokeWidth="1.55" shapeRendering="geometricPrecision"><path vectorEffect="non-scaling-stroke" d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4"/></Icon>,
   block: (p: IconProps) => <Icon {...p}><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 12H1M23 12h-2"/></Icon>,
   link: (p: IconProps) => <Icon {...p}><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2A5 5 0 0 0 12 20l1.1-1.1"/></Icon>,
   line: (p: IconProps) => <Icon {...p}><path d="M4 12h16"/></Icon>,

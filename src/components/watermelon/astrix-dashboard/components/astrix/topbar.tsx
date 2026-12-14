@@ -147,7 +147,7 @@ export function DashboardTopbar() {
               >
                 <span className="relative">
                   <BellIcon className="size-5" />
-                  <span className="absolute top-0 right-0.5 size-2 rounded-full bg-destructive" />
+                  {notifications.length > 0 && <span className="absolute top-0 right-0.5 size-2 rounded-full bg-destructive" />}
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -158,7 +158,7 @@ export function DashboardTopbar() {
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Notifications</DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {notifications.map((notification) => (
+                  {notifications.length ? notifications.map((notification) => (
                     <DropdownMenuItem
                       key={notification.id}
                       className="min-w-0 items-start py-2"
@@ -173,7 +173,7 @@ export function DashboardTopbar() {
                         </p>
                       </div>
                     </DropdownMenuItem>
-                  ))}
+                  )) : <DropdownMenuItem disabled>No new notifications</DropdownMenuItem>}
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="justify-center hover:underline focus:bg-transparent">

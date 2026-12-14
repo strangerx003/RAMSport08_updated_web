@@ -324,7 +324,7 @@ function AdminContent() {
                 </tbody>
               </table>
             </div>
-            <div className="admin-directory-footer"><span>{visibleSubscribers.length ? `1–${visibleSubscribers.length}` : "0"} of {subscribers.length} external subscribers</span><span className="admin-pagination"><button type="button" disabled>Prev</button><span>/</span><button type="button" disabled>Next</button></span></div>
+            <div className="admin-directory-footer"><span>{visibleSubscribers.length ? `1–${visibleSubscribers.length}` : "0"} of {subscribers.length} external subscriber{subscribers.length === 1 ? "" : "s"}</span>{subscribers.length > 1 && <span className="admin-pagination"><button type="button" disabled>Prev</button><span>/</span><button type="button" disabled>Next</button></span>}</div>
           </section>
           <section className="admin-users-card admin-accounts-card" data-admin-panel="local" data-active={adminView === "local"}>
             <div className="admin-card-heading"><div><h2>Accounts</h2><span className="admin-card-subtitle">Directory · {users.length}</span></div></div>

@@ -12,26 +12,7 @@ export type NavigationItem = {
 
 export const currentUser = { name: "RAMSport user", email: "Engineering workspace", avatar: "", initials: "R" } as const;
 
-export const notifications = [
-  {
-    id: "classification-ready",
-    title: "Workspace ready",
-    description: "Your RAMS modules and files are available.",
-    time: "Now",
-  },
-  {
-    id: "hs-code-updated",
-    title: "Document formats",
-    description: "RAMSport modules save to protected engineering files.",
-    time: "Today",
-  },
-  {
-    id: "compliance-alert",
-    title: "Engineering workspace",
-    description: "Open a module to begin an analysis.",
-    time: "Today",
-  },
-] as const;
+export const notifications: Array<{ id: string; title: string; description: string; time: string }> = [];
 
 export type MetricCard = {
   label: string;

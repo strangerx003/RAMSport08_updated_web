@@ -3346,6 +3346,84 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .fta
   font-size: 10px;
   font-weight: 500;
 }
+
+/* Administration controls: one aligned checkbox control, no nested-looking
+   field chrome, and no unnecessary horizontal scrollbar for the directory. */
+.app-layout .admin-users .admin-toggle-row {
+  min-height: 32px;
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 5px;
+}
+.app-layout .admin-users .admin-toggle-row input[type="checkbox"] {
+  appearance: none !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 3px !important;
+  background: var(--e-surface) !important;
+  display: grid;
+  place-items: center;
+  box-shadow: none !important;
+}
+.app-layout .admin-users .admin-toggle-row input[type="checkbox"]::after {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: rotate(-45deg) scale(0);
+  transition: transform .12s ease;
+}
+.app-layout .admin-users .admin-toggle-row input[type="checkbox"]:checked {
+  border-color: var(--app-action-green) !important;
+  background: var(--app-action-green) !important;
+}
+.app-layout .admin-users .admin-toggle-row input[type="checkbox"]:checked::after { transform: rotate(-45deg) scale(1); }
+.app-layout .admin-users .admin-toggle-row > span:last-child { min-width: 0; line-height: 1.3; }
+
+.app-layout .admin-subscriber-table-wrap {
+  overflow-x: hidden !important;
+}
+.app-layout .admin-subscriber-table {
+  min-width: 0 !important;
+  table-layout: fixed !important;
+}
+.app-layout .admin-subscriber-table th:nth-child(1),
+.app-layout .admin-subscriber-table td:nth-child(1) { width: 25%; }
+.app-layout .admin-subscriber-table th:nth-child(2),
+.app-layout .admin-subscriber-table td:nth-child(2) { width: 29%; }
+.app-layout .admin-subscriber-table th:nth-child(3),
+.app-layout .admin-subscriber-table td:nth-child(3) { width: 22%; }
+.app-layout .admin-subscriber-table th:nth-child(4),
+.app-layout .admin-subscriber-table td:nth-child(4) { width: 12%; }
+.app-layout .admin-subscriber-table th:nth-child(5),
+.app-layout .admin-subscriber-table td:nth-child(5) { width: 12%; }
+.app-layout .admin-subscriber-table :is(td, th) { overflow-wrap: anywhere; }
+.app-layout .admin-subscriber-table .admin-validity-cell small { white-space: normal; }
+
+/* A field owns its border. Nested wrappers and table controls must not draw a
+   second rounded rectangle around the actual input. */
+.app-layout .page-content :is(table, .admin-validity-input, .admin-directory-search, .library-search) :is(input, select, textarea) {
+  box-shadow: none !important;
+}
+.app-layout .admin-validity-input > div {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.app-layout .admin-validity-input > div :is(input, select) { border-radius: 5px !important; }
+
+@media (max-width: 720px) {
+  .app-layout .admin-subscriber-table-wrap { overflow-x: auto !important; }
+  .app-layout .admin-subscriber-table { min-width: 640px !important; }
+}
 .app-layout .page-content .excel-column-heading {
   display: flex;
   align-items: center;
