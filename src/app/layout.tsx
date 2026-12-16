@@ -9,7 +9,13 @@ export const metadata: Metadata = {
   title: "RAMSport — RAMS engineering workbench",
   description: "Reliability, availability, maintainability and safety workbench for RBD and FTA analysis",
   applicationName: "RAMSport",
-  icons: { icon: assetUrl("/brand/ramsport-logo.png") },
+  icons: {
+    icon: [
+      { url: assetUrl("/website/assets/img/favicon.svg"), type: "image/svg+xml" },
+      { url: assetUrl("/website/assets/img/logo-192.png"), type: "image/png", sizes: "192x192" },
+    ],
+    apple: assetUrl("/website/assets/img/logo-192.png"),
+  },
 };
 
 export const viewport: Viewport = {
