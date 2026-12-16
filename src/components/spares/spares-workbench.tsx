@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  analyzeSpares,
   DEFAULT_SPARES_INPUTS,
   emptySpare,
   spareFromRegister,
@@ -10,6 +9,7 @@ import {
   type SpareItemResult,
   type SparesDocument,
   type SparesInputs,
+  type SparesResult,
 } from "@/engine/spares";
 import { isSparesDocument, loadProjectRegister, readSpares, saveSpares, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
@@ -18,7 +18,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 function defaultDocument(): SparesDocument {
   return { formulaVersion: "spares-en50126-3-v1", inputs: { ...DEFAULT_SPARES_INPUTS }, items: [] };
@@ -44,7 +44,16 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   const [notice, setNotice] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [tagFilter, setTagFilter] = useState("");
+  const [descriptionFilter, setDescriptionFilter] = useState("");
   const [systemFilter, setSystemFilter] = useState("");
+  const [qtyFilter, setQtyFilter] = useState("");
+  const [lambdaFilter, setLambdaFilter] = useState("");
+  const [mttrFilter, setMttrFilter] = useState("");
+  const [leadTimeFilter, setLeadTimeFilter] = useState("");
+  const [repairFilter, setRepairFilter] = useState("");
+  const [stockFilter, setStockFilter] = useState("");
+  const [riskFilter, setRiskFilter] = useState("");
+  const [tableSort, setTableSort] = useState<ExcelSortState>(null);
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -104,8 +113,17 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
     return () => { active = false; };
   }, [documentPath]);
 
-  const analysis = useMemo(() => analyzeSpares(record), [record]);
-  const resultsById = useMemo(() => new Map(analysis.items.map(item => [item.id, item])), [analysis]);
+  const [analysis, setAnalysis] = useState<SparesResult | null>(null);
+  useEffect(() => {
+    let active = true;
+    setAnalysis(null);
+    void fetch("/api/calculate/spares", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record }) })
+      .then(async response => { if (!response.ok) throw new Error("Spare parts analysis failed"); return response.json() as Promise<SparesResult>; })
+      .then(result => { if (active) setAnalysis(result); })
+      .catch(() => { if (active) setNotice("Unable to calculate spare parts analysis."); });
+    return () => { active = false; };
+  }, [record]);
+  const resultsById = useMemo(() => new Map((analysis?.items ?? []).map(item => [item.id, item])), [analysis]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -124,6 +142,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   }, [hydrated, register, record.items.length]);
 
   useEffect(() => {
+    if (!analysis) return;
     const rows: ExportRow[] = analysis.items.map(result => ({
       tag: result.tag,
       description: result.description,
@@ -212,7 +231,41 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
     setNotice(`Saved to ${path}.`);
   }
 
-  const visibleItems = record.items.filter(item => `${item.tag} ${item.description} ${item.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || item.tag === tagFilter) && (!systemFilter || item.system === systemFilter));
+  function spareSortValue(item: SpareItem, key: string): string | number {
+    const result = resultsById.get(item.id);
+    switch (key) {
+      case "tag": return item.tag;
+      case "description": return item.description;
+      case "system": return item.system;
+      case "qty": return item.qtyInstalled;
+      case "lambda": return item.lambda;
+      case "mttr": return item.mttr;
+      case "leadTime": return item.leadTimeDays;
+      case "repair": return item.repairTurnaroundDays;
+      case "stock": return Math.round(result?.recommendedSpares ?? 0);
+      case "risk": return result?.stockoutRisk ?? -1;
+      default: return "";
+    }
+  }
+
+  const visibleItems = sortRowsBy(
+    record.items.filter((item) => {
+      const result = resultsById.get(item.id);
+      return `${item.tag} ${item.description} ${item.system}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
+        excelFilterMatches(tagFilter, item.tag) &&
+        excelFilterMatches(descriptionFilter, item.description) &&
+        excelFilterMatches(systemFilter, item.system) &&
+        excelFilterMatches(qtyFilter, item.qtyInstalled) &&
+        excelFilterMatches(lambdaFilter, item.lambda) &&
+        excelFilterMatches(mttrFilter, item.mttr) &&
+        excelFilterMatches(leadTimeFilter, item.leadTimeDays) &&
+        excelFilterMatches(repairFilter, item.repairTurnaroundDays) &&
+        excelFilterMatches(stockFilter, Math.round(result?.recommendedSpares ?? 0)) &&
+        excelFilterMatches(riskFilter, result ? `${(result.stockoutRisk * 100).toFixed(2)}%` : "Pending");
+    }),
+    tableSort,
+    spareSortValue,
+  );
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled Spares";
 
@@ -232,6 +285,8 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
       ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
       : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
+
+  if (!analysis) return <section className="spares-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
 
   return (
     <section className="spares-workbench">
@@ -306,16 +361,16 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
               <thead>
                 <tr>
                   <th>#</th>
-                  <th><ExcelColumnFilter label="Tag" values={record.items.map(item => item.tag)} value={tagFilter} onChange={setTagFilter}/></th>
-                  <th>Description</th>
-                  <th><ExcelColumnFilter label="System" values={record.items.map(item => item.system)} value={systemFilter} onChange={setSystemFilter}/></th>
-                  <th>Qty</th>
-                  <th>λ (1/h)</th>
-                  <th>MTTR (h)</th>
-                  <th>Lead time (d)</th>
-                  <th>Repair (d)</th>
-                  <th>Required stock</th>
-                  <th>Risk</th>
+                  <th><ExcelColumnFilter label="Tag" values={record.items.map(item => item.tag)} value={tagFilter} onChange={setTagFilter} onSort={direction => setTableSort({ key: "tag", direction })}/></th>
+                  <th><ExcelColumnFilter label="Description" values={record.items.map(item => item.description)} value={descriptionFilter} onChange={setDescriptionFilter} onSort={direction => setTableSort({ key: "description", direction })}/></th>
+                  <th><ExcelColumnFilter label="System" values={record.items.map(item => item.system)} value={systemFilter} onChange={setSystemFilter} onSort={direction => setTableSort({ key: "system", direction })}/></th>
+                  <th><ExcelColumnFilter label="Qty" values={record.items.map(item => item.qtyInstalled)} value={qtyFilter} onChange={setQtyFilter} numeric onSort={direction => setTableSort({ key: "qty", direction })}/></th>
+                  <th><ExcelColumnFilter label="λ (1/h)" values={record.items.map(item => item.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
+                  <th><ExcelColumnFilter label="MTTR (h)" values={record.items.map(item => item.mttr)} value={mttrFilter} onChange={setMttrFilter} numeric onSort={direction => setTableSort({ key: "mttr", direction })}/></th>
+                  <th><ExcelColumnFilter label="Lead time (d)" values={record.items.map(item => item.leadTimeDays)} value={leadTimeFilter} onChange={setLeadTimeFilter} numeric onSort={direction => setTableSort({ key: "leadTime", direction })}/></th>
+                  <th><ExcelColumnFilter label="Repair (d)" values={record.items.map(item => item.repairTurnaroundDays)} value={repairFilter} onChange={setRepairFilter} numeric onSort={direction => setTableSort({ key: "repair", direction })}/></th>
+                  <th><ExcelColumnFilter label="Required stock" values={record.items.map(item => Math.round(resultsById.get(item.id)?.recommendedSpares ?? 0))} value={stockFilter} onChange={setStockFilter} numeric onSort={direction => setTableSort({ key: "stock", direction })}/></th>
+                  <th><ExcelColumnFilter label="Risk" values={record.items.map(item => resultsById.has(item.id) ? `${(resultsById.get(item.id)!.stockoutRisk * 100).toFixed(2)}%` : "Pending")} value={riskFilter} onChange={setRiskFilter} onSort={direction => setTableSort({ key: "risk", direction })}/></th>
                   <th data-no-resize></th>
                   <th className="spares-filler" data-no-resize aria-hidden="true"/>
                 </tr>

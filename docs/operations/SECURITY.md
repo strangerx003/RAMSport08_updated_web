@@ -29,6 +29,10 @@ that directory and the PostgreSQL credentials at the operating-system level.
 - Passwords use PBKDF2-SHA-256 with 310,000 iterations and a 16-byte random salt, and are
   compared in constant time.
 - Login attempts are throttled per username in a 15-minute window; the limiter is bounded.
+- Every API request passes an IP rate limit, authenticated requests are also bounded per account,
+  calculation endpoints have a dedicated per-account limit, and sign-in/contact/OAuth flows have
+  stricter IP budgets. Limiter maps are bounded and fail closed with HTTP `429` plus `Retry-After`
+  (and `RateLimit-*` headers) rather than evicting live counters.
 - File names and paths reject traversal, control characters and unknown extensions.
 - Documents are limited to 2 MB, profile photos to 5 MB and only PNG, JPEG or WebP are
   accepted and served back.

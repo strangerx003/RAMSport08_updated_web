@@ -21,6 +21,7 @@ import {
   FolderOpen,
   FolderPlus,
   Home,
+  Info,
   LayoutGrid,
   Microchip,
   PanelRight,
@@ -46,7 +47,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAppDialog } from "@/components/ui/app-dialog";
 import FileBrowser, { type BrowserView } from "./FileBrowser";
 import DiagramPreview from "./DiagramPreview";
-import { findEntry, flattenEntries, isFolderEntry, parentPath, remapPath, TYPE_LABELS, type FileEntry } from "./file-types";
+import { findEntry, flattenEntries, formatFileSize, isFolderEntry, parentPath, remapPath, TYPE_LABELS, type FileEntry } from "./file-types";
 
 type StorageStats = { projects: number; files: number; bytes: number };
 type FilesPayload = { entries: FileEntry[]; recent: FileEntry[]; stats: StorageStats };
@@ -218,6 +219,9 @@ export default function FileManager() {
   const [editing, setEditing] = useState<EditingState | null>(null);
   const [view, setView] = useState<BrowserView>("details");
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Preview and details are two views of the same right-hand pane, so only one
+  // can be open at a time — matching Windows 11 Explorer.
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [previewWidth, setPreviewWidth] = useState(340);
   const [resizing, setResizing] = useState(false);
   const editingRef = useRef<EditingState | null>(null);
@@ -239,6 +243,24 @@ export default function FileManager() {
     setQuery("");
     setSelectedPath("");
     setEditing(null);
+  }, []);
+
+  /** Right-hand pane: preview and details are mutually exclusive. */
+  const togglePreviewPane = useCallback(() => {
+    setPreviewOpen(open => {
+      if (!open) setDetailsOpen(false);
+      return !open;
+    });
+  }, []);
+  const toggleDetailsPane = useCallback(() => {
+    setDetailsOpen(open => {
+      if (!open) setPreviewOpen(false);
+      return !open;
+    });
+  }, []);
+  const closeRightPane = useCallback(() => {
+    setPreviewOpen(false);
+    setDetailsOpen(false);
   }, []);
 
   /** Open a folder, keeping an Explorer-like back/forward history. */
@@ -295,8 +317,8 @@ export default function FileManager() {
     return () => controller.abort();
   }, [load]);
 
-  // Explorer-style shortcuts: F5 refreshes, Alt+P toggles the preview pane and
-  // Ctrl+Shift+N creates a folder in the open folder.
+  // Explorer-style shortcuts: F5 refreshes, Alt+P toggles the preview pane,
+  // Alt+I toggles the details pane and Ctrl+Shift+N creates a folder.
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -308,7 +330,14 @@ export default function FileManager() {
       }
       if (event.altKey && event.key.toLowerCase() === "p") {
         event.preventDefault();
-        setPreviewOpen(previous => !previous);
+        setPreviewOpen(open => !open);
+        setDetailsOpen(false);
+        return;
+      }
+      if (event.altKey && event.key.toLowerCase() === "i") {
+        event.preventDefault();
+        setDetailsOpen(open => !open);
+        setPreviewOpen(false);
         return;
       }
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "n") {
@@ -839,6 +868,33 @@ export default function FileManager() {
     </div>
   </> : overviewNode;
 
+  // --- Right-hand details pane ------------------------------------------------
+  const detailsEntry = selectedEntry ?? (currentEntry || null);
+  const detailsNode = <>
+    <header className="file-preview-head">
+      <span className={`file-preview-icon ${detailsEntry?.type ?? "project"}`}>{detailsEntry ? entryIcon(detailsEntry.type) : <Icons.grid aria-hidden="true"/>}</span>
+      <div className="file-preview-title">
+        <h3>{detailsEntry?.name ?? "All files"}</h3>
+        <p>{detailsEntry ? TYPE_LABELS[detailsEntry.type] : "Project files"}</p>
+      </div>
+    </header>
+    <div className="file-preview-body">
+      <dl className="fb-detail-list">
+        <div><dt>Type</dt><dd>{detailsEntry ? TYPE_LABELS[detailsEntry.type] : "Workspace"}</dd></div>
+        <div><dt>Location</dt><dd>{detailsEntry ? parentPath(detailsEntry.path) || "Home" : "Home"}</dd></div>
+        {detailsEntry && isFolderEntry(detailsEntry)
+          ? <div><dt>Contains</dt><dd>{detailsEntry.children?.length ?? 0} item{(detailsEntry.children?.length ?? 0) === 1 ? "" : "s"}</dd></div>
+          : detailsEntry?.size != null ? <div><dt>Size</dt><dd>{formatFileSize(detailsEntry)}</dd></div> : null}
+        {detailsEntry?.created ? <div><dt>Created</dt><dd>{formatModified(detailsEntry.created)}</dd></div> : null}
+        <div><dt>Modified</dt><dd>{formatModified(detailsEntry?.modified)}</dd></div>
+      </dl>
+      <p className="fb-detail-path" title={detailsEntry?.path || "Home"}>{detailsEntry?.path || "Home"}</p>
+      <div className="fb-detail-actions">
+        <Button variant="outline" onClick={() => { if (detailsEntry) activateEntry(detailsEntry); }} disabled={!detailsEntry}>Open</Button>
+      </div>
+    </div>
+  </>;
+
   function emptyState() {
     if (loading) {
       return <div className="fb-loading" aria-label="Opening project files">
@@ -887,7 +943,7 @@ export default function FileManager() {
 
   return <main
     ref={shellRef}
-    className={`file-manager fb-shell fb-explorer${previewOpen ? "" : " fb-preview-hidden"}${resizing ? " fb-resizing" : ""}`}
+    className={`file-manager fb-shell fb-explorer${previewOpen || detailsOpen ? "" : " fb-preview-hidden"}${resizing ? " fb-resizing" : ""}`}
     style={{ "--fb-preview-width": `${previewWidth}px` } as CSSProperties}
     aria-label="RAMSport file manager"
   >
@@ -992,8 +1048,11 @@ export default function FileManager() {
               <Check className={view === "grid" ? "fb-menu-check" : "fb-menu-check fb-menu-check-hidden"}/><LayoutGrid/><span>Large icons</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator/>
-            <DropdownMenuItem onSelect={() => setPreviewOpen(previous => !previous)}>
-              <PanelRight/><span>{previewOpen ? "Hide preview pane" : "Show preview pane"}</span>
+            <DropdownMenuItem onSelect={togglePreviewPane}>
+              <Check className={previewOpen ? "fb-menu-check" : "fb-menu-check fb-menu-check-hidden"}/><PanelRight/><span>Preview pane</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={toggleDetailsPane}>
+              <Check className={detailsOpen ? "fb-menu-check" : "fb-menu-check fb-menu-check-hidden"}/><Info/><span>Details pane</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -1016,6 +1075,19 @@ export default function FileManager() {
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="fb-command-status" role="status" aria-live="polite">{busy ? "Saving…" : notice || subtitle}</span>
+        <span className="fb-command-sep" aria-hidden="true"/>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" className={previewOpen ? "fb-pane-btn active" : "fb-pane-btn"} onClick={togglePreviewPane} aria-label="Preview pane" aria-pressed={previewOpen}><PanelRight/></button>
+          </TooltipTrigger>
+          <TooltipContent>Preview pane (Alt+P)</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button" className={detailsOpen ? "fb-pane-btn active" : "fb-pane-btn"} onClick={toggleDetailsPane} aria-label="Details pane" aria-pressed={detailsOpen}><Info/></button>
+          </TooltipTrigger>
+          <TooltipContent>Details pane (Alt+I)</TooltipContent>
+        </Tooltip>
       </div>
     </header>
 
@@ -1105,21 +1177,15 @@ export default function FileManager() {
             </TooltipTrigger>
             <TooltipContent>Large icons</TooltipContent>
           </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" className={previewOpen ? "fb-status-view active" : "fb-status-view"} onClick={() => setPreviewOpen(previous => !previous)} aria-label={previewOpen ? "Hide preview pane" : "Show preview pane"} aria-pressed={previewOpen}><PanelRight/></button>
-            </TooltipTrigger>
-            <TooltipContent>{previewOpen ? "Hide preview pane (Alt+P)" : "Show preview pane (Alt+P)"}</TooltipContent>
-          </Tooltip>
         </footer>
       </div>
 
-      {previewOpen && <section className="file-preview fb-preview" aria-label="Selected file preview">
+      {(previewOpen || detailsOpen) && <section className={`file-preview fb-preview${detailsOpen ? " fb-details-pane" : ""}`} aria-label={detailsOpen ? "Selected file details" : "Selected file preview"}>
         <div
           className="fb-resizer"
           role="separator"
           aria-orientation="vertical"
-          aria-label="Resize preview pane"
+          aria-label="Resize details pane"
           aria-valuemin={PREVIEW_MIN}
           aria-valuemax={PREVIEW_MAX}
           aria-valuenow={previewWidth}
@@ -1131,11 +1197,11 @@ export default function FileManager() {
         />
         <Tooltip>
           <TooltipTrigger asChild>
-            <button type="button" className="fb-preview-close" onClick={() => setPreviewOpen(false)} aria-label="Hide preview pane"><X/></button>
+            <button type="button" className="fb-preview-close" onClick={closeRightPane} aria-label={detailsOpen ? "Hide details pane" : "Hide preview pane"}><X/></button>
           </TooltipTrigger>
-          <TooltipContent>Hide preview pane (Alt+P)</TooltipContent>
+          <TooltipContent>{detailsOpen ? "Hide details pane (Alt+I)" : "Hide preview pane (Alt+P)"}</TooltipContent>
         </Tooltip>
-        {previewNode}
+        {detailsOpen ? detailsNode : previewNode}
       </section>}
     </section>
   </main>;

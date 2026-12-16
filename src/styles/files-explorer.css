@@ -497,6 +497,10 @@ html[data-theme="dark"] .file-manager.fb-shell.fb-explorer {
 .file-manager.fb-shell.fb-explorer .file-preview-head {
   border-bottom: 1px solid var(--fb-line);
   background: var(--fb-surface) !important;
+  padding: 14px 38px 12px 14px;
+}
+.file-manager.fb-shell.fb-explorer .file-preview-body {
+  padding: 14px;
 }
 .file-manager.fb-shell.fb-explorer .fb-preview-close {
   border-radius: 4px;
@@ -507,6 +511,76 @@ html[data-theme="dark"] .file-manager.fb-shell.fb-explorer {
 .file-manager.fb-shell.fb-explorer .fb-resizer { background: var(--fb-line); }
 .file-manager.fb-shell.fb-explorer .fb-resizer:hover,
 .file-manager.fb-shell.fb-explorer.fb-resizing .fb-resizer { background: var(--fb-accent); }
+
+/* Right-hand pane toggles sit at the far right of the command bar. */
+.file-manager.fb-shell.fb-explorer .fb-commandbar > .fb-pane-btn {
+  width: 30px !important;
+  height: 30px !important;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--fb-muted) !important;
+  cursor: pointer;
+}
+.file-manager.fb-shell.fb-explorer .fb-commandbar > .fb-pane-btn svg { width: 15px; height: 15px; }
+.file-manager.fb-shell.fb-explorer .fb-commandbar > .fb-pane-btn:hover { background: var(--fb-hover) !important; color: var(--fb-ink) !important; }
+.file-manager.fb-shell.fb-explorer .fb-commandbar > .fb-pane-btn.active {
+  border-color: var(--fb-line-strong) !important;
+  background: var(--fb-select) !important;
+  color: var(--fb-accent) !important;
+}
+
+/* Details pane — Explorer-style property list. */
+.file-manager.fb-shell.fb-explorer .fb-detail-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid var(--fb-line);
+  border-radius: 6px;
+  background: var(--fb-surface);
+  overflow: hidden;
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-list > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fb-line);
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-list > div:last-child { border-bottom: 0; }
+.file-manager.fb-shell.fb-explorer .fb-detail-list dt {
+  margin: 0;
+  color: var(--fb-faint);
+  font-size: 11px;
+  font-weight: 600;
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-list dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--fb-ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-path {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--fb-line);
+  border-radius: 6px;
+  background: var(--fb-surface-soft);
+  color: var(--fb-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.file-manager.fb-shell.fb-explorer .fb-detail-actions button { height: 30px; font-size: 12px; }
 
 /* ----------------------------------------------- app-theme overrides */
 /* The workspace theme paints the active sidebar row and the first command

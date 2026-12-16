@@ -1,0 +1,195 @@
+/* ==========================================================================
+   Auth / session skeleton (AppShell loading state)
+   Shown only while the initial session request resolves on a cold load.
+   ========================================================================== */
+
+@keyframes rs-spin { to { transform: rotate(360deg); } }
+@keyframes rs-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@keyframes rs-progress {
+  0% { transform: translateX(-110%) scaleX(.45); }
+  55% { transform: translateX(25%) scaleX(.8); }
+  100% { transform: translateX(230%) scaleX(.4); }
+}
+
+.app-loading-shell {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  background: #f4f5f4;
+  overflow: hidden;
+}
+.app-loading-shell aside {
+  padding: 25px 18px;
+  background: #11161a;
+  border-right: 1px solid rgba(255, 255, 255, .08);
+  min-width: 0;
+}
+.app-loading-shell [data-slot="skeleton"] {
+  display: block;
+  border-radius: 7px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, .06) 20%, rgba(255, 255, 255, .16) 40%, rgba(255, 255, 255, .06) 60%);
+  background-size: 220% 100%;
+  animation: rs-shimmer 1.5s ease-in-out infinite;
+}
+.app-loading-shell aside [data-slot="skeleton"] {
+  height: 38px;
+  margin-bottom: 14px;
+}
+.app-loading-shell aside [data-slot="skeleton"]:first-child {
+  height: 48px;
+  margin-bottom: 36px;
+}
+.app-loading-shell main {
+  min-width: 0;
+  padding: 22px 28px;
+}
+.app-loading-shell main > [data-slot="skeleton"] {
+  width: min(35%, 280px);
+  height: 28px;
+  background: linear-gradient(100deg, #e3e6e4 20%, #f3f5f4 40%, #e3e6e4 60%);
+  background-size: 220% 100%;
+  animation: rs-shimmer 1.5s ease-in-out infinite;
+}
+.app-loading-shell main > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  margin-top: 38px;
+}
+.app-loading-shell main > div [data-slot="skeleton"] {
+  height: 180px;
+  border-radius: 9px;
+  background: linear-gradient(100deg, #e3e6e4 20%, #f3f5f4 40%, #e3e6e4 60%);
+  background-size: 220% 100%;
+  animation: rs-shimmer 1.5s ease-in-out infinite;
+}
+.app-loading-status {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 12px 16px;
+  border: 1px solid #e2e2df;
+  border-radius: 11px;
+  background: #ffffff;
+  box-shadow: 0 14px 40px rgba(17, 24, 39, .16);
+  color: #14181d;
+  font-family: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+.app-loading-spinner {
+  position: relative;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(19, 155, 114, .16);
+  border-top-color: #139b72;
+  animation: rs-spin .85s linear infinite;
+}
+.app-loading-status > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.app-loading-status strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.app-loading-status small {
+  color: #5e6772;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.app-loading-progress {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #e9ecea;
+  overflow: hidden;
+  position: relative;
+}
+.app-loading-progress i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 44%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #155e4b, #139b72, #34d399);
+  animation: rs-progress 1.35s ease-in-out infinite;
+}
+
+/* Dark theme */
+html[data-theme="dark"] .app-loading-shell,
+html[data-theme="dark"] body .app-loading-shell { background: #0e1114; }
+html[data-theme="dark"] .app-loading-shell aside { background: #0a0d10; border-right-color: #22282e; }
+html[data-theme="dark"] .app-loading-shell aside [data-slot="skeleton"] {
+  background: linear-gradient(100deg, rgba(255, 255, 255, .05) 20%, rgba(255, 255, 255, .12) 40%, rgba(255, 255, 255, .05) 60%);
+  background-size: 220% 100%;
+}
+html[data-theme="dark"] .app-loading-shell main > [data-slot="skeleton"],
+html[data-theme="dark"] .app-loading-shell main > div [data-slot="skeleton"] {
+  background: linear-gradient(100deg, #1c2228 20%, #28303a 40%, #1c2228 60%);
+  background-size: 220% 100%;
+}
+html[data-theme="dark"] .app-loading-status {
+  background: #161a1f;
+  border-color: #2a3138;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .5);
+  color: #f1f5f9;
+}
+html[data-theme="dark"] .app-loading-status small { color: #94a3b8; }
+html[data-theme="dark"] .app-loading-progress { background: #262d35; }
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .app-loading-shell { grid-template-columns: 205px minmax(0, 1fr); }
+  .app-loading-shell main > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .app-loading-shell { grid-template-columns: 76px minmax(0, 1fr); }
+  .app-loading-shell aside { padding: 18px 10px; }
+  .app-loading-shell aside [data-slot="skeleton"] {
+    height: 30px;
+    margin-bottom: 11px;
+    border-radius: 6px;
+  }
+  .app-loading-shell aside [data-slot="skeleton"]:first-child {
+    height: 38px;
+    margin-bottom: 24px;
+  }
+  .app-loading-shell main { padding: 18px 18px; }
+  .app-loading-shell main > div { gap: 12px; margin-top: 26px; }
+  .app-loading-shell main > div [data-slot="skeleton"] { height: 138px; }
+}
+@media (max-width: 600px) {
+  .app-loading-shell { grid-template-columns: minmax(0, 1fr); }
+  .app-loading-shell aside { display: none; }
+  .app-loading-shell main { padding: 16px 14px 92px; }
+  .app-loading-shell main > [data-slot="skeleton"] { width: 55%; height: 24px; }
+  .app-loading-shell main > div { grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 20px; }
+  .app-loading-shell main > div [data-slot="skeleton"] { height: 104px; }
+  .app-loading-status { bottom: 14px; padding: 11px 13px; gap: 10px; }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .app-loading-shell [data-slot="skeleton"],
+  .app-loading-spinner,
+  .app-loading-progress i {
+    animation: none !important;
+  }
+  .app-loading-progress i { width: 68%; transform: none; }
+}

@@ -5,7 +5,7 @@ import { contactRecipient, mailConfigured, sendMail } from "./mail";
 import { createSupabaseAccessRequest } from "./supabase";
 
 export class ContactError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public headers?: Record<string, string>) {
     super(message);
     this.name = "ContactError";
   }
@@ -64,7 +64,13 @@ export async function submitContact(request: Request): Promise<Response> {
   const ipKey = forwarded ? `ip:${forwarded}` : null;
   const emailKey = `email:${email}`;
   if ((ipKey && now - (contactAttempts.get(ipKey) ?? 0) < 30_000) || now - (contactAttempts.get(emailKey) ?? 0) < 30_000) {
-    throw new ContactError(429, "Please wait before sending another enquiry.");
+    const retryAt = Math.max(
+      ipKey ? (contactAttempts.get(ipKey) ?? 0) + 30_000 : 0,
+      (contactAttempts.get(emailKey) ?? 0) + 30_000,
+    );
+    throw new ContactError(429, "Please wait before sending another enquiry.", {
+      "retry-after": String(Math.max(1, Math.ceil((retryAt - now) / 1000))),
+    });
   }
   // Record the attempt before the DNS lookup and mail send so repeated requests
   // cannot use the endpoint as a free DNS resolver or exhaust the mail quota,

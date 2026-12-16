@@ -117,10 +117,10 @@
 .register-table-wrap::-webkit-scrollbar-thumb:hover { background: #93a7b8; }
 
 .register-table {
-  /* Explicit col widths are authoritative. The flexible filler column absorbs
-     spare room; widening a real column must never shrink its neighbours. */
+  /* Explicit column widths are authoritative. The table ends after the last
+     populated column instead of stretching an empty filler column. */
   width: max-content;
-  min-width: calc(100% - 2px);
+  min-width: 0;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;

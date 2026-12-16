@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icons } from "@/lib/icons";
 import {
-  analyzeWeibull,
   DEFAULT_WEIBULL_OPTIONS,
   evaluateMaterialLife,
   materialByKey,
@@ -24,13 +23,48 @@ import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import WeibullPlot from "./WeibullPlot";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortDirection, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 const DEFAULT_MISSION_TIMES = [100, 500, 1000, 5000, 10000];
 const MATERIAL_COLUMN_DEFAULTS = [44, 180, 168, 66, 50, 96, 100, 88, 104, 126, 34];
 const LIFE_DATA_COLUMN_DEFAULTS = [30, 104, 68, 112, 32];
 const WEIBULL_COLUMN_MIN = 34;
 const WEIBULL_COLUMN_MAX = 360;
+const MATERIAL_FILTER_KEYS = ["component", "material", "eta", "beta", "fpmh", "reliability", "mtbf", "replaceAt", "replacementReliability"] as const;
+const MATERIAL_NUMERIC_KEYS = new Set(["eta", "beta", "fpmh", "reliability", "mtbf", "replaceAt", "replacementReliability"]);
+type MaterialRow = {
+  lru: WeibullLru;
+  library: ReturnType<typeof materialByKey>;
+  life: ReturnType<typeof evaluateMaterialLife>;
+};
+
+const EMPTY_ANALYSIS: WeibullAnalysis = {
+  ok: false,
+  error: "Calculating…",
+  method: "mrr",
+  regression: "x-on-y",
+  beta: Number.NaN,
+  eta: Number.NaN,
+  t0: 0,
+  r2: Number.NaN,
+  n: 0,
+  r: 0,
+  suspended: 0,
+  mttf: Number.NaN,
+  bLives: [],
+  plotPoints: [],
+  rankPoints: [],
+  line: { slope: Number.NaN, intercept: Number.NaN },
+  betaCi: null,
+  etaCi: null,
+  betaCiIncludesOne: false,
+  reliability: [],
+  warnings: [],
+  regime: "random",
+  regimeLabel: "Calculating",
+  regimeDescription: "The protected analysis service is calculating this result.",
+  effectiveFailures: 0,
+};
 
 function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize, className, ariaLabel, filter }: {
   children?: ReactNode;
@@ -40,7 +74,7 @@ function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize
   onResize: (index: number, width: number) => void;
   className?: string;
   ariaLabel?: string;
-  filter?: { value: string; options: string[]; onChange: (value: string) => void };
+  filter?: { value: string; options: string[]; onChange: (value: string) => void; onSort?: (direction: ExcelSortDirection) => void; numeric?: boolean };
 }) {
   function startResize(event: React.PointerEvent<HTMLSpanElement>) {
     event.preventDefault();
@@ -57,7 +91,7 @@ function ResizableWeibullHeader({ children, index, width, defaultWidth, onResize
   }
 
   return <th className={className} aria-label={ariaLabel}>
-    <span className="weibull-heading-label">{filter ? <ExcelColumnFilter label={ariaLabel ?? "Column"} values={filter.options} value={filter.value} onChange={filter.onChange}/> : children}</span>
+    <span className="weibull-heading-label">{filter ? <ExcelColumnFilter label={ariaLabel ?? "Column"} values={filter.options} value={filter.value} onChange={filter.onChange} onSort={filter.onSort} numeric={filter.numeric}/> : children}</span>
     <span className="weibull-column-resizer" role="separator" aria-orientation="vertical" aria-label={`Resize ${typeof children === "string" ? children : ariaLabel ?? "column"}`} aria-valuemin={WEIBULL_COLUMN_MIN} aria-valuemax={WEIBULL_COLUMN_MAX} aria-valuenow={Math.round(width)} tabIndex={0} onPointerDown={startResize} onDoubleClick={() => onResize(index, defaultWidth)} onKeyDown={event => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
@@ -130,22 +164,54 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
   const [notice, setNotice] = useState("");
   const [lifeFilter, setLifeFilter] = useState({ query: "", status: "all" });
   const [materialQuery, setMaterialQuery] = useState("");
-  const [componentFilter, setComponentFilter] = useState("");
-  const [materialFilter, setMaterialFilter] = useState("");
+  const [materialColumnFilters, setMaterialColumnFilters] = useState<Record<string, string>>({});
+  const [materialSort, setMaterialSort] = useState<ExcelSortState>(null);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [lifeTimeFilter, setLifeTimeFilter] = useState("");
   const [lifeQtyFilter, setLifeQtyFilter] = useState("");
-  const [libraryMaterialFilter, setLibraryMaterialFilter] = useState("");
-  const [libraryModeFilter, setLibraryModeFilter] = useState("");
-  const visibleLibrary = WEIBULL_MATERIAL_LIBRARY.filter(entry => `${entry.material} ${entry.failureMode} ${entry.reason}`.toLowerCase().includes(libraryQuery.trim().toLowerCase()) && (!libraryMaterialFilter || entry.material === libraryMaterialFilter) && (!libraryModeFilter || entry.failureMode === libraryModeFilter));
+  const [lifeStatusFilter, setLifeStatusFilter] = useState("");
+  const [lifeSort, setLifeSort] = useState<ExcelSortState>(null);
+  const [libraryColumnFilters, setLibraryColumnFilters] = useState<Record<string, string>>({});
+  const [librarySort, setLibrarySort] = useState<ExcelSortState>(null);
+  function libraryColumnValue(entry: (typeof WEIBULL_MATERIAL_LIBRARY)[number], key: string): string | number {
+    switch (key) {
+      case "material": return entry.material;
+      case "beta": return entry.beta;
+      case "failureMode": return entry.failureMode;
+      case "lifeRange": return entry.lifeRange;
+      case "eta": return entry.eta;
+      case "reason": return entry.reason;
+      default: return "";
+    }
+  }
+  const visibleLibrary = sortRowsBy(
+    WEIBULL_MATERIAL_LIBRARY.filter((entry) =>
+      `${entry.material} ${entry.failureMode} ${entry.reason}`.toLowerCase().includes(libraryQuery.trim().toLowerCase()) &&
+      Object.entries(libraryColumnFilters).every(([key, filter]) => excelFilterMatches(filter, libraryColumnValue(entry, key))),
+    ),
+    librarySort,
+    libraryColumnValue,
+  );
   const [materialColumnWidths, setMaterialColumnWidths] = useState(MATERIAL_COLUMN_DEFAULTS);
   const [lifeDataColumnWidths, setLifeDataColumnWidths] = useState(LIFE_DATA_COLUMN_DEFAULTS);
   const hydratedPath = useRef<string | null>(null);
-  const filteredLifePoints = useMemo(() => record.points.filter(point => {
-    const matchesStatus = lifeFilter.status === "all" || (lifeFilter.status === "suspended" ? point.suspended : !point.suspended);
-    const query = lifeFilter.query.trim().toLowerCase();
-    return matchesStatus && (!lifeTimeFilter || String(point.time) === lifeTimeFilter) && (!lifeQtyFilter || String(point.quantity) === lifeQtyFilter) && (!query || String(point.time).toLowerCase().includes(query) || String(point.quantity).toLowerCase().includes(query));
-  }), [record.points, lifeFilter, lifeTimeFilter, lifeQtyFilter]);
+  const filteredLifePoints = useMemo(() => {
+    const matching = record.points.filter(point => {
+      const matchesStatus = lifeFilter.status === "all" || (lifeFilter.status === "suspended" ? point.suspended : !point.suspended);
+      const query = lifeFilter.query.trim().toLowerCase();
+      return matchesStatus &&
+        excelFilterMatches(lifeTimeFilter, point.time) &&
+        excelFilterMatches(lifeQtyFilter, point.quantity) &&
+        excelFilterMatches(lifeStatusFilter, point.suspended ? "Suspended" : "Failure") &&
+        (!query || String(point.time).toLowerCase().includes(query) || String(point.quantity).toLowerCase().includes(query));
+    });
+    return sortRowsBy(matching, lifeSort, (point, key) => {
+      if (key === "time") return point.time;
+      if (key === "quantity") return point.quantity;
+      if (key === "status") return point.suspended ? "Suspended" : "Failure";
+      return "";
+    });
+  }, [record.points, lifeFilter, lifeTimeFilter, lifeQtyFilter, lifeStatusFilter, lifeSort]);
 
   useEffect(() => {
     setSaveTarget(documentPath ?? null);
@@ -195,7 +261,24 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
   }, [documentPath]);
 
   const missionTimes = useMemo(() => parseMissionTimes(missionInput), [missionInput]);
-  const analysis = useMemo(() => analyzeWeibull(record.points, record.options, missionTimes), [record.points, record.options, missionTimes]);
+  const [analysis, setAnalysis] = useState<WeibullAnalysis>(EMPTY_ANALYSIS);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/calculate/weibull", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+      body: JSON.stringify({ points: record.points, options: record.options, missionTimes }),
+    }).then(async response => {
+      const payload = await response.json() as WeibullAnalysis & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Weibull analysis failed.");
+      setAnalysis(payload);
+    }).catch(error => {
+      if (!controller.signal.aborted) setAnalysis(current => ({ ...current, ok: false, error: error instanceof Error ? error.message : "Weibull analysis failed." }));
+    });
+    return () => controller.abort();
+  }, [record.points, record.options, missionTimes]);
   const suspendedTimes = useMemo(() => suspendedTimesOf(record.points), [record.points]);
 
   function snapshot(): WeibullDocument {
@@ -258,6 +341,28 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
       life: evaluateMaterialLife(lru.eta, lru.beta, material.horizonYears, lru.replaceAt),
     })),
     [material],
+  );
+  function materialColumnValue(row: MaterialRow, key: string): string | number {
+    switch (key) {
+      case "component": return row.lru.component;
+      case "material": return row.library?.material ?? "";
+      case "eta": return row.lru.eta;
+      case "beta": return row.lru.beta;
+      case "fpmh": return row.life.fpmh.toFixed(4);
+      case "reliability": return row.life.reliability.toFixed(4);
+      case "mtbf": return row.life.mtbfYears.toFixed(4);
+      case "replaceAt": return row.lru.replaceAt;
+      case "replacementReliability": return Number.isFinite(row.life.reliabilityAtReplace) ? `${row.life.reliabilityAtReplace.toFixed(0)}%` : "—";
+      default: return "";
+    }
+  }
+  const visibleMaterialRows = sortRowsBy(
+    materialRows.filter((row) =>
+      `${row.lru.component} ${row.library?.material ?? ""}`.toLowerCase().includes(materialQuery.trim().toLowerCase()) &&
+      Object.entries(materialColumnFilters).every(([key, filter]) => excelFilterMatches(filter, materialColumnValue(row, key))),
+    ),
+    materialSort,
+    materialColumnValue,
   );
   const totalFpmh = useMemo(() => materialRows.reduce((sum, row) => sum + (Number.isFinite(row.life.fpmh) ? row.life.fpmh : 0), 0), [materialRows]);
   const minMtbf = useMemo(() => {
@@ -425,12 +530,21 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                       onResize={(column, width) => setMaterialColumnWidths(current => current.map((value, currentIndex) => currentIndex === column ? width : value))}
                       className={index >= 5 && index <= 7 ? "weibull-col-calc" : index === 8 || index === 9 ? "weibull-col-policy" : index === 10 ? "weibull-actions-head" : undefined}
                       ariaLabel={label || "Remove"}
-                      filter={index === 1 ? { value: componentFilter, options: [...new Set(materialRows.map(row => row.lru.component).filter(Boolean))].sort(), onChange: setComponentFilter } : index === 2 ? { value: materialFilter, options: [...new Set(materialRows.map(row => row.library?.material).filter((value): value is string => Boolean(value)))].sort(), onChange: setMaterialFilter } : undefined}
+                      filter={index >= 1 && index <= 9 ? (() => {
+                        const key = MATERIAL_FILTER_KEYS[index - 1];
+                        return {
+                          value: materialColumnFilters[key] ?? "",
+                          options: materialRows.map(row => String(materialColumnValue(row, key))),
+                          onChange: (value: string) => setMaterialColumnFilters(current => ({ ...current, [key]: value })),
+                          onSort: (direction: ExcelSortDirection) => setMaterialSort({ key, direction }),
+                          numeric: MATERIAL_NUMERIC_KEYS.has(key),
+                        };
+                      })() : undefined}
                     >{label}</ResizableWeibullHeader>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {materialRows.filter(({ lru, library }) => (!componentFilter || lru.component === componentFilter) && (!materialFilter || library?.material === materialFilter) && `${lru.component} ${library?.material ?? ""}`.toLowerCase().includes(materialQuery.trim().toLowerCase())).map(({ lru, library, life }, index) => (
+                  {visibleMaterialRows.map(({ lru, library, life }, index) => (
                     <tr key={lru.id}>
                       <td className="weibull-material-index">{index + 1}</td>
                       <td><input value={lru.component} onChange={event => updateLru(lru.id, { component: event.target.value })} aria-label={`Component for row ${index + 1}`}/></td>
@@ -451,7 +565,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                       <td className="weibull-actions-cell"><button type="button" className="weibull-row-delete" onClick={() => removeLru(lru.id)} aria-label={`Remove row ${index + 1}`}><Icons.trash/></button></td>
                     </tr>
                   ))}
-                  {!materialRows.some(({ lru, library }) => (!componentFilter || lru.component === componentFilter) && (!materialFilter || library?.material === materialFilter) && `${lru.component} ${library?.material ?? ""}`.toLowerCase().includes(materialQuery.trim().toLowerCase())) && <tr><td colSpan={11} className="weibull-table-empty">{materialRows.length ? "No LRUs match this filter." : "No LRUs yet. Add one or load the example table."}</td></tr>}
+                  {!visibleMaterialRows.length && <tr><td colSpan={11} className="weibull-table-empty">{materialRows.length ? "No LRUs match this filter." : "No LRUs yet. Add one or load the example table."}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -474,7 +588,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
             <div className="weibull-material-scroll">
               <table className="weibull-material-table weibull-library-table">
                 <colgroup><col style={{ width: 40 }}/><col/><col style={{ width: 74 }}/><col style={{ width: 140 }}/><col style={{ width: 108 }}/><col style={{ width: 100 }}/><col/></colgroup>
-                <thead><tr><th>Sr.</th><th><ExcelColumnFilter label="Material / component type" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.material)} value={libraryMaterialFilter} onChange={setLibraryMaterialFilter}/></th><th>β value</th><th><ExcelColumnFilter label="Failure mode" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.failureMode)} value={libraryModeFilter} onChange={setLibraryModeFilter}/></th><th>Life range</th><th>η used (years)</th><th>Reason</th></tr></thead>
+                <thead><tr><th>Sr.</th><th><ExcelColumnFilter label="Material / component type" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.material)} value={libraryColumnFilters.material ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, material: value }))} onSort={direction => setLibrarySort({ key: "material", direction })}/></th><th><ExcelColumnFilter label="β value" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.beta)} value={libraryColumnFilters.beta ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, beta: value }))} numeric onSort={direction => setLibrarySort({ key: "beta", direction })}/></th><th><ExcelColumnFilter label="Failure mode" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.failureMode)} value={libraryColumnFilters.failureMode ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, failureMode: value }))} onSort={direction => setLibrarySort({ key: "failureMode", direction })}/></th><th><ExcelColumnFilter label="Life range" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.lifeRange)} value={libraryColumnFilters.lifeRange ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, lifeRange: value }))} onSort={direction => setLibrarySort({ key: "lifeRange", direction })}/></th><th><ExcelColumnFilter label="η used (years)" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.eta)} value={libraryColumnFilters.eta ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, eta: value }))} numeric onSort={direction => setLibrarySort({ key: "eta", direction })}/></th><th><ExcelColumnFilter label="Reason" values={WEIBULL_MATERIAL_LIBRARY.map(entry => entry.reason)} value={libraryColumnFilters.reason ?? ""} onChange={value => setLibraryColumnFilters(current => ({ ...current, reason: value }))} onSort={direction => setLibrarySort({ key: "reason", direction })}/></th></tr></thead>
                 <tbody>
                   {visibleLibrary.map((entry, index) => (
                     <tr key={entry.key}>
@@ -522,7 +636,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                   defaultWidth={LIFE_DATA_COLUMN_DEFAULTS[index]}
                   onResize={(column, width) => setLifeDataColumnWidths(current => current.map((value, currentIndex) => currentIndex === column ? width : value))}
                   ariaLabel={label || "Remove"}
-                >{index === 1 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.time)} value={lifeTimeFilter} onChange={setLifeTimeFilter}/> : index === 2 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.quantity)} value={lifeQtyFilter} onChange={setLifeQtyFilter}/> : label}</ResizableWeibullHeader>)}</tr>
+                >{index === 1 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.time)} value={lifeTimeFilter} onChange={setLifeTimeFilter} numeric onSort={direction => setLifeSort({ key: "time", direction })}/> : index === 2 ? <ExcelColumnFilter label={label} values={record.points.map(point => point.quantity)} value={lifeQtyFilter} onChange={setLifeQtyFilter} numeric onSort={direction => setLifeSort({ key: "quantity", direction })}/> : index === 3 ? <ExcelColumnFilter label={label} values={["Failure", "Suspended"]} value={lifeStatusFilter} onChange={setLifeStatusFilter} onSort={direction => setLifeSort({ key: "status", direction })}/> : label}</ResizableWeibullHeader>)}</tr>
               </thead>
               <tbody>
                 {filteredLifePoints.map((point, index) => (

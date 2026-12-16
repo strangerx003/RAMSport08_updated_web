@@ -221,8 +221,13 @@ const projectRegister = read("src/services/documents/project-register.ts");
 const diagramEditor = read("src/components/rbd/DiagramEditor.tsx");
 const ftaEditor = read("src/components/fta/FTAEditor.tsx");
 assert.match(ftaEditor, /connectTopLevelItems/, "FTA topology errors must offer a guided repair for disconnected roots");
-assert.match(ftaEditor, /edgePoints/, "FTA connectors must use orthogonal elbow routing");
-assert.match(ftaEditor, /middleY/, "FTA connectors must route with an explicit elbow");
+assert.match(ftaEditor, /edgePoints/, "FTA connectors must route through the shared edge-path helper");
+assert.match(ftaEditor, /routeFtaConnection/, "FTA connectors must use the block-aware routing engine");
+const diagramRouting = read("src/engine/rbd-routing.ts");
+assert.match(diagramRouting, /export function routeFtaConnection/, "The routing engine must expose FTA connector routing");
+assert.match(diagramRouting, /pathClear/, "Connectors must be tested against every other block before being drawn");
+assert.match(diagramRouting, /STRAIGHT_FTA_OFFSET/, "FTA connectors must stay straight only when ports are vertically aligned");
+assert.match(diagramRouting, /STRAIGHT_RBD_OFFSET/, "RBD connectors must stay straight only when ports share a horizontal centreline");
 assert.match(ftaEditor, /more than one parent/, "FTA connections must enforce the single-parent tree rule");
 
 assert.match(weibullEngine, /IEC 61649/, "The Weibull engine must implement IEC 61649");
@@ -230,7 +235,7 @@ assert.match(weibullEngine, /export function analyzeWeibull/, "The Weibull engin
 assert.match(weibullEngine, /export function weibullCdf/, "The Weibull engine must expose the cumulative distribution");
 assert.match(weibullEngine, /export function weibullBLife/, "The Weibull engine must expose B-life calculation");
 assert.match(weibullWorkbench, /SaveDialog/, "The Weibull workbench must save through the shared document dialog");
-assert.match(weibullWorkbench, /analyzeWeibull/, "The Weibull workbench must run the shared engine");
+assert.match(weibullWorkbench, /\/api\/calculate\/weibull/, "The Weibull workbench must use the protected analysis endpoint");
 assert.match(weibullWorkbench, /await readWeibull\(\)/, "The Weibull workbench must hydrate from the server");
 assert.match(weibullEngine, /evaluateMaterialLife/, "The Weibull engine must evaluate LRU material life");
 assert.match(weibullEngine, /WEIBULL_MATERIAL_LIBRARY/, "The Weibull engine must publish the material ?/? library");
@@ -242,7 +247,7 @@ assert.match(mil217fEngine, /export function analyzeMil217f/, "The prediction en
 assert.match(mil217fEngine, /export function arrheniusPiT/, "The prediction engine must expose the Arrhenius temperature factor");
 assert.match(mil217fEngine, /export const MIL217F_MODELS/, "The prediction engine must expose the part model library");
 assert.match(mil217fEngine, /parts.?stress/i, "The prediction engine must document the parts-stress method");
-assert.match(mil217fWorkbench, /analyzeMil217f/, "The prediction workbench must run the shared engine");
+assert.match(mil217fWorkbench, /\/api\/calculate\/mil217f/, "The prediction workbench must use the protected analysis endpoint");
 assert.match(mil217fWorkbench, /SaveDialog/, "The prediction workbench must save through the shared document dialog");
 assert.match(mil217fWorkbench, /selectedResult\.lambdaB/, "The selected-part card must show the effective base rate (?b/?g)");
 assert.match(mil217fWorkbench, /await readMil217f\(\)/, "The prediction workbench must hydrate from the server");
@@ -250,7 +255,7 @@ assert.match(mil217fWorkbench, /await readMil217f\(\)/, "The prediction workbenc
 assert.match(fmecaEngine, /MIL-STD-1629A/, "The FMECA engine must implement MIL-STD-1629A");
 assert.match(fmecaEngine, /export function analyzeFmeca/, "The FMECA engine must expose a single analysis entry point");
 assert.match(fmecaEngine, /Cm = beta \* alpha \* lambdaP \* t/, "The FMECA engine must implement the mode criticality formula");
-assert.match(fmecaWorkbench, /analyzeFmeca/, "The FMECA workbench must run the shared engine");
+assert.match(fmecaWorkbench, /\/api\/calculate\/fmeca/, "The FMECA workbench must use the protected analysis endpoint");
 assert.match(fmecaWorkbench, /SaveDialog/, "The FMECA workbench must save through the shared document dialog");
 assert.match(fmecaWorkbench, /"fmea"/, "The FMECA workbench must offer the FMEA view");
 assert.match(fmecaWorkbench, /"fmeca"/, "The FMECA workbench must offer the FMECA view");
@@ -346,11 +351,11 @@ assert.match(lccEngine, /export const LCC_PERIODS/, "The LCC engine must expose 
 assert.match(lccEngine, /export function recurringPresentValue/, "The LCC engine must discount recurring costs");
 assert.match(lccEngine, /lcc-pm-iec60300-3-3-v1/, "The LCC-PM document must carry a formula version");
 assert.match(lccEngine, /lcc-cm-iec60300-3-3-v1/, "The LCC-CM document must carry a formula version");
-assert.match(lccPmWorkbench, /analyzeLcc\(record, "pm"/, "The LCC-PM workbench must run the shared engine in PM mode");
+assert.match(lccPmWorkbench, /\/api\/calculate\/lcc-pm/, "The LCC-PM workbench must use the protected analysis endpoint");
 assert.match(lccPmWorkbench, /await readLccPm\(\)/, "The LCC-PM workbench must hydrate from the server");
 assert.match(lccPmWorkbench, /loadProjectRegister/, "The LCC-PM module must originate assets from the Data Register");
 assert.match(lccPmWorkbench, /kind="lccpm"/, "The LCC-PM workbench must save through the shared document dialog");
-assert.match(lccCmWorkbench, /analyzeLcc\(record, "cm"/, "The LCC-CM workbench must run the shared engine in CM mode");
+assert.match(lccCmWorkbench, /\/api\/calculate\/lcc-cm/, "The LCC-CM workbench must use the protected analysis endpoint");
 assert.match(lccCmWorkbench, /await readLccCm\(\)/, "The LCC-CM workbench must hydrate from the server");
 assert.match(lccCmWorkbench, /loadProjectRegister/, "The LCC-CM module must originate assets from the Data Register");
 assert.match(lccCmWorkbench, /kind="lcccm"/, "The LCC-CM workbench must save through the shared document dialog");
@@ -359,7 +364,7 @@ assert.match(sparesEngine, /EN 50126-3/, "The spares engine must implement EN 50
 assert.match(sparesEngine, /export function analyzeSpares/, "The spares engine must expose a single analysis entry point");
 assert.match(sparesEngine, /export function poissonQuantile/, "The spares engine must size stock from the Poisson quantile");
 assert.match(sparesEngine, /spares-en50126-3-v1/, "The spares document must carry a formula version");
-assert.match(sparesWorkbench, /analyzeSpares/, "The spares workbench must run the shared engine");
+assert.match(sparesWorkbench, /\/api\/calculate\/spares/, "The spares workbench must use the protected analysis endpoint");
 assert.match(sparesWorkbench, /await readSpares\(\)/, "The spares workbench must hydrate from the server");
 assert.match(sparesWorkbench, /loadProjectRegister/, "The spares module must originate items from the Data Register");
 assert.match(sparesWorkbench, /kind="spares"/, "The spares workbench must save through the shared document dialog");
@@ -613,5 +618,72 @@ assert.match(complianceMatrix, /next build/, "The matrix must cite the productio
 assert.match(nextConfig, /Content-Security-Policy/, "The deployment must send a Content-Security-Policy header");
 assert.match(nextConfig, /X-Frame-Options/, "The deployment must send an X-Frame-Options header");
 assert.match(nextConfig, /Strict-Transport-Security/, "The deployment must send HSTS");
+
+// --- Connector geometry and stacking ---------------------------------------
+
+const cdnHelper = read("src/lib/cdn.ts");
+const lazyImage = read("src/components/ui/lazy-image.tsx");
+const enterpriseCss = read("src/styles/enterprise.css");
+const marketingHtml = read("public/website/marketing-index.html");
+const rootRoute = read("src/app/route.ts");
+assert.match(diagramRouting, /export function lockedPortPoint/, "RBD connector routing must share the rendered port centres");
+assert.match(diagramRouting, /export function ftaPortPoint/, "FTA connector routing must share the rendered port centres");
+assert.match(ftaEditor, /ftaPortPoint as point/, "FTA drag previews and bend handles must share the routing port centres");
+assert.match(diagramRouting, /ftaPortPoint\(from, "top"\), end = ftaPortPoint\(to, "bottom"\)/, "FTA routes must terminate on the rendered top/bottom dots");
+assert.match(workbenchCss, /\.connections\{[^}]*z-index:0/, "Connector lines must paint below nodes and ports");
+assert.match(workbenchCss, /\.workbench-node\{[^}]*z-index:1/, "Workbench blocks must stack above connectors");
+assert.match(workbenchCss, /\.edge-handle\{[^}]*position:absolute[^}]*z-index:2/, "Selected connector bend handles must be positioned above the canvas");
+assert.match(workbenchCss, /\.connections \.diagram-edge\{[^}]*pointer-events:stroke/, "Connector lines must be selectable on their stroke");
+assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.connections \{ z-index: 0 !important; \}/, "Both editors must keep connections below their nodes");
+assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.edge-handle/, "Both editors must theme the connector bend handle");
+
+// --- Subscriber directory placement ----------------------------------------
+
+assert.ok(
+  adminPage.indexOf('className="admin-users-card admin-directory-card"') < adminPage.indexOf('className="admin-users-card admin-subscriber-card"'),
+  "The active subscriber directory must render above the grant-access form",
+);
+
+// --- Lazy loading and CDN --------------------------------------------------
+
+assert.match(cdnHelper, /NEXT_PUBLIC_CDN_URL/, "Public assets must resolve through an optional CDN environment variable");
+assert.match(cdnHelper, /export function assetUrl/, "The CDN helper must expose a single asset URL resolver");
+assert.match(cdnHelper, /export function assetSrcSet/, "Responsive assets must resolve through the same CDN prefix");
+assert.match(lazyImage, /loading=\{loading \?\? \(priority \? "eager" : "lazy"\)\}/, "Lazy images must defer off-screen loading by default");
+assert.match(lazyImage, /decoding=\{decoding \?\? "async"\}/, "Lazy images must decode asynchronously");
+assert.match(nextConfig, /assetPrefix: cdnBaseUrl \|\| undefined/, "Configured CDN builds must serve versioned chunks from the CDN");
+assert.match(nextConfig, /img-src 'self' data: blob:\$\{cdnSource\}/, "The CSP must widen only for the configured CDN origin");
+assert.match(nextConfig, /process\.env\.NEXT_PUBLIC_CDN_URL/, "The CSP must read the same CDN configuration as the asset helper");
+assert.match(rootRoute, /cdnEnabled\(\)/, "The landing route must rewrite its static assets when a CDN is configured");
+assert.match(marketingHtml, /<img[^>]+loading="eager"/, "The header logo must load eagerly");
+assert.match(marketingHtml, /<img[^>]+loading="lazy"/, "Below-the-fold landing imagery must load lazily");
+assert.equal(has("src/app/loading.tsx"), false, "The route loading screen must not be installed");
+assert.equal(has("src/components/ui/loading-screen.tsx"), false, "The route loading screen component must be removed");
+assert.equal(has("src/components/ui/workbench-loading.tsx"), false, "The lazy workbench loading placeholder must be removed");
+for (const [label, path, loader] of [
+  ["dashboard", "src/app/(workspace)/dashboard/page.tsx", "@/components/files/FileManager"],
+  ["fta", "src/app/(workspace)/fta/page.tsx", "@/components/fta/FTAEditor"],
+  ["rbd", "src/app/(workspace)/rbd/page.tsx", "@/components/rbd/DiagramEditor"],
+  ["fmeca", "src/app/(workspace)/fmeca/page.tsx", "@/components/fmeca/FmecaWorkbench"],
+  ["mil-std-217f", "src/app/(workspace)/mil-std-217f/page.tsx", "@/components/mil217f/Mil217fWorkbench"],
+  ["spare-parts", "src/app/(workspace)/spare-parts/page.tsx", "@/components/spares/spares-workbench"],
+  ["weibull", "src/app/(workspace)/weibull/page.tsx", "@/components/weibull/WeibullWorkbench"],
+  ["lcc-pm", "src/app/(workspace)/lcc-pm/page.tsx", "@/components/lcc/lcc-pm-workbench"],
+  ["lcc-cm", "src/app/(workspace)/lcc-cm/page.tsx", "@/components/lcc/lcc-cm-workbench"],
+]) {
+  const page = read(path);
+  assert.ok(page.includes(`import ${loader}`) || page.includes(`from "${loader}"`), `${label} must import its workbench directly`);
+  assert.doesNotMatch(page, /next\/dynamic|dynamic\(/, `${label} must not lazy-load its workbench`);
+  assert.doesNotMatch(page, /WorkbenchLoading/, `${label} must not render a lazy loading placeholder`);
+}
+
+// --- Implemented function catalogue ----------------------------------------
+
+const functionsGuide = read("functions.md");
+assert.match(functionsGuide, /routeFtaConnection/, "functions.md must document the routing functions");
+assert.match(functionsGuide, /export function ftaPortPoint|`ftaPortPoint`/, "functions.md must document port-centre geometry helpers");
+assert.match(functionsGuide, /assetUrl/, "functions.md must document the CDN asset helper");
+assert.match(functionsGuide, /LazyImage/, "functions.md must document the lazy image component");
+assert.match(functionsGuide, /## Function index by file/, "functions.md must provide a file-by-file function index");
 
 console.log("Server-backed workbench regression checks passed.");

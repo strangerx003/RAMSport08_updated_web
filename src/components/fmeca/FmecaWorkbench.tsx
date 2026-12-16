@@ -3,7 +3,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icons } from "@/lib/icons";
 import {
-  analyzeFmeca,
   defaultFmecaItem,
   defaultFmecaMode,
   formatCriticality,
@@ -16,6 +15,7 @@ import {
   type FmecaModeRecord,
   type FmecaFrequency,
   type FmecaSeverity,
+  type FmecaAnalysis,
 } from "@/engine/fmeca";
 import {
   en50126FrequencyDef,
@@ -31,7 +31,7 @@ import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 const DEFAULT_MISSION_TIME = 1;
 /* The EN 50126 matrix is narrow by nature; abbreviate the axis labels so the
@@ -45,6 +45,7 @@ const FREQUENCY_ABBREVIATIONS: Record<string, string> = {
   "Highly improbable": "HIP",
 };
 const FMECA_COLUMN_WIDTHS = [118, 112, 96, 78, 112, 118, 112, 104, 126, 82, 92, 58, 58, 92, 76, 72, 38];
+const FMECA_MODE_KEYS = ["failureMode", "cause", "missionPhase", "localEffect", "nextEffect", "endEffect", "detection", "compensating", "severity", "probability", "beta", "alpha", "lambdaP", "time", "cm"] as const;
 const MIN_COLUMN_WIDTH = 44;
 const MAX_COLUMN_WIDTH = 360;
 
@@ -145,8 +146,8 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
   const [tableQuery, setTableQuery] = useState("");
-  const [referenceFilter, setReferenceFilter] = useState("");
-  const [failureModeFilter, setFailureModeFilter] = useState("");
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+  const [tableSort, setTableSort] = useState<ExcelSortState>(null);
   const [columnWidths, setColumnWidths] = useState(FMECA_COLUMN_WIDTHS);
   const hydratedPath = useRef<string | null>(null);
 
@@ -240,7 +241,22 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
     setRecord(current => mergeRegisterItems(current, register));
   }, [hydrated, register, registerLoading]);
 
-  const analysis = useMemo(() => analyzeFmeca(record.items, { mode: record.mode, missionTime: record.options.missionTime }), [record.items, record.mode, record.options.missionTime]);
+  const [analysis, setAnalysis] = useState<FmecaAnalysis | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setAnalysis(null);
+    void fetch("/api/calculate/fmeca", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({ items: record.items, options: { mode: record.mode, missionTime: record.options.missionTime } }),
+    }).then(async response => {
+      if (!response.ok) throw new Error("FMECA analysis failed");
+      return response.json() as Promise<FmecaAnalysis>;
+    }).then(result => { if (active) setAnalysis(result); }).catch(() => { if (active) setNotice("Unable to calculate FMECA analysis."); });
+    return () => { active = false; };
+  }, [record.items, record.mode, record.options.missionTime]);
 
   function snapshot(): FmecaDocument {
     return { ...record };
@@ -254,6 +270,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   }, [record, hydrated, saveTarget]);
 
   useEffect(() => {
+    if (!analysis) return;
     const rows: ExportRow[] = [];
     for (const result of analysis.items) {
       for (const mode of result.modes) {
@@ -362,12 +379,67 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   }
 
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
+  if (!analysis) return <section className="fmeca-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
   const saveName = saveTarget?.split("/").pop() || "Untitled FMECA";
   const quantitative = record.mode === "fmeca";
-  const visibleResults = analysis.items.filter(result => `${result.item.reference} ${result.item.item} ${result.item.function}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!referenceFilter || result.item.reference === referenceFilter) && (!failureModeFilter || result.modes.some(mode => mode.failureMode === failureModeFilter)));
+  function fmecaModeValue(mode: FmecaModeRecord, key: string): string | number {
+    switch (key) {
+      case "severity": return FMECA_SEVERITIES.find(item => item.value === mode.severity)?.label ?? String(mode.severity);
+      case "probability": return FMECA_FREQUENCIES.find(item => item.value === mode.probability)?.label ?? String(mode.probability);
+      case "cm": return formatCriticality((mode as FmecaModeRecord & { cm?: number }).cm ?? 0);
+      default: return String((mode as unknown as Record<string, unknown>)[key] ?? "");
+    }
+  }
+  const hasModeFilters = FMECA_MODE_KEYS.some(key => columnFilters[key]);
+  function modeMatches(mode: FmecaModeRecord) {
+    return FMECA_MODE_KEYS.every(key => excelFilterMatches(columnFilters[key] ?? "", fmecaModeValue(mode, key)));
+  }
+  /** Filters the modes of one item and, when a mode column is being sorted,
+   *  orders the surviving modes by that column. */
+  function visibleModes(result: (typeof visibleResults)[number]) {
+    const matched = result.modes.filter(modeMatches);
+    const sortsModes = FMECA_MODE_KEYS.includes((tableSort?.key ?? "") as (typeof FMECA_MODE_KEYS)[number]);
+    return sortsModes ? sortRowsBy(matched, tableSort, fmecaModeValue) : matched;
+  }
+  const visibleResults = analysis.items.filter(result =>
+    `${result.item.reference} ${result.item.item} ${result.item.function}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
+    excelFilterMatches(columnFilters.item ?? "", result.item.reference) &&
+    (!hasModeFilters || result.modes.some(modeMatches)),
+  );
+  const sortedResults = sortRowsBy(visibleResults, tableSort, (result, key) => {
+    if (key === "item") return result.item.reference;
+    const mode = visibleModes(result)[0] ?? result.modes[0];
+    return mode ? fmecaModeValue(mode, key) : "";
+  });
   const columnHeaders = quantitative
     ? ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood (β)", "Mode rate share (α)", "Base failure rate λ (FPMH)", "Operating time (h)", "Mode criticality", ""]
     : ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", ""];
+  function fmecaHeaderFilter(index: number, header: string) {
+    if (!header) return null;
+    if (index === 0) {
+      return (
+        <ExcelColumnFilter
+          label={header}
+          values={record.items.map(item => item.reference)}
+          value={columnFilters.item ?? ""}
+          onChange={value => setColumnFilters(current => ({ ...current, item: value }))}
+          onSort={direction => setTableSort({ key: "item", direction })}
+        />
+      );
+    }
+    const key = FMECA_MODE_KEYS[index - 1];
+    if (!key) return header;
+    return (
+      <ExcelColumnFilter
+        label={header}
+        values={record.items.flatMap(item => item.modes.map(mode => fmecaModeValue(mode, key)))}
+        value={columnFilters[key] ?? ""}
+        numeric={["beta", "alpha", "lambdaP", "time", "cm"].includes(key)}
+        onChange={value => setColumnFilters(current => ({ ...current, [key]: value }))}
+        onSort={direction => setTableSort({ key, direction })}
+      />
+    );
+  }
   const visibleColumnWidths = quantitative ? columnWidths : [...columnWidths.slice(0, 11), columnWidths[16]];
   const resizeColumn = (visibleIndex: number, width: number) => {
     const sourceIndex = quantitative || visibleIndex < 11 ? visibleIndex : 16;
@@ -460,11 +532,11 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                     onResize={resizeColumn}
                     className={index === 0 ? "sticky-col" : undefined}
                     ariaLabel={header || "Remove"}
-                  >{index === 0 ? <ExcelColumnFilter label={header} values={record.items.map(item => item.reference)} value={referenceFilter} onChange={setReferenceFilter}/> : index === 1 ? <ExcelColumnFilter label={header} values={record.items.flatMap(item => item.modes.map(mode => mode.failureMode))} value={failureModeFilter} onChange={setFailureModeFilter}/> : header}</ResizableHeader>)}
+                  >{fmecaHeaderFilter(index, header)}</ResizableHeader>)}
                 </tr>
               </thead>
               <tbody>
-                {visibleResults.map((result, index) => (
+                {sortedResults.map((result, index) => (
                   <Fragment key={`fmeca-item-${index}-${result.item.id}`}>
                     <tr className="fmeca-item-row fmeca-item-context" key={`fmeca-item-row-${index}`}>
                       <td className="sticky-col">
@@ -482,7 +554,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                         </span>
                       </td>
                     </tr>
-                    {result.modes.filter(mode => !failureModeFilter || mode.failureMode === failureModeFilter).map(mode => (
+                    {visibleModes(result).map(mode => (
                       <tr key={`fmeca-mode-${index}-${mode.id}`} className={`fmeca-mode-row sev-${mode.severity}`}>
                         <td className="sticky-col fmeca-mode-cell" title={`${result.item.item}${result.item.function ? ` — ${result.item.function}` : ""}`}><span className="fmeca-mode-tag">{result.item.reference} · {mode.id}</span></td>
                         <td><input value={mode.failureMode} onChange={event => updateMode(result.item.id, mode.id, { failureMode: event.target.value })} aria-label="Failure mode"/></td>
@@ -513,12 +585,12 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                         <td><button type="button" className="fmeca-row-delete" onClick={() => removeMode(result.item.id, mode.id)} aria-label={`Remove ${mode.failureMode}`}><Icons.trash/></button></td>
                       </tr>
                     ))}
-                    {!result.modes.length && (
-                      <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={quantitative ? 17 : 12}>No failure modes. Add one to continue the analysis.</td></tr>
+                    {!visibleModes(result).length && (
+                      <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={quantitative ? 17 : 12}>{result.modes.length ? "No failure modes match these filters." : "No failure modes. Add one to continue the analysis."}</td></tr>
                     )}
                   </Fragment>
                 ))}
-                {!visibleResults.length && (
+                {!sortedResults.length && (
                   <tr><td colSpan={quantitative ? 17 : 12} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Import the Data Register or add an item."}</td></tr>
                 )}
               </tbody>

@@ -13,10 +13,14 @@ function nodeSize(node: DiagramNode) {
 
 export function lockedPortPoint(node: DiagramNode, side: PortSide) {
   const size = nodeSize(node);
-  if (side === "left") return { x: node.x, y: node.y + size.height / 2 };
-  if (side === "right") return { x: node.x + size.width, y: node.y + size.height / 2 };
-  if (side === "top") return { x: node.x + size.width / 2, y: node.y };
-  return { x: node.x + size.width / 2, y: node.y + size.height };
+  // The rendered RBD/FTA block has a 1px border and ports are offset -7px
+  // outside its padding box (10px dot), so each dot centre sits 1px outside
+  // the block's border box. Walls, routing and drag previews all share this
+  // helper so a connector always ends exactly at the middle of its dot.
+  if (side === "left") return { x: node.x - 1, y: node.y + size.height / 2 };
+  if (side === "right") return { x: node.x + size.width + 1, y: node.y + size.height / 2 };
+  if (side === "top") return { x: node.x + size.width / 2, y: node.y - 1 };
+  return { x: node.x + size.width / 2, y: node.y + size.height + 1 };
 }
 
 export function resolveRbdConnectionSides(from: DiagramNode, to: DiagramNode): { fromSide: PortSide; toSide: PortSide } {
@@ -33,7 +37,13 @@ export function lockRbdConnectionPorts(nodes: DiagramNode[], edges: DiagramEdge[
     const from = nodes.find(node => node.id === edge.from), to = nodes.find(node => node.id === edge.to);
     if (!from || !to) return edge;
     const automatic = resolveRbdConnectionSides(from, to);
-    return { ...edge, fromSide: automatic.fromSide, toSide: automatic.toSide };
+    // Preserve explicitly selected ports. Rewriting them to the automatic
+    // left/right ports made a B→D connection render as B→C after reload.
+    return {
+      ...edge,
+      fromSide: edge.fromSide ?? automatic.fromSide,
+      toSide: edge.toSide ?? automatic.toSide,
+    };
   });
 }
 
@@ -41,6 +51,16 @@ type Point = { x: number; y: number };
 type Rectangle = { left: number; right: number; top: number; bottom: number };
 type Direction = "h" | "v" | "start";
 const ROUTE_CLEARANCE = 12;
+const ROUTE_PADDING = 20;
+const LABEL_HEIGHT = 28;
+/** Connectors stay orthogonal beyond this drafting cone; inside it a direct
+ *  line reads more clearly than two L-shaped jogs. */
+const STRAIGHT_RBD_OFFSET = 18;
+const STRAIGHT_FTA_OFFSET = 18;
+
+function pathFor(points: Point[]) {
+  return points.map((point, index) => `${index ? "L" : "M"}${point.x} ${point.y}`).join(" ");
+}
 
 function outsidePort(point: Point, side: PortSide): Point {
   if (side === "left") return { x: point.x - ROUTE_CLEARANCE, y: point.y };
@@ -49,9 +69,47 @@ function outsidePort(point: Point, side: PortSide): Point {
   return { x: point.x, y: point.y + ROUTE_CLEARANCE };
 }
 
-function obstacle(node: DiagramNode): Rectangle {
-  const size = nodeSize(node), margin = 10;
-  return { left: node.x - margin, right: node.x + size.width + margin, top: node.y - margin, bottom: node.y + size.height + margin };
+function obstaclesForNode(node: DiagramNode): Rectangle[] {
+  const size = nodeSize(node);
+  const margin = 10;
+  const hasLabel = !node.type.startsWith("gate ");
+  const obstacles: Rectangle[] = [{
+    left: node.x - margin,
+    right: node.x + size.width + margin,
+    top: node.y - margin,
+    bottom: node.y + size.height + margin,
+  }];
+  // Keep the label as a separate obstacle. If it is merged with the block
+  // rectangle, the horizontal label overhang can swallow a valid side port
+  // and make the router return no path at all.
+  if (hasLabel) {
+    obstacles.push({
+      left: node.x - 18,
+      right: node.x + size.width + 18,
+      top: node.y + size.height + 4,
+      bottom: node.y + size.height + 6 + LABEL_HEIGHT,
+    });
+  }
+  return obstacles;
+}
+
+function visibleBoundsForNode(node: DiagramNode): Rectangle[] {
+  const size = nodeSize(node);
+  const bounds: Rectangle[] = [{
+    left: node.x,
+    right: node.x + size.width,
+    top: node.y,
+    bottom: node.y + size.height,
+  }];
+  if (!node.type.startsWith("gate ")) {
+    bounds.push({
+      left: node.x - 18,
+      right: node.x + size.width + 18,
+      top: node.y + size.height + 4,
+      bottom: node.y + size.height + 6 + LABEL_HEIGHT,
+    });
+  }
+  return bounds;
 }
 
 function inside(point: Point, rectangle: Rectangle) {
@@ -68,6 +126,35 @@ function segmentClear(first: Point, second: Point, obstacles: Rectangle[]) {
     if (first.x <= rectangle.left || first.x >= rectangle.right) return true;
     return Math.max(Math.min(first.y, second.y), rectangle.top) >= Math.min(Math.max(first.y, second.y), rectangle.bottom);
   });
+}
+
+/**
+ * True when a (possibly diagonal) segment crosses a block's interior.
+ * Liang–Barsky clipping keeps the direct-line test exact, so a straight
+ * connector is only chosen when it genuinely clears every other block.
+ */
+function segmentCrossesRectangle(first: Point, second: Point, rectangle: Rectangle) {
+  if (Math.max(first.x, second.x) <= rectangle.left || Math.min(first.x, second.x) >= rectangle.right) return false;
+  if (Math.max(first.y, second.y) <= rectangle.top || Math.min(first.y, second.y) >= rectangle.bottom) return false;
+  const dx = second.x - first.x, dy = second.y - first.y;
+  let enter = 0;
+  let exit = 1;
+  for (const [origin, delta, minimum, maximum] of [
+    [first.x, dx, rectangle.left, rectangle.right],
+    [first.y, dy, rectangle.top, rectangle.bottom],
+  ] as const) {
+    if (delta === 0) continue;
+    const near = (minimum - origin) / delta;
+    const far = (maximum - origin) / delta;
+    enter = Math.max(enter, Math.min(near, far));
+    exit = Math.min(exit, Math.max(near, far));
+    if (enter >= exit) return false;
+  }
+  return true;
+}
+
+function pathClear(points: Point[], obstacles: Rectangle[]) {
+  return points.slice(1).every((point, index) => obstacles.every(rectangle => !segmentCrossesRectangle(points[index], point, rectangle)));
 }
 
 function simplify(points: Point[]) {
@@ -100,7 +187,7 @@ function orthogonalRoute(start: Point, end: Point, obstacles: Rectangle[], waypo
     const second = orthogonalRoute(waypoint, end, obstacles);
     if (first.length && second.length) return simplify([...first, ...second.slice(1)]);
   }
-  const padding = 36;
+  const padding = ROUTE_PADDING;
   const xs = new Set<number>([start.x, end.x, ...obstacles.flatMap(item => [item.left, item.right])]);
   const ys = new Set<number>([start.y, end.y, ...obstacles.flatMap(item => [item.top, item.bottom])]);
   if (obstacles.length) {
@@ -155,13 +242,77 @@ export function routeRbdConnection(nodes: DiagramNode[], edge: DiagramEdge) {
   const from = nodes.find(node => node.id === edge.from), to = nodes.find(node => node.id === edge.to);
   if (!from || !to) return { path: "", points: [] as Point[] };
   const automatic = resolveRbdConnectionSides(from, to);
-  const fromSide = edge.fromSide === "left" || edge.fromSide === "right" ? edge.fromSide : automatic.fromSide;
-  const toSide = edge.toSide === "left" || edge.toSide === "right" ? edge.toSide : automatic.toSide;
+  const fromSide = edge.fromSide ?? automatic.fromSide;
+  const toSide = edge.toSide ?? automatic.toSide;
   const start = lockedPortPoint(from, fromSide), end = lockedPortPoint(to, toSide);
   const startOutside = outsidePort(start, fromSide), endOutside = outsidePort(end, toSide);
-  const obstacles = nodes.map(obstacle);
+  const others = nodes.filter(node => node.id !== from.id && node.id !== to.id).flatMap(obstaclesForNode);
+  const allNodeBounds = nodes.flatMap(visibleBoundsForNode);
+  // Keep straight RBD runs on the same horizontal centreline. Long diagonal
+  // runs make the connector cross the visual block/label area and are harder
+  // to read, so vertically separated blocks use an orthogonal elbow.
+  const dx = end.x - start.x, dy = end.y - start.y;
+  // Check the source and target rectangles too. This is important when a user
+  // intentionally connects to the far-side port (for example B→D): a direct
+  // line from the opposite side would otherwise pass through the target block.
+  if (!edge.waypoint && Math.abs(dx) >= 48 && Math.abs(dy) <= STRAIGHT_RBD_OFFSET && pathClear([start, end], allNodeBounds)) {
+    return { path: pathFor([start, end]), points: [start, end] };
+  }
+  const obstacles = nodes.flatMap(obstaclesForNode);
   const middle = orthogonalRoute(startOutside, endOutside, obstacles, edge.waypoint);
   if (!middle.length) return { path: "", points: [] as Point[] };
   const points = simplify([start, startOutside, ...middle.slice(1, -1), endOutside, end]);
-  return { path: points.map((point, index) => `${index ? "L" : "M"}${point.x} ${point.y}`).join(" "), points };
+  return { path: pathFor(points), points };
+}
+
+/** Fault-tree gates are slightly taller than RBD gates; routing uses their real size. */
+const FTA_GATE_HEIGHT = 60;
+
+function ftaNodeSize(node: DiagramNode) {
+  return node.type.startsWith("gate ") ? { width: GATE_WIDTH, height: FTA_GATE_HEIGHT } : { width: BLOCK_WIDTH, height: BLOCK_HEIGHT };
+}
+
+/**
+ * Rendered centre of an FTA connection dot.
+ *
+ * The stylesheet places the 10px dots slightly outside the event border box
+ * (top/bottom: -7px in a 1px-border box => centre 1px outside) and near the
+ * visual top/bottom edges of the gate glyph (top: -7px / bottom: 5px in the
+ * 54x60 borderless gate box => centre at y-2 and y+50).  Routing, drag previews
+ * and bend handles all read these exact centres, so the path terminates under
+ * the dot instead of stopping short of it.
+ */
+export function ftaPortPoint(node: DiagramNode, side: "top" | "bottom") {
+  const gate = node.type.startsWith("gate ");
+  const size = ftaNodeSize(node);
+  const y = side === "top" ? node.y + (gate ? -2 : -1) : node.y + (gate ? 50 : size.height + 1);
+  return { x: node.x + size.width / 2, y };
+}
+
+/**
+ * FTA connectors leave a cause from its top dot and enter the parent's bottom
+ * dot. When the two ports sit inside the drafting cone the connector is drawn
+ * as a single straight line (as in the reference drawing); otherwise the
+ * familiar two-corner elbow is used. Either way the path is tested against
+ * every other block, and a collision falls back to obstacle-aware routing so
+ * lines never cut through symbols.
+ */
+export function routeFtaConnection(nodes: DiagramNode[], edge: DiagramEdge) {
+  const from = nodes.find(node => node.id === edge.from), to = nodes.find(node => node.id === edge.to);
+  if (!from || !to) return { path: "", points: [] as Point[] };
+  const start = ftaPortPoint(from, "top"), end = ftaPortPoint(to, "bottom");
+  const others = nodes.filter(node => node.id !== from.id && node.id !== to.id).flatMap(obstaclesForNode);
+  const dx = end.x - start.x, dy = end.y - start.y;
+  if (Math.abs(dx) < 1) return { path: pathFor([start, end]), points: [start, end] };
+  if (Math.abs(dx) <= STRAIGHT_FTA_OFFSET && pathClear([start, end], others)) {
+    return { path: pathFor([start, end]), points: [start, end] };
+  }
+  const middleY = (start.y + end.y) / 2;
+  const elbow = [start, { x: start.x, y: middleY }, { x: end.x, y: middleY }, end];
+  if (pathClear(elbow, others)) return { path: pathFor(elbow), points: elbow };
+  const nudgedStart = { x: start.x, y: start.y - ROUTE_CLEARANCE };
+  const nudgedEnd = { x: end.x, y: end.y + ROUTE_CLEARANCE };
+  const middle = orthogonalRoute(nudgedStart, nudgedEnd, others);
+  const points = middle.length ? simplify([start, ...middle, end]) : elbow;
+  return { path: pathFor(points), points };
 }

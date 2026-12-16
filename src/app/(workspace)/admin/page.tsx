@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import { Icons } from "@/lib/icons";
@@ -9,7 +9,7 @@ import { AccountSession, getAccountSession } from "@/services/auth/session";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { createUser, listUsers, removeUser, setUserActive, StoredUser, USERS_UPDATED_EVENT } from "@/services/auth/users";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 function formatCreated(value: string) {
   const date = new Date(value);
@@ -43,9 +43,8 @@ function remainingAccess(expiresAt: string, now: number): string {
   const milliseconds = new Date(expiresAt).getTime() - now;
   if (milliseconds <= 0) return "Expired";
   const hours = Math.ceil(milliseconds / 3_600_000);
-  if (hours < 24) return `${hours}h remaining`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ${hours % 24}h remaining`;
+  if (hours < 24) return `${hours}h`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
 export default function AdminPage() {
@@ -60,7 +59,8 @@ function AdminContent() {
   const [session, setSession] = useState<AccountSession | null>(null);
   const [users, setUsers] = useState<StoredUser[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberAccess[]>([]);
-  const [subscriberEmailFilter, setSubscriberEmailFilter] = useState("");
+  const [subscriberFilters, setSubscriberFilters] = useState<Record<string, string>>({});
+  const [subscriberSort, setSubscriberSort] = useState<ExcelSortState>(null);
   const [enquiries, setEnquiries] = useState<ContactEnquiry[]>([]);
   const [subscriberEmail, setSubscriberEmail] = useState("");
   const [subscriberModules, setSubscriberModules] = useState<string[]>([]);
@@ -73,7 +73,7 @@ function AdminContent() {
   const [busy, setBusy] = useState(false);
   const [adminView, setAdminView] = useState<"local" | "external" | "enquiries">("external");
   const [subscriberQuery, setSubscriberQuery] = useState("");
-  const [subscriberStatusFilter, setSubscriberStatusFilter] = useState<"all" | "active" | "expired">("all");
+  const [expandedSubscriber, setExpandedSubscriber] = useState<string | null>(null);
 
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
 
@@ -247,22 +247,44 @@ function AdminContent() {
 
   if (!session || session.role !== "admin") return <div className="boot-screen"><BrandLogo className="brand-logo-small"/><span>Checking access…</span></div>;
 
-  const visibleSubscribers = subscribers.filter(subscriber => {
-    const matchesSearch = subscriber.email.toLowerCase().includes(subscriberQuery.toLowerCase());
-    if (!matchesSearch || (subscriberEmailFilter && subscriber.email !== subscriberEmailFilter)) return false;
-    if (subscriberStatusFilter === "all") return true;
-    const expired = subscriber.active === false || Boolean(subscriber.expiresAt && new Date(subscriber.expiresAt).getTime() <= now);
-    return subscriberStatusFilter === "expired" ? expired : !expired;
-  });
+  function subscriberModulesText(subscriber: SubscriberAccess) {
+    return subscriber.modules?.length
+      ? `${subscriber.modules.length} module${subscriber.modules.length === 1 ? "" : "s"} (${subscriber.modules.map(value => MODULE_LABELS.get(value) ?? value).join(", ")})`
+      : "Files & Data Register";
+  }
+  function subscriberValidityText(subscriber: SubscriberAccess) {
+    return subscriber.expiresAt ? remainingAccess(subscriber.expiresAt, now) : "No expiry set";
+  }
+  function subscriberIsExpired(subscriber: SubscriberAccess) {
+    return subscriber.active === false || Boolean(subscriber.expiresAt && new Date(subscriber.expiresAt).getTime() <= now);
+  }
+
+  const visibleSubscribers = sortRowsBy(
+    subscribers.filter((subscriber) => {
+      if (!subscriber.email.toLowerCase().includes(subscriberQuery.toLowerCase())) return false;
+      return excelFilterMatches(subscriberFilters.subscriber ?? "", subscriber.email) &&
+        excelFilterMatches(subscriberFilters.modules ?? "", subscriberModulesText(subscriber)) &&
+        excelFilterMatches(subscriberFilters.validity ?? "", subscriberValidityText(subscriber)) &&
+        excelFilterMatches(subscriberFilters.status ?? "", subscriberIsExpired(subscriber) ? "Expired" : "Active");
+    }),
+    subscriberSort,
+    (subscriber, key) => {
+      if (key === "subscriber") return subscriber.email;
+      if (key === "modules") return subscriberModulesText(subscriber);
+      if (key === "validity") return subscriberValidityText(subscriber);
+      if (key === "status") return subscriberIsExpired(subscriber) ? "Expired" : "Active";
+      return "";
+    },
+  );
 
   return (
     <AppShell title="User Management" pathRoot={{ label: "Administration" }} hideHeader>
       <main className="admin-users" aria-label="RAMSport user management">
         <div className="admin-page-intro"><h1>User Management</h1><p>Configure external subscribers and module permissions.</p></div>
         <nav className="admin-view-nav" aria-label="Administration sections">
-          <button type="button" className={adminView === "local" ? "active" : ""} onClick={() => setAdminView("local")}>Local Accounts <span className="admin-tab-count">{users.length}</span></button>
-          <button type="button" className={adminView === "external" ? "active" : ""} onClick={() => setAdminView("external")}>External Subscribers <span className="admin-tab-count">{subscribers.length}</span></button>
-          <button type="button" className={adminView === "enquiries" ? "active" : ""} onClick={() => setAdminView("enquiries")}>Website Enquiries <span className="admin-tab-count">{enquiries.length}</span></button>
+          <button type="button" className={adminView === "local" ? "active" : ""} onClick={() => setAdminView("local")}>Local Accounts {users.length > 0 && <span className="admin-tab-count">{users.length}</span>}</button>
+          <button type="button" className={adminView === "external" ? "active" : ""} onClick={() => setAdminView("external")}>External Subscribers {subscribers.length > 0 && <span className="admin-tab-count">{subscribers.length}</span>}</button>
+          <button type="button" className={adminView === "enquiries" ? "active" : ""} onClick={() => setAdminView("enquiries")}>Website Enquiries {enquiries.length > 0 && <span className="admin-tab-count">{enquiries.length}</span>}</button>
         </nav>
         {notice && <div className="admin-success admin-page-notice" role="status">{notice}</div>}
         <div className="admin-users-grid">
@@ -280,51 +302,69 @@ function AdminContent() {
               <button className="primary-button" type="submit" disabled={busy}>{busy ? "Adding…" : "Add user"} <Icons.plus/></button>
             </form>
           </section>
-          <section className="admin-users-card admin-subscriber-card" data-admin-panel="external" data-active={adminView === "external"}>
-            <div className="admin-card-heading"><div><h2>External Access</h2><span className="admin-card-subtitle">Cloud subscribers ({subscribers.length})</span></div></div>
-            <p className="admin-hint">Files and Data Register are always available. Select modules to grant access.</p>
-            <form onSubmit={authorizeCloudSubscriber}>
-              <label>Subscriber email<input type="email" value={subscriberEmail} onChange={event => setSubscriberEmail(event.target.value)} placeholder="customer@example.com" autoComplete="email" required/></label>
-              <div className="admin-validity-input"><label htmlFor="access-duration">Access validity</label><div><input id="access-duration" type="number" min="1" step="1" value={subscriberValidity} onChange={event => setSubscriberValidity(event.target.value)} required/><select aria-label="Access duration unit" value={validityUnit} onChange={event => setValidityUnit(event.target.value)}><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months (30 days)</option></select></div></div>
-              <fieldset className="admin-module-picker"><legend>Engineering modules</legend><div className="admin-module-toggles">{MODULE_OPTIONS.map(([value, label]) => { const enabled = subscriberModules.includes(value); return <label className="admin-toggle-row" key={value}><input type="checkbox" checked={enabled} onChange={event => setSubscriberModules(current => event.target.checked ? [...current, value] : current.filter(item => item !== value))}/><span className="admin-toggle" aria-hidden="true"><span/></span><span>{label}</span></label>; })}</div></fieldset>
-              <div className="admin-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "Saving…" : "Save subscriber"}</button><button className="admin-secondary-button" type="button" onClick={resetSubscriberForm}>Cancel</button></div>
-            </form>
-          </section>
           <section className="admin-users-card admin-directory-card" data-admin-panel="external" data-active={adminView === "external"}>
             <div className="admin-card-heading"><div><h2>Active Subscribers Directory</h2></div></div>
             <div className="admin-directory-toolbar">
               <label className="admin-directory-search"><Icons.search/><input aria-label="Search external subscribers" value={subscriberQuery} onChange={event => setSubscriberQuery(event.target.value)} placeholder="Search"/></label>
-              <select
-                aria-label="Filter subscribers by status"
-                value={subscriberStatusFilter}
-                onChange={event => setSubscriberStatusFilter(event.target.value as "all" | "active" | "expired")}
-                className="h-8 rounded-md border border-[var(--line)] bg-[var(--soft)] px-2.5 text-xs text-[var(--ink)]"
-              >
-                <option value="all">All statuses</option>
-                <option value="active">Active</option>
-                <option value="expired">Expired</option>
-              </select>
               <button className="admin-action admin-invite" type="button" onClick={() => document.querySelector<HTMLInputElement>('.admin-subscriber-card input[type="email"]')?.focus()}>+ Invite</button>
             </div>
             <div className="admin-subscriber-table-wrap">
               <table className="admin-subscriber-table">
-                <thead><tr><th><ExcelColumnFilter label="Subscriber" values={subscribers.map(subscriber => subscriber.email)} value={subscriberEmailFilter} onChange={setSubscriberEmailFilter}/></th><th>Modules</th><th>Validity</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead><tr><th><ExcelColumnFilter label="Subscriber" values={subscribers.map(subscriber => subscriber.email)} value={subscriberFilters.subscriber ?? ""} onChange={value => setSubscriberFilters(current => ({ ...current, subscriber: value }))} onSort={direction => setSubscriberSort({ key: "subscriber", direction })}/></th><th><ExcelColumnFilter label="Modules" values={subscribers.map(subscriber => subscriberModulesText(subscriber))} value={subscriberFilters.modules ?? ""} onChange={value => setSubscriberFilters(current => ({ ...current, modules: value }))} onSort={direction => setSubscriberSort({ key: "modules", direction })}/></th><th><ExcelColumnFilter label="Validity" values={subscribers.map(subscriber => subscriberValidityText(subscriber))} value={subscriberFilters.validity ?? ""} onChange={value => setSubscriberFilters(current => ({ ...current, validity: value }))} onSort={direction => setSubscriberSort({ key: "validity", direction })}/></th><th><ExcelColumnFilter label="Status" values={subscribers.map(subscriber => subscriberIsExpired(subscriber) ? "Expired" : "Active")} value={subscriberFilters.status ?? ""} onChange={value => setSubscriberFilters(current => ({ ...current, status: value }))} onSort={direction => setSubscriberSort({ key: "status", direction })}/></th><th>Actions</th></tr></thead>
                 <tbody>
                   {visibleSubscribers.length ? visibleSubscribers.map(subscriber => {
                     const expired = subscriber.active === false || Boolean(subscriber.expiresAt && new Date(subscriber.expiresAt).getTime() <= now);
                     const modules = subscriber.modules?.length ? `${subscriber.modules.length} module${subscriber.modules.length === 1 ? "" : "s"} (${subscriber.modules.map(value => MODULE_LABELS.get(value) ?? value).join(", ")})` : "Files & Data Register";
-                    return <tr key={subscriber.emailKey}>
-                      <td className="admin-subscriber-cell"><strong title={providerLabel(subscriber.provider)}>{subscriber.email}</strong></td>
-                      <td className="admin-modules-cell">{modules}</td>
-                      <td className="admin-validity-cell">{subscriber.expiresAt ? <><strong>{remainingAccess(subscriber.expiresAt, now)}</strong><small>Until {new Date(subscriber.expiresAt).toLocaleString()}</small></> : "No expiry set"}</td>
-                      <td><span className={`admin-status${expired ? " expired" : ""}`}><i/>{expired ? "Expired" : "Active"}</span></td>
-                      <td><span className="admin-row-actions"><button className="admin-action-link" type="button" onClick={() => void editCloudSubscriber(subscriber)}>Edit</button><button className="admin-action-link danger" type="button" onClick={() => void revokeCloudSubscriber(subscriber)}>Revoke</button></span></td>
-                    </tr>;
+                    const expanded = expandedSubscriber === subscriber.emailKey;
+                    const toggle = () => setExpandedSubscriber(current => current === subscriber.emailKey ? null : subscriber.emailKey);
+                    return <Fragment key={subscriber.emailKey}>
+                      <tr
+                        className={`admin-subscriber-row${expanded ? " is-selected" : ""}`}
+                        tabIndex={0}
+                        aria-expanded={expanded}
+                        onClick={toggle}
+                        onKeyDown={event => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(); } }}
+                      >
+                        <td className="admin-subscriber-cell"><strong title={providerLabel(subscriber.provider)}>{subscriber.email}</strong></td>
+                        <td className="admin-modules-cell">{modules}</td>
+                        <td className="admin-validity-cell">{subscriber.expiresAt ? <><strong>{remainingAccess(subscriber.expiresAt, now)}</strong><small>Until {new Date(subscriber.expiresAt).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</small></> : "No expiry set"}</td>
+                        <td><span className={`admin-status${expired ? " expired" : ""}`}><i/>{expired ? "Expired" : "Active"}</span></td>
+                        <td><span className="admin-row-actions" onClick={event => event.stopPropagation()}><button className="admin-action-link" type="button" onClick={() => void editCloudSubscriber(subscriber)}>Edit</button><button className="admin-action-link danger" type="button" onClick={() => void revokeCloudSubscriber(subscriber)}>Revoke</button></span></td>
+                      </tr>
+                      {expanded && <tr className="admin-subscriber-detail-row">
+                        <td colSpan={5}>
+                          <div className="admin-subscriber-detail">
+                            <div className="admin-subscriber-detail-head">
+                              <div><strong>{subscriber.email}</strong><small>{providerLabel(subscriber.provider)} · {expired ? "Expired" : "Active"} · {subscriber.expiresAt ? `until ${formatDate(subscriber.expiresAt)}` : "no expiry set"}</small></div>
+                              <button className="admin-action-link" type="button" onClick={() => void editCloudSubscriber(subscriber)}>Change modules</button>
+                            </div>
+                            <div className="admin-access-chips" aria-label={`Modules available to ${subscriber.email}`}>
+                              {MODULE_OPTIONS.map(([value, label]) => {
+                                const granted = Boolean(subscriber.modules?.includes(value));
+                                return <span key={value} className={`admin-access-chip${granted ? " granted" : " off"}`}><i aria-hidden="true">{granted ? "✓" : "–"}</i>{label}</span>;
+                              })}
+                              <span className="admin-access-chip granted always"><i aria-hidden="true">✓</i>Files</span>
+                              <span className="admin-access-chip granted always"><i aria-hidden="true">✓</i>Data Register</span>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>}
+                    </Fragment>;
                   }) : <tr><td className="admin-empty" colSpan={5}>{subscribers.length ? "No subscribers match these filters." : "No external subscribers yet."}</td></tr>}
                 </tbody>
               </table>
             </div>
             <div className="admin-directory-footer"><span>{visibleSubscribers.length ? `1–${visibleSubscribers.length}` : "0"} of {subscribers.length} external subscriber{subscribers.length === 1 ? "" : "s"}</span>{subscribers.length > 1 && <span className="admin-pagination"><button type="button" disabled>Prev</button><span>/</span><button type="button" disabled>Next</button></span>}</div>
+          </section>
+          <section className="admin-users-card admin-subscriber-card" data-admin-panel="external" data-active={adminView === "external"}>
+            <div className="admin-card-heading"><div><h2>Grant module access</h2><span className="admin-card-subtitle">Cloud subscribers ({subscribers.length})</span></div></div>
+            <p className="admin-hint">Files and Data Register are always available. Select modules to grant access.</p>
+            <form onSubmit={authorizeCloudSubscriber}>
+              <label>Subscriber email<input type="email" value={subscriberEmail} onChange={event => setSubscriberEmail(event.target.value)} placeholder="customer@example.com" autoComplete="email" required/></label>
+              <div className="admin-validity-input"><label htmlFor="access-duration">Access validity</label><div><input id="access-duration" type="number" min="1" step="1" value={subscriberValidity} onChange={event => setSubscriberValidity(event.target.value)} required/><select aria-label="Access duration unit" value={validityUnit} onChange={event => setValidityUnit(event.target.value)}><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option></select></div></div>
+              <fieldset className="admin-module-picker"><legend>Engineering modules</legend><div className="admin-module-toggles">{MODULE_OPTIONS.map(([value, label]) => { const enabled = subscriberModules.includes(value); return <label className="admin-toggle-row" key={value}><input type="checkbox" checked={enabled} onChange={event => setSubscriberModules(current => event.target.checked ? [...current, value] : current.filter(item => item !== value))}/><span className="admin-toggle" aria-hidden="true"><span/></span><span>{label}</span></label>; })}</div></fieldset>
+              <div className="admin-form-actions"><button className="primary-button" type="submit" disabled={busy}>{busy ? "Saving…" : "Save subscriber"}</button><button className="admin-secondary-button" type="button" onClick={resetSubscriberForm}>Cancel</button></div>
+            </form>
           </section>
           <section className="admin-users-card admin-accounts-card" data-admin-panel="local" data-active={adminView === "local"}>
             <div className="admin-card-heading"><div><h2>Accounts</h2><span className="admin-card-subtitle">Directory · {users.length}</span></div></div>

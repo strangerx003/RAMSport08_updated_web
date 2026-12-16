@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { Toaster } from "sonner";
-import { withBasePath } from "@/lib/base-path";
+import { assetUrl } from "@/lib/cdn";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "@/styles/globals.css";
 
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "RAMSport — RAMS engineering workbench",
   description: "Reliability, availability, maintainability and safety workbench for RBD and FTA analysis",
   applicationName: "RAMSport",
-  icons: { icon: withBasePath("/brand/ramsport-logo.png") },
+  icons: { icon: assetUrl("/brand/ramsport-logo.png") },
 };
 
 export const viewport: Viewport = {
@@ -25,7 +25,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster
-          position="bottom-right"
+          position="top-center"
           theme={theme}
           closeButton
           toastOptions={{ className: "ramsport-toast" }}

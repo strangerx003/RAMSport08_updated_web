@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { avatarArt, isStockAvatarSrc } from "@/lib/avatar-art";
+import LazyImage from "@/components/ui/lazy-image";
 
 type AvatarProps = {
   /** Display name used to generate the default artwork and its fallback. */
@@ -25,5 +26,5 @@ export default function Avatar({ name, src, alt = "", className }: AvatarProps) 
   const mirrored = isStockAvatarSrc(source);
   const classes = [className, mirrored ? "avatar-mirrored" : ""].filter(Boolean).join(" ");
 
-  return <img className={classes || undefined} src={source} alt={alt} onError={() => setFailed(src ?? "")}/>;
+  return <LazyImage className={classes || undefined} src={source} alt={alt} onError={() => setFailed(src ?? "")}/>;
 }

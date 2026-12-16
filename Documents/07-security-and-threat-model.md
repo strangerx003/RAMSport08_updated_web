@@ -45,7 +45,7 @@ assets, trust boundaries, threats, controls, residual risk and hardening actions
 | T12 | OAuth account takeover by email collision | Password accounts cannot be upserted by OAuth; explicit error | Requires admin to resolve manually |
 | T13 | Open registration abuse | Invitation/subscriber gate; admin approval | Invitation email compromise |
 | T14 | Malicious file content | Typed JSON documents; previews are bounded | No malware scanning (files are user-owned JSON) |
-| T15 | Denial of service | Body caps (16 KB login, 64 KB contact, 6 MB global), 5 MB workspace cap, 500-enquiry ring | No distributed rate limit on public contact/login |
+| T15 | Denial of service | Body caps (16 KB login, 64 KB contact, 6 MB global), 5 MB workspace cap, 500-enquiry ring, bounded in-process rate limits per IP/account/calculation endpoint with fail-closed `429` | Limiter state is per process; no distributed/edge rate limit |
 | T16 | Information leakage in errors | Generic auth errors; no stack traces to client | Server logs may contain details |
 | T17 | Supply-chain compromise | Lockfile (`package-lock.json`), pinned versions, `npm audit` clean | No automated SCA in CI |
 | T18 | Secret leakage | `.env*` gitignored; only `.env.example` committed; session secret via env or 0600 record | Operator must not commit secrets |

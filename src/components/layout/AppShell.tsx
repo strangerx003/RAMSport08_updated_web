@@ -14,6 +14,17 @@ import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, Breadcr
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import BrandLogo from "@/components/brand/BrandLogo";
+import { BellIcon, CheckCheckIcon } from "lucide-react";
+import { loadAlerts, readAlertReadIds, writeAlertReadIds, type AppAlert } from "@/data/alerts";
+import {
+  FMECA_UPDATED_EVENT,
+  LCC_CM_UPDATED_EVENT,
+  LCC_PM_UPDATED_EVENT,
+  MIL217F_UPDATED_EVENT,
+  REGISTER_UPDATED_EVENT,
+  SPARES_UPDATED_EVENT,
+  WEIBULL_UPDATED_EVENT,
+} from "@/data/workspace";
 
 type NavigationItem = { href?: string; label: string; icon: typeof Icons.grid; planned?: boolean };
 
@@ -67,6 +78,9 @@ export default function AppShell({ children, title, documentName, document, eyeb
   const [searchOpen, setSearchOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<AppAlert[]>([]);
+  const [readMessages, setReadMessages] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +99,46 @@ export default function AppShell({ children, title, documentName, document, eyeb
     window.document.documentElement.dataset.theme = isDark ? "dark" : "light";
     setDarkMode(isDark);
   }, []);
+
+  /* Alerts are rebuilt from the saved workspace records, so the bell always
+     describes the register and worksheets the engineer is looking at. */
+  const refreshAlerts = useCallback(() => {
+    let active = true;
+    void loadAlerts({ modules: session?.modules, isAdmin: session?.role === "admin" }).then(next => {
+      if (!active) return;
+      setNotifications(next);
+      setReadMessages(current => current.filter(id => next.some(item => item.id === id)));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [session?.modules, session?.role]);
+
+  useEffect(() => {
+    setReadMessages(readAlertReadIds());
+  }, []);
+
+  useEffect(() => {
+    writeAlertReadIds(readMessages);
+  }, [readMessages]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const cancel = refreshAlerts();
+    const events = [REGISTER_UPDATED_EVENT, WEIBULL_UPDATED_EVENT, MIL217F_UPDATED_EVENT, FMECA_UPDATED_EVENT, LCC_PM_UPDATED_EVENT, LCC_CM_UPDATED_EVENT, SPARES_UPDATED_EVENT];
+    events.forEach(name => window.addEventListener(name, refreshAlerts));
+    window.addEventListener("focus", refreshAlerts);
+    return () => {
+      cancel();
+      events.forEach(name => window.removeEventListener(name, refreshAlerts));
+      window.removeEventListener("focus", refreshAlerts);
+    };
+  }, [ready, pathname, refreshAlerts]);
+
+  function markAlertsRead(ids: string[]) {
+    setReadMessages(current => {
+      const next = Array.from(new Set([...current, ...ids]));
+      return next.length === current.length ? current : next;
+    });
+  }
 
   function toggleDarkMode(nextDark: boolean) {
     window.document.documentElement.dataset.theme = nextDark ? "dark" : "light";
@@ -146,10 +200,11 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   const user = profile?.displayName || session?.username || "RAMS User";
   const isAdmin = session?.role === "admin";
+  const unreadAlertCount = notifications.filter(item => !readMessages.includes(item.id)).length;
   const navigation = useMemo(() => {
     const allowed = new Set(session?.modules ?? []);
     const visible = nav.filter(item => !item.href || item.href === "/dashboard" || item.href === "/data-register" || isAdmin || allowed.has(item.href.slice(1)));
-    return isAdmin ? [...visible, adminNav, trackerNav] : visible;
+    return isAdmin ? [adminNav, trackerNav, ...visible] : visible;
   }, [isAdmin, session?.modules]);
   const searchableItems = useMemo(() => navigation.filter((item): item is NavigationItem & { href: string } => Boolean(item.href)), [navigation]);
   const searchResults = useMemo(() => navSearch.trim() ? searchableItems.filter(item => item.label.toLowerCase().includes(navSearch.toLowerCase())).slice(0, 7) : [], [navSearch, searchableItems]);
@@ -161,7 +216,18 @@ export default function AppShell({ children, title, documentName, document, eyeb
     router.replace("/login");
   }
 
-  if (!ready || !session) return <div className="app-loading-shell" aria-label="Loading RAMSport"><aside><Skeleton/><Skeleton/><Skeleton/><Skeleton/></aside><main><Skeleton/><div><Skeleton/><Skeleton/><Skeleton/></div></main></div>;
+  if (!ready || !session) return <div className="app-loading-shell" role="status" aria-live="polite" aria-busy="true" aria-label="Loading RAMSport workspace">
+    <aside aria-hidden="true"><Skeleton/><Skeleton/><Skeleton/><Skeleton/></aside>
+    <main aria-hidden="true"><Skeleton/><div><Skeleton/><Skeleton/><Skeleton/></div></main>
+    <div className="app-loading-status">
+      <span className="app-loading-spinner" aria-hidden="true"/>
+      <div>
+        <strong>Loading RAMSport workspace</strong>
+        <small>Restoring your session and projects</small>
+        <span className="app-loading-progress" aria-hidden="true"><i/></span>
+      </div>
+    </div>
+  </div>;
 
   const documentFolderSegments = document ? document.folder.split("/").filter(Boolean) : [];
   const documentLabel = document?.name || documentName || `Untitled ${title}`;
@@ -242,7 +308,23 @@ export default function AppShell({ children, title, documentName, document, eyeb
     <main className="main-area" id="main-content" tabIndex={-1}>
       <header className="topbar">
         <Breadcrumb className="document-path"><BreadcrumbList>{pathCrumbs}</BreadcrumbList></Breadcrumb>
-        <div className="topbar-account"><DropdownMenu><DropdownMenuTrigger asChild><button className="account-trigger" aria-label="Open account menu"><Avatar name={user} src={profile?.avatarUrl}/></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="account-menu"><DropdownMenuGroup><DropdownMenuLabel><strong>{user}</strong><small>@{session.username}{isAdmin ? " — Administrator" : ""}</small></DropdownMenuLabel><DropdownMenuItem onSelect={() => router.push("/profile")}>Profile</DropdownMenuItem>{isAdmin && <DropdownMenuItem onSelect={() => router.push("/admin")}>User administration</DropdownMenuItem>}</DropdownMenuGroup><DropdownMenuSeparator/><div className="appearance-block"><span className="appearance-label">Appearance</span><div className="appearance-switch" role="group" aria-label="Colour theme"><button type="button" className="appearance-option" role="menuitemradio" aria-checked={!darkMode} aria-pressed={!darkMode} data-active={!darkMode} onClick={() => toggleDarkMode(false)} title="Use the light interface"><Icons.sun/><span>Light</span></button><button type="button" className="appearance-option" role="menuitemradio" aria-checked={darkMode} aria-pressed={darkMode} data-active={darkMode} onClick={() => toggleDarkMode(true)} title="Use the dark interface"><Icons.moon/><span>Dark</span></button></div></div><DropdownMenuSeparator/><DropdownMenuItem onSelect={logout}>Log out</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>
+        <div className="topbar-account">
+          <DropdownMenu open={alertsOpen} onOpenChange={next => { setAlertsOpen(next); if (next) refreshAlerts(); }}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="icon" className="alert-trigger" aria-label={unreadAlertCount ? `Open alerts, ${unreadAlertCount} unread` : "Open alerts"}>
+                <BellIcon className="size-4" />
+                {unreadAlertCount > 0 && <span className="alert-dot" aria-hidden="true" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="account-menu alerts-menu">
+              <div className="alerts-heading"><div><strong>Alerts</strong>{unreadAlertCount > 0 ? <span>{unreadAlertCount} new</span> : <span className="alerts-caught-up">All caught up</span>}</div>{unreadAlertCount > 0 && <Button variant="ghost" size="icon-sm" onClick={() => markAlertsRead(notifications.map(item => item.id))} aria-label="Mark all alerts as read" title="Mark all as read"><CheckCheckIcon/></Button>}</div>
+              {notifications.length
+                ? <div className="alerts-list">{notifications.map(item => { const ItemIcon = item.icon; const unread = !readMessages.includes(item.id); return <button key={item.id} type="button" className={`alert-item${unread ? " unread" : ""}`} onClick={() => { markAlertsRead([item.id]); setAlertsOpen(false); router.push(item.href); }}><span className={`alert-icon alert-${item.tone}`}><ItemIcon/></span><span className="alert-copy"><strong>{item.message}</strong><small>{item.category}</small></span></button>; })}</div>
+                : <p className="alerts-empty">Nothing needs attention right now.</p>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <DropdownMenu><DropdownMenuTrigger asChild><button className="account-trigger" aria-label="Open account menu"><Avatar name={user} src={profile?.avatarUrl}/></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="account-menu"><DropdownMenuGroup><DropdownMenuLabel><strong>{user}</strong><small>@{session.username}{isAdmin ? " — Administrator" : ""}</small></DropdownMenuLabel><DropdownMenuItem onSelect={() => router.push("/profile")}>Profile</DropdownMenuItem>{isAdmin && <DropdownMenuItem onSelect={() => router.push("/admin")}>User administration</DropdownMenuItem>}</DropdownMenuGroup><DropdownMenuSeparator/><div className="appearance-block"><span className="appearance-label">Appearance</span><div className="appearance-switch" role="group" aria-label="Colour theme"><button type="button" className="appearance-option" role="menuitemradio" aria-checked={!darkMode} aria-pressed={!darkMode} data-active={!darkMode} onClick={() => toggleDarkMode(false)} title="Use the light interface"><Icons.sun/><span>Light</span></button><button type="button" className="appearance-option" role="menuitemradio" aria-checked={darkMode} aria-pressed={darkMode} data-active={darkMode} onClick={() => toggleDarkMode(true)} title="Use the dark interface"><Icons.moon/><span>Dark</span></button></div></div><DropdownMenuSeparator/><DropdownMenuItem onSelect={logout}>Log out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+        </div>
       </header>
       {!hideHeader && <section className="page-header"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1></div><div className="page-kpis" id="page-kpis"/>{actions && <div className="page-actions">{actions}</div>}</section>}
       <div className="page-content">{children}</div>

@@ -10,6 +10,7 @@ const api = read("src/server/api.ts");
 const users = read("src/server/users.ts");
 const session = read("src/server/session.ts");
 const contact = read("src/server/contact.ts");
+const rateLimit = read("src/server/rate-limit.ts");
 const nextConfig = read("next.config.ts");
 const packageJson = read("package.json");
 
@@ -82,6 +83,30 @@ assert.match(
 );
 assert.match(contact, /emailKey/, "Contact throttling must also key on the email address");
 assert.match(contact, /65_536/, "The contact endpoint must cap request bodies at 65,536 bytes");
+
+// --- API rate limiting ------------------------------------------------------
+
+assert.match(rateLimit, /consumeRateLimit/, "The shared API rate limiter must exist");
+assert.match(
+  rateLimit,
+  /chain\.at\(-1\)/,
+  "API rate limiting must key on the trusted right-most proxy hop",
+);
+assert.match(rateLimit, /retry-after/, "Rate-limited responses must include Retry-After");
+assert.match(rateLimit, /pruneExpired/, "The limiter must prune expired counters");
+assert.match(
+  api,
+  /enforceRateLimit\("api-ip"/,
+  "Every API request must pass through the outer IP rate limit",
+);
+assert.match(api, /enforceRateLimit\("login-ip"/, "Sign-in must be rate-limited per IP");
+assert.match(api, /enforceRateLimit\("contact-ip"/, "Contact must be rate-limited per IP");
+assert.match(api, /enforceRateLimit\("api-account"/, "Authenticated API calls must be rate-limited per account");
+assert.match(
+  api,
+  /enforceRateLimit\("calculation-account"/,
+  "Calculation endpoints must have a dedicated per-account rate limit",
+);
 
 // --- Deployment headers and dependency pin ---------------------------------
 

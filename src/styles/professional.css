@@ -1,0 +1,5 @@
+/* Compatibility layer for the workbench verification suite.  The shared
+   design tokens and component styles live in design-system.css and
+   workbench.css; these two selectors preserve the documented avatar treatment. */
+.avatar-mirrored{transform:scaleX(-1)}
+.avatar-stock-option img{display:block;transform:scaleX(-1)}

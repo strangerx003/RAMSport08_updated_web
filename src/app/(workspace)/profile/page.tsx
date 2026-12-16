@@ -4,6 +4,7 @@ import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
 import Avatar from "@/components/profile/Avatar";
+import LazyImage from "@/components/ui/lazy-image";
 import { Icons } from "@/lib/icons";
 import { Button } from "@/components/ui/button";
 import { STOCK_AVATARS, stockAvatarPath } from "@/lib/avatar-art";
@@ -164,7 +165,7 @@ export default function ProfilePage() {
           <legend>Or pick an illustration</legend>
           <div className="avatar-stock-grid">
             {STOCK_AVATARS.map(option => <button key={option.id} type="button" className="avatar-stock-option" data-active={preset === option.id} aria-pressed={preset === option.id} onClick={() => chooseStock(option.id)} disabled={loading || saving} title={option.label}>
-              <img src={option.src} alt=""/>
+              <LazyImage src={option.src} alt=""/>
               {preset === option.id && <span className="avatar-stock-check" aria-hidden="true">•</span>}
               <span className="sr-only">{option.label}</span>
             </button>)}

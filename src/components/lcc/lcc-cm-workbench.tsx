@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  analyzeLcc,
   DEFAULT_LCC_INPUTS,
   emptyCmAsset,
   cmAssetFromRegister,
@@ -12,6 +11,7 @@ import {
   type LccCmWorksheet,
   type LccInputs,
   type LccPeriodKey,
+  type LccResult,
 } from "@/engine/lcc";
 import { isLccCmDocument, loadProjectRegister, readLccCm, saveLccCm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
@@ -20,7 +20,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "day", label: "1 day" },
@@ -64,8 +64,8 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
   const [tableQuery, setTableQuery] = useState("");
-  const [tagFilter, setTagFilter] = useState("");
-  const [modeFilter, setModeFilter] = useState("");
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+  const [tableSort, setTableSort] = useState<ExcelSortState>(null);
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [periodKey, setPeriodKey] = useState<LccPeriodKey>("year");
@@ -125,7 +125,16 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
     return () => { active = false; };
   }, [documentPath]);
 
-  const analysis = useMemo(() => analyzeLcc(record, "cm", periodKey), [record, periodKey]);
+  const [analysis, setAnalysis] = useState<LccResult | null>(null);
+  useEffect(() => {
+    let active = true;
+    setAnalysis(null);
+    void fetch("/api/calculate/lcc-cm", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record, selectedKey: periodKey }) })
+      .then(async response => { if (!response.ok) throw new Error("LCC-CM analysis failed"); return response.json() as Promise<LccResult>; })
+      .then(result => { if (active) setAnalysis(result); })
+      .catch(() => { if (active) setNotice("Unable to calculate LCC-CM analysis."); });
+    return () => { active = false; };
+  }, [record, periodKey]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -144,6 +153,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   }, [hydrated, register, record.assets.length]);
 
   useEffect(() => {
+    if (!analysis) return;
     const rows: ExportRow[] = analysis.assets.map(result => {
       const asset = record.assets.find(candidate => candidate.id === result.id);
       return {
@@ -246,7 +256,58 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
     setNotice(`Saved to ${path}.`);
   }
 
-  const visibleAssets = record.assets.filter(asset => `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || asset.tag === tagFilter) && (!modeFilter || asset.worksheet?.failureMode === modeFilter));
+  function cmColumnValue(asset: LccCmAsset, key: string): string {
+    const worksheet = asset.worksheet;
+    switch (key) {
+      case "tag": return asset.tag;
+      case "description": return asset.description;
+      case "qty": return String(asset.qty);
+      case "mode": return worksheet?.failureMode ?? "";
+      case "lambda": return String(Number((asset.lambda * 1_000_000).toFixed(6)));
+      case "mtbf": return asset.lambda > 0 ? formatValue(1 / asset.lambda, 0) : "—";
+      case "duty": return String(worksheet?.dutyCyclePercent ?? 100);
+      case "level": return worksheet?.maintenanceLevel ?? "";
+      case "task": return worksheet?.maintenanceTask ?? "";
+      case "stdTool": return worksheet?.standardTool ?? "";
+      case "specTool": return worksheet?.specialTool ?? "";
+      case "maintainer": return worksheet?.maintainer ?? "";
+      case "diagnosis": return String(asset.cm.adminDelayHours * 60);
+      case "logistics": return String(asset.cm.logisticDelayHours * 60);
+      case "personnel": return String(asset.cm.crewSize);
+      case "repair": return String(asset.mttr * 60);
+      case "labourRate": return String(asset.cm.labourRate);
+      case "downtime": return String(asset.cm.downtimeCostPerHour);
+      case "callout": return String(asset.cm.calloutCost);
+      case "material": return String(asset.cm.partsCostPerRepair);
+      case "labourRepair": return formatCurrency(asset.cm.crewSize * asset.cm.labourRate * asset.mttr);
+      case "note": return worksheet?.note ?? "";
+      default: return "";
+    }
+  }
+
+  const visibleAssets = sortRowsBy(
+    record.assets.filter((asset) =>
+      `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
+      Object.entries(columnFilters).every(([key, filter]) => excelFilterMatches(filter, cmColumnValue(asset, key))),
+    ),
+    tableSort,
+    cmColumnValue,
+  );
+
+  function cmHeader(key: string, label: string, numeric = false) {
+    return (
+      <th key={key}>
+        <ExcelColumnFilter
+          label={label}
+          values={record.assets.map(asset => cmColumnValue(asset, key))}
+          value={columnFilters[key] ?? ""}
+          numeric={numeric}
+          onChange={value => setColumnFilters(current => ({ ...current, [key]: value }))}
+          onSort={direction => setTableSort({ key, direction })}
+        />
+      </th>
+    );
+  }
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled LCC-CM";
 
@@ -266,6 +327,8 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
       ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
       : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
+
+  if (!analysis) return <section className="lcc-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
 
   return (
     <section className="lcc-cm-workbench">
@@ -375,28 +438,28 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
               </colgroup>
               <thead>
                 <tr>
-                  <th><ExcelColumnFilter label="P/N" values={record.assets.map(asset => asset.tag)} value={tagFilter} onChange={setTagFilter}/></th>
-                  <th>Description</th>
-                  <th>Quantity</th>
-                  <th><ExcelColumnFilter label="Failure mode" values={record.assets.map(asset => asset.worksheet?.failureMode)} value={modeFilter} onChange={setModeFilter}/></th>
-                  <th>Failure rate (FPMH)</th>
-                  <th>MTBF (h)</th>
-                  <th>Duty cycle (%)</th>
-                  <th>Maintenance level</th>
-                  <th>Maintenance task</th>
-                  <th>Standard tool</th>
-                  <th>Special tool</th>
-                  <th>Maintainer</th>
-                  <th>Diagnosis (min)</th>
-                  <th>Logistics / access (min)</th>
-                  <th>Personnel</th>
-                  <th>Repair activity (min)</th>
-                  <th>Labour rate / h</th>
-                  <th>Downtime cost / h</th>
-                  <th>Callout cost</th>
-                  <th>Material / repair</th>
-                  <th>Labour / repair</th>
-                  <th>Remark / note</th>
+                  {cmHeader("tag", "P/N")}
+                  {cmHeader("description", "Description")}
+                  {cmHeader("qty", "Quantity", true)}
+                  {cmHeader("mode", "Failure mode")}
+                  {cmHeader("lambda", "Failure rate (FPMH)", true)}
+                  {cmHeader("mtbf", "MTBF (h)", true)}
+                  {cmHeader("duty", "Duty cycle (%)", true)}
+                  {cmHeader("level", "Maintenance level")}
+                  {cmHeader("task", "Maintenance task")}
+                  {cmHeader("stdTool", "Standard tool")}
+                  {cmHeader("specTool", "Special tool")}
+                  {cmHeader("maintainer", "Maintainer")}
+                  {cmHeader("diagnosis", "Diagnosis (min)", true)}
+                  {cmHeader("logistics", "Logistics / access (min)", true)}
+                  {cmHeader("personnel", "Personnel", true)}
+                  {cmHeader("repair", "Repair activity (min)", true)}
+                  {cmHeader("labourRate", "Labour rate / h", true)}
+                  {cmHeader("downtime", "Downtime cost / h", true)}
+                  {cmHeader("callout", "Callout cost", true)}
+                  {cmHeader("material", "Material / repair", true)}
+                  {cmHeader("labourRepair", "Labour / repair", true)}
+                  {cmHeader("note", "Remark / note")}
                   <th data-no-resize></th>
                 </tr>
               </thead>

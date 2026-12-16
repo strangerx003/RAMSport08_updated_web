@@ -14,15 +14,33 @@ import webpack from "webpack";
  */
 const isDevelopment = process.env.NODE_ENV !== "production";
 
+// Optional CDN for public assets and Next.js chunks (`NEXT_PUBLIC_CDN_URL`).
+// Only a valid http(s) origin is trusted: when it is unset the CSP below stays
+// self-only, and when it is set only that one origin is added to the relevant
+// directives. Keep the normalisation in step with `src/lib/cdn.ts`.
+const cdnBaseUrl = (() => {
+  const raw = (process.env.NEXT_PUBLIC_CDN_URL ?? "").trim();
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  } catch {
+    return "";
+  }
+})();
+const cdnOrigin = cdnBaseUrl ? new URL(cdnBaseUrl).origin : "";
+const cdnSource = cdnOrigin ? ` ${cdnOrigin}` : "";
+
 // `unsafe-eval` is only needed by the development toolchain. Production builds
 // run without it, which keeps the CSP meaningfully restrictive.
-const scriptSrc = `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}`;
+const scriptSrc = `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}${cdnSource}`;
 
 const securityHeaders = [
   {
     key: "Content-Security-Policy",
     value:
-      `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';`,
+      `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'${cdnSource}; img-src 'self' data: blob:${cdnSource}; font-src 'self' data:${cdnSource}; connect-src 'self'${cdnSource}; frame-ancestors 'none'; base-uri 'self'; form-action 'self';`,
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -44,6 +62,10 @@ const nextConfig: NextConfig = {
   // page un-hydrated, so the dev server needs to trust the loopback aliases.
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   images: { unoptimized: true },
+  // When a CDN is configured Next serves its versioned build chunks (including
+  // lazily imported workbench modules) from that prefix. Local/public assets
+  // resolve through `assetUrl()` in `src/lib/cdn.ts`.
+  assetPrefix: cdnBaseUrl || undefined,
   // The PostgreSQL driver is a Node package; keep it out of the bundler.
   serverExternalPackages: ["pg"],
   webpack(config, { isServer }) {

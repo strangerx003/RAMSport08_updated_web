@@ -3042,6 +3042,14 @@ html[data-theme="dark"] .app-layout .admin-users .admin-subscriber-table th { ba
 .app-layout .main-area .page-content .rbd-workbench .connections path.connection-preview { stroke: var(--rbd-selection) !important; }
 .app-layout .main-area .page-content .rbd-workbench .connections .flow-arrow { fill: var(--rbd-line) !important; }
 .app-layout .main-area .page-content .rbd-workbench .workbench-node .port { background: var(--rbd-selection) !important; border-color: var(--rbd-ink) !important; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections { z-index: 0 !important; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-node { z-index: 1; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge { pointer-events: stroke; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge:hover,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge.selected { stroke-width: 3px !important; cursor: pointer; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle { border-color: var(--e-accent, #155e4b) !important; background: var(--e-surface, #fff) !important; z-index: 2; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle:hover,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle:focus-visible { background: var(--e-accent, #155e4b) !important; }
 .app-layout .main-area .page-content .rbd-workbench .selection-region,
 .app-layout .main-area .page-content .rbd-workbench .selection-marquee { position: absolute; z-index: 3; box-sizing: border-box; border: 2px dashed var(--rbd-selection) !important; background: var(--rbd-selection-fill) !important; pointer-events: none; }
 .app-layout .main-area .page-content .rbd-workbench .selection-region { z-index: 4; }
@@ -3347,20 +3355,88 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .fta
   font-weight: 500;
 }
 
-/* Diagram workspaces are deliberately larger than the viewport. The viewport
-   is only a window onto the model, so a 50-event FTA can be laid out and
-   edited without hitting a 1800 x 1100 canvas boundary. Capture wheel events
-   before the browser can interpret Ctrl+wheel as page zoom. */
+/* Diagram workspaces are infinite pan/zoom viewports, not scroll containers.
+   Keeping the wrapper clipped and the inner canvas viewport-sized means the
+   wheel only zooms around the pointer, no native scrollbars appear, and all
+   pointer coordinates stay aligned with the model at any pan or zoom level.
+   The model itself has no size limit, so large RBDs and FTAs remain editable. */
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap {
-  overflow: auto !important;
+  overflow: hidden !important;
   overscroll-behavior: contain;
   touch-action: none;
+  cursor: default;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap.pan-active,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap.space-pan {
+  cursor: grab;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap.pan-active:active,
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-wrap.space-pan:active {
+  cursor: grabbing;
 }
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas {
-  width: 6000px !important;
-  height: 6000px !important;
-  min-width: 6000px !important;
-  min-height: 6000px !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+/* Zoom the inner layer with CSS zoom (layout-based) rather than a transform
+   scale. Transform scaling rasterises text/blocks at 100% and then stretches
+   the bitmap, which makes them blurry when zoomed in or out. CSS zoom re-lays
+   out and re-renders text and SVG at the target size so they stay sharp. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+}
+@supports (zoom: 1.5) {
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-zoom {
+    zoom: var(--canvas-zoom, 1);
+  }
+}
+@supports not (zoom: 1.5) {
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas-zoom {
+    transform: scale(var(--canvas-zoom, 1));
+  }
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only {
+  gap: 8px;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-control {
+  gap: 6px;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-control .zoom-text-button {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--e-line-strong, #cececa);
+  border-radius: 5px;
+  background: var(--e-surface, #fff);
+  color: var(--e-ink-2, #3a424b);
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-control .zoom-text-button:hover {
+  border-color: var(--e-accent-line, #c2d9d0);
+  background: var(--e-accent-soft, #edf4f1);
+  color: var(--e-accent, #155e4b);
+}
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--e-line-strong, #cececa);
+}
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-control .zoom-text-button {
+  background: #232323;
+  border-color: #505050;
+  color: #e7e3dd;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-status.zoom-only .zoom-control .zoom-text-button:hover {
+  background: #2f3a35;
+  border-color: #3d6b58;
+  color: #8ee0c1;
 }
 
 /* Shared, readable library-card typography for RBD and FTA. */
@@ -3381,15 +3457,6 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fta-workbench .fta
 html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card {
   background: #292929 !important;
   border-color: #505050 !important;
-}
-
-@media (max-width: 760px) {
-  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas {
-    width: 4200px !important;
-    height: 4200px !important;
-    min-width: 4200px !important;
-    min-height: 4200px !important;
-  }
 }
 
 /* Administration controls: one aligned checkbox control, no nested-looking
@@ -3441,20 +3508,42 @@ html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench,
   table-layout: fixed !important;
 }
 .app-layout .admin-subscriber-table th:nth-child(1),
-.app-layout .admin-subscriber-table td:nth-child(1) { width: 25%; }
+.app-layout .admin-subscriber-table td:nth-child(1) { width: 22%; }
 .app-layout .admin-subscriber-table th:nth-child(2),
-.app-layout .admin-subscriber-table td:nth-child(2) { width: 29%; }
+.app-layout .admin-subscriber-table td:nth-child(2) { width: 20%; }
 .app-layout .admin-subscriber-table th:nth-child(3),
-.app-layout .admin-subscriber-table td:nth-child(3) { width: 22%; }
+.app-layout .admin-subscriber-table td:nth-child(3) { width: 17%; }
 .app-layout .admin-subscriber-table th:nth-child(4),
-.app-layout .admin-subscriber-table td:nth-child(4) { width: 12%; }
+.app-layout .admin-subscriber-table td:nth-child(4) { width: 14%; }
 .app-layout .admin-subscriber-table th:nth-child(5),
-.app-layout .admin-subscriber-table td:nth-child(5) { width: 12%; }
+.app-layout .admin-subscriber-table td:nth-child(5) { width: 27%; }
 .app-layout .admin-subscriber-table :is(td, th) { overflow-wrap: anywhere; }
-.app-layout .admin-subscriber-table .admin-validity-cell small { white-space: normal; }
+.app-layout .admin-subscriber-table :is(th, td):nth-child(5) {
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
+}
+.app-layout .admin-subscriber-table .admin-validity-cell strong { display: block; white-space: nowrap; }
+.app-layout .admin-subscriber-table .admin-validity-cell small { white-space: normal; line-height: 1.35; }
 
-/* A field owns its border. Nested wrappers and table controls must not draw a
-   second rounded rectangle around the actual input. */
+/* A field owns its border. A composite search control draws one rounded box
+   around the icon and the input; the input itself must stay borderless, so the
+   same surface is never framed twice. */
+.app-layout .page-content :is(.register-search, .library-search, .admin-directory-search, .file-manager-search) :is(input, select, textarea):not([type="range"]):not([type="file"]) {
+  height: 100% !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.app-layout .page-content .workbench-status.zoom-only input[type="range"] {
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
 .app-layout .page-content :is(table, .admin-validity-input, .admin-directory-search, .library-search) :is(input, select, textarea) {
   box-shadow: none !important;
 }
@@ -3477,40 +3566,175 @@ html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench,
   min-width: 0;
   width: 100%;
 }
-.app-layout .page-content .excel-column-heading > span:first-child {
+.app-layout .page-content .excel-column-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .app-layout .page-content .excel-filter-control {
   position: relative;
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   border: 1px solid var(--e-line-strong);
-  border-radius: 3px;
-  background: var(--e-surface);
-  color: var(--e-muted);
-  font-size: 13px;
+  border-radius: 2px;
+  background: var(--e-surface-2);
+  color: var(--e-ink-2);
+  font-size: 9px;
   line-height: 1;
 }
+.app-layout .page-content .excel-filter-control > button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 8px; line-height: 1; }
+.app-layout .page-content .excel-filter-control > button span { transform: scaleX(1.2); }
+.app-layout .page-content .excel-filter-control:hover { border-color: var(--e-ink-3); background: var(--e-surface-3); color: var(--e-ink); }
 .app-layout .page-content .excel-filter-control.active {
   border-color: var(--app-action-green);
-  color: var(--app-action-green);
+  background: var(--app-action-green);
+  color: #fff;
 }
-.app-layout .page-content .excel-filter-control select {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100% !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  opacity: 0;
+.app-layout .page-content .excel-filter-control.active > button { color: #fff; }
+
+/* Excel-style column filter menu. It is portalled into the workspace shell, so
+   it follows the light/dark workspace tokens like every other dropdown. */
+.excel-filter-menu {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-height: calc(100dvh - 16px);
+  padding: 5px 0;
+  overflow: hidden;
+  border: 1px solid var(--e-line-strong);
+  border-radius: 2px;
+  background: var(--e-surface);
+  box-shadow: 0 10px 28px -8px rgba(10, 16, 22, .35);
+  color: var(--e-ink);
+  text-align: left;
+  font: 12px/1.35 "Segoe UI", Arial, sans-serif;
+  box-sizing: border-box;
+}
+.excel-filter-menu .excel-filter-sort,
+.excel-filter-menu .excel-filter-select-all,
+.excel-filter-menu .excel-filter-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 29px;
+  margin: 0;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
+  font: inherit;
+  box-shadow: none;
 }
+.excel-filter-menu .excel-filter-sort:hover:not(:disabled),
+.excel-filter-menu .excel-filter-select-all:hover,
+.excel-filter-menu .excel-filter-value:hover { background: var(--e-surface-3); }
+.excel-filter-menu .excel-filter-sort > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.excel-filter-menu .excel-filter-divider { height: 1px; margin: 4px 0; background: var(--e-line); }
+.excel-filter-menu .excel-filter-sort-icon {
+  display: inline-grid;
+  grid-template-columns: 9px 9px;
+  grid-template-rows: 9px 9px;
+  align-items: center;
+  justify-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--e-ink-2);
+  font-size: 8px;
+  line-height: 1;
+}
+.excel-filter-menu .excel-filter-sort-icon span:nth-child(1) { grid-column: 1; grid-row: 1; }
+.excel-filter-menu .excel-filter-sort-icon span:nth-child(2) { grid-column: 2; grid-row: 2; }
+.excel-filter-menu .excel-filter-sort-icon .excel-filter-sort-caret { grid-column: 2; grid-row: 1; color: var(--e-ink-2); font-size: 8px; }
+.excel-filter-menu .excel-filter-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 18px;
+  width: 18px;
+  color: var(--e-accent);
+  font-size: 12px;
+  line-height: 1;
+}
+.excel-filter-menu .excel-filter-chevron { margin-left: auto; color: var(--e-faint); font-size: 15px; line-height: 1; }
+.excel-filter-menu .excel-filter-clear-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.excel-filter-menu .excel-filter-muted,
+.excel-filter-menu button:disabled { color: var(--e-faint); cursor: default; opacity: 1; }
+.excel-filter-menu .excel-filter-muted .excel-filter-glyph { color: var(--e-faint); }
+.excel-filter-menu .excel-filter-muted .excel-filter-chevron { color: var(--e-faint); }
+.excel-filter-menu .excel-filter-search {
+  width: calc(100% - 28px);
+  min-height: 27px !important;
+  height: 27px;
+  margin: 3px 14px 7px;
+  padding: 4px 7px !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 0 !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink) !important;
+  box-shadow: none !important;
+  font: inherit;
+  outline: none;
+}
+.excel-filter-menu .excel-filter-search::placeholder { color: var(--e-faint); }
+.excel-filter-menu .excel-filter-search:focus { border-color: var(--e-accent) !important; }
+.excel-filter-menu .excel-filter-values {
+  flex: 1 1 auto;
+  height: 170px;
+  min-height: 110px;
+  max-height: 34dvh;
+  margin: 0 6px;
+  overflow-y: auto;
+  background: var(--e-surface);
+  color: var(--e-ink);
+}
+.excel-filter-menu .excel-filter-checkbox {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--e-line-strong);
+  background: var(--e-surface);
+  color: var(--e-ink);
+  font-size: 10px;
+  line-height: 1;
+}
+.excel-filter-menu .excel-filter-value-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.excel-filter-menu .excel-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 7px;
+}
+.excel-filter-menu .excel-filter-actions button {
+  min-width: 62px;
+  min-height: 27px;
+  padding: 4px 12px;
+  border: 1px solid var(--e-line-strong);
+  border-radius: 2px;
+  background: var(--e-surface-2);
+  color: var(--e-ink);
+  cursor: pointer;
+  font: inherit;
+}
+.excel-filter-menu .excel-filter-actions button:hover { background: var(--e-surface-3); }
+.excel-filter-menu .excel-filter-actions .excel-filter-ok {
+  border-color: var(--app-action-green);
+  background: var(--app-action-green);
+  color: var(--app-action-ink);
+}
+.excel-filter-menu .excel-filter-actions .excel-filter-ok:hover { background: var(--app-action-green-hover); border-color: var(--app-action-green-hover); }
+.excel-filter-menu button:focus-visible { outline: 2px solid var(--e-accent); outline-offset: -2px; }
 
 /* RBD and FTA use one engineering block language. FTA's event-node class is
    intentionally included here because it is not named engineering-block. */
@@ -3594,4 +3818,188 @@ html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench,
 html[data-theme="dark"] .app-layout .main-area .page-content .rbd-workbench .selection-region b,
 html[data-theme="dark"] .app-layout .main-area .page-content .rbd-workbench .selection-region b small {
   color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   Alerts panel
+   The bell lists live workspace findings. The menu is portalled to <body>, so
+   it uses the root surface tokens that switch with the light/dark theme.
+   -------------------------------------------------------------------------- */
+.alerts-menu { width: 340px; }
+.alerts-menu .alerts-heading { background: var(--ds-surface-muted); border-bottom-color: var(--ds-line); }
+.alerts-menu .alerts-heading strong { color: var(--ds-ink); }
+.alerts-menu .alerts-heading span { background: #fdf3e3; color: #8a5a0b; }
+.alerts-menu .alerts-heading button { color: var(--ds-muted); }
+.alerts-menu .alert-item:hover,
+.alerts-menu .alert-item.unread { border-color: var(--ds-line); background: var(--ds-surface-muted); }
+.alerts-menu .alert-copy strong { color: var(--ds-ink); }
+.alerts-menu .alert-copy small { color: var(--ds-muted); }
+.alerts-menu .alert-warning { background: #fdf3e3; color: #8a5a0b; }
+.alerts-menu .alerts-empty {
+  margin: 0;
+  padding: 20px 16px;
+  color: var(--ds-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+html[data-theme="dark"] .alerts-menu .alerts-heading span { background: #3a2f14; color: #e8bf76; }
+html[data-theme="dark"] .alerts-menu .alert-success { background: #11281f; color: #4ade80; }
+html[data-theme="dark"] .alerts-menu .alert-danger { background: #2c1a1e; color: #f87171; }
+html[data-theme="dark"] .alerts-menu .alert-info { background: #122334; color: #6fb6f2; }
+html[data-theme="dark"] .alerts-menu .alert-warning { background: #32260f; color: #e8bf76; }
+html[data-theme="dark"] .alerts-menu .alert-dot { border-color: var(--ds-surface); }
+
+/* Native option lists follow the workspace surface in both themes. */
+html[data-theme="light"] { color-scheme: light; }
+.app-layout .page-content select option {
+  background: var(--e-surface);
+  color: var(--e-ink);
+}
+
+/* The register shell is the only frame. The table breathes inside it without
+   drawing a second rectangle around the grid. */
+.app-layout .main-area .page-content .register-workbench .register-table-wrap {
+  border: 0 !important;
+  background: transparent !important;
+}
+
+/* --------------------------------------------------------------------------
+   Workspace chrome refinement
+   -------------------------------------------------------------------------- */
+/* Radix renders this as an ordered list. Reset the browser's default list
+   marker so breadcrumbs read as a path, never as "1. Files / 5. RBD". */
+.app-layout .topbar [data-slot="breadcrumb-list"] {
+  display: flex !important;
+  align-items: center;
+  min-width: 0;
+  max-width: min(68vw, 760px);
+  margin: 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+  list-style-type: none !important;
+  gap: 4px !important;
+  overflow: hidden;
+}
+.app-layout .topbar [data-slot="breadcrumb-item"],
+.app-layout .topbar [data-slot="breadcrumb-separator"] {
+  display: inline-flex !important;
+  align-items: center;
+  min-width: 0;
+  list-style: none !important;
+}
+.app-layout .topbar [data-slot="breadcrumb-item"]::marker,
+.app-layout .topbar [data-slot="breadcrumb-separator"]::marker { content: "" !important; }
+.app-layout .topbar [data-slot="breadcrumb-link"],
+.app-layout .topbar [data-slot="breadcrumb-page"] {
+  display: block;
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-layout .topbar [data-slot="breadcrumb-page"] { font-weight: 650 !important; }
+.app-layout .topbar [data-slot="breadcrumb-separator"] { color: var(--e-faint) !important; opacity: .7; }
+.app-layout .topbar [data-slot="breadcrumb-separator"]::before { content: "›"; font-size: 15px; line-height: 1; }
+.app-layout .topbar [data-slot="breadcrumb-separator"] { font-size: 0; }
+.app-layout .topbar .breadcrumb-menu { min-width: 220px !important; }
+
+/* The profile menu needs room for the account identity and appearance choices;
+   alerts retain their wider, separate layout. */
+.account-menu:not(.alerts-menu) { min-width: 238px !important; }
+
+/* Alerts use the same surface, line and ink tokens as the rest of the shell,
+   including when Radix portals the menu outside .app-layout. */
+.alerts-menu {
+  width: 348px !important;
+  max-width: min(348px, calc(100vw - 20px));
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--e-surface, #fff) !important;
+  border: 1px solid var(--e-line-strong, #cececa) !important;
+  border-radius: 10px !important;
+  color: var(--e-ink, #14181d) !important;
+  box-shadow: 0 18px 44px rgba(10, 16, 22, .2) !important;
+}
+.alerts-menu .alerts-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 9px 12px;
+  background: var(--e-surface-2, #fafaf9) !important;
+  border-bottom: 1px solid var(--e-line, #e2e2df) !important;
+}
+.alerts-menu .alerts-heading > div { display: flex; align-items: center; gap: 8px; }
+.alerts-menu .alerts-heading strong { color: var(--e-ink, #14181d) !important; font-size: 13px; }
+.alerts-menu .alerts-heading span { background: var(--e-warn-soft, #fbf6ec) !important; color: var(--e-warn, #8a5a12) !important; }
+.alerts-menu .alerts-list { display: grid; gap: 2px; padding: 6px; }
+.alerts-menu .alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent !important;
+  color: var(--e-ink, #14181d) !important;
+  text-align: left;
+}
+.alerts-menu .alert-item:hover,
+.alerts-menu .alert-item.unread { border-color: var(--e-line, #e2e2df); background: var(--e-surface-3, #f0f0ee) !important; }
+.alerts-menu .alert-copy { min-width: 0; display: grid; gap: 3px; }
+.alerts-menu .alert-copy strong { color: var(--e-ink, #14181d) !important; font-size: 12px; line-height: 1.35; }
+.alerts-menu .alert-copy small { color: var(--e-muted, #5e6772) !important; font-size: 10px; }
+.alerts-menu .alert-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 7px; }
+.alerts-menu .alert-danger { background: var(--e-danger-soft, #fdf3f2) !important; color: var(--e-danger, #b3261e) !important; }
+.alerts-menu .alert-warning { background: var(--e-warn-soft, #fbf6ec) !important; color: var(--e-warn, #8a5a12) !important; }
+.alerts-menu .alert-info { background: var(--e-accent-soft, #edf4f1) !important; color: var(--e-accent, #155e4b) !important; }
+.alerts-menu .alerts-empty { margin: 0; padding: 24px 16px; color: var(--e-muted, #5e6772); text-align: center; font-size: 12px; }
+html[data-theme="dark"] .alerts-menu { background: var(--e-surface, #222) !important; border-color: var(--e-line-strong, #555) !important; box-shadow: 0 18px 44px rgba(0,0,0,.45) !important; }
+html[data-theme="dark"] .alerts-menu .alert-item:hover,
+html[data-theme="dark"] .alerts-menu .alert-item.unread { background: var(--e-surface-3, #282828) !important; border-color: var(--e-line, #444) !important; }
+
+/* Files is a real Explorer surface: the body must be a three-column grid. The
+   old flex fallback caused the right preview to drop below the file list. */
+.app-layout .page-content:has(> .file-manager.fb-shell.fb-explorer) {
+  min-height: calc(100vh - 58px) !important;
+  display: flex;
+  flex-direction: column;
+}
+.file-manager.fb-shell.fb-explorer .fb-body {
+  display: grid !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.file-manager.fb-shell.fb-explorer .fb-main,
+.file-manager.fb-shell.fb-explorer .fb-sidebar,
+.file-manager.fb-shell.fb-explorer .fb-preview { min-height: 0; }
+
+/* Bell button follows the same compact shell language as the account button. */
+.app-layout .alert-trigger {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  padding: 0 !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 50% !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink-2) !important;
+  box-shadow: none !important;
+}
+.app-layout .alert-trigger:hover { background: var(--e-surface-3) !important; border-color: var(--e-accent-line) !important; color: var(--e-accent) !important; }
+.app-layout .alert-trigger .alert-dot { border-color: var(--e-surface) !important; }
+
+/* The grid is painted on the viewport wrapper, so the transformed diagram
+   layer must stay fully transparent in every theme. Without this, the
+   viewport-sized canvas box shows as a solid rectangle sliding around during
+   pan and zoom. */
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas,
+html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .workbench-canvas {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
 }

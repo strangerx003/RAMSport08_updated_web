@@ -1,8 +1,9 @@
 "use client";
 
-import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
-import { basicEventProbability, evaluateGate, gateFormula, type FtaGateType } from "@/engine/fta";
+import { ftaPortPoint as point, routeFtaConnection } from "@/engine/rbd-routing";
+import type { FtaGateType } from "@/engine/fta";
 import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
 import { Icons } from "@/lib/icons";
 import { Spinner } from "@/components/ui/spinner";
@@ -104,6 +105,51 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   const redoStack = useRef<DiagramState[]>([]);
   const latest = useRef<DiagramState>(EMPTY);
   const libraryDragInProgress = useRef(false);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const spaceHeld = useRef(false);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  zoomRef.current = zoom;
+  panRef.current = pan;
+
+  // Wheel zooming uses a non-passive listener on the canvas so the browser
+  // never turns Ctrl+wheel into page zoom or scrolls a parent container.
+  useEffect(() => {
+    const wrap = canvasWrapRef.current;
+    if (!wrap) return;
+    const handleWheel = (event: WheelEvent) => {
+      if ((event.target as HTMLElement).closest(".workbench-status")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = wrap.getBoundingClientRect();
+      const result = zoomCanvasAtPointer(zoomRef.current, panRef.current, { x: event.clientX - rect.left, y: event.clientY - rect.top }, event.deltaY);
+      if (result.zoom === zoomRef.current) return;
+      const nextPan = { x: Math.round(result.pan.x), y: Math.round(result.pan.y) };
+      zoomRef.current = result.zoom;
+      panRef.current = nextPan;
+      setZoom(result.zoom);
+      setPan(nextPan);
+    };
+    wrap.addEventListener("wheel", handleWheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  // Hold Space to temporarily pan the canvas, like familiar diagram editors.
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest("input,textarea,select,button,a,[contenteditable='true']"));
+    const finish = () => { spaceHeld.current = false; canvasWrapRef.current?.classList.remove("space-pan"); };
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || isTyping(event.target)) return;
+      spaceHeld.current = true;
+      canvasWrapRef.current?.classList.add("space-pan");
+      event.preventDefault();
+    };
+    const up = (event: KeyboardEvent) => { if (event.code === "Space") finish(); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", finish);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", finish); };
+  }, []);
 
   useEffect(() => {
     setSaveTarget(documentPath ?? null);
@@ -122,7 +168,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       latest.current = saved;
       setNodes(saved.nodes);
       setEdges(saved.edges);
-      setSelected(saved.nodes[0]?.id ?? 0);
+      setSelected(0);
 
       // The component library always originates from the project Data Register.
       const [snapshotAssets, projectRegister] = await libraryPromise;
@@ -143,7 +189,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         latest.current = remote;
         setNodes(remote.nodes);
         setEdges(remote.edges);
-        setSelected(remote.nodes[0]?.id ?? 0);
+        setSelected(0);
         hydratedPath.current = remembered;
         setSaveTarget(remembered);
         const register = await loadProjectRegister(remembered);
@@ -159,7 +205,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
           latest.current = remote;
           setNodes(remote.nodes);
           setEdges(remote.edges);
-          setSelected(remote.nodes[0]?.id ?? 0);
+          setSelected(0);
         }
         hydratedPath.current = documentPath;
         setHydrated(true);
@@ -240,14 +286,6 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   function invalidateAnalysis() { setAnalysis(null); setResultVisible(false); }
 
   function nodeSize(node: DiagramNode) { return isGate(node) ? { width: GATE_WIDTH, height: GATE_HEIGHT } : { width: EVENT_WIDTH, height: EVENT_HEIGHT }; }
-  function blocksOverlap(nodes: DiagramNode[]) {
-    return nodes.some((first, index) => nodes.slice(index + 1).some(second => {
-      const firstSize = nodeSize(first), secondSize = nodeSize(second);
-      const firstHeight = firstSize.height + (isGate(first) ? 0 : 42), secondHeight = secondSize.height + (isGate(second) ? 0 : 42);
-      return first.x < second.x + secondSize.width + 12 && first.x + firstSize.width + 12 > second.x
-        && first.y < second.y + secondHeight + 12 && first.y + firstHeight + 12 > second.y;
-    }));
-  }
   function separateOverlappingNode(nodes: DiagramNode[], id: number) {
     const moving = nodes.find(node => node.id === id);
     if (!moving) return nodes;
@@ -261,10 +299,6 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     };
     while (nodes.some(overlaps)) candidate = { ...candidate, y: candidate.y + size.height + 54 };
     return nodes.map(node => node.id === id ? candidate : node);
-  }
-  function point(node: DiagramNode, side: PortSide) {
-    const size = nodeSize(node);
-    return { x: node.x + size.width / 2, y: side === "top" ? node.y : node.y + size.height };
   }
   function nextPosition() {
     const index = nodes.filter(node => !isGate(node)).length;
@@ -314,19 +348,18 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       const { id } = JSON.parse(payload) as { id?: string };
       const asset = assets.find(item => item.id === id);
       const rect = event.currentTarget.getBoundingClientRect();
-      if (asset) addAsset(asset, { x: Math.max(12, ((event.clientX - rect.left) - pan.x) * 100 / zoom - EVENT_WIDTH / 2), y: Math.max(12, ((event.clientY - rect.top) - pan.y) * 100 / zoom - EVENT_HEIGHT / 2) }, false);
+      if (asset) addAsset(asset, { x: ((event.clientX - rect.left) - pan.x) * 100 / zoom - EVENT_WIDTH / 2, y: ((event.clientY - rect.top) - pan.y) * 100 / zoom - EVENT_HEIGHT / 2 }, false);
       else notifyError("That item is not available in the Data Register.");
     } catch { notifyError("The dropped item could not be added.", "Drag a component from the Data Register and try again."); }
   }
 
   function dragNode(event: ReactPointerEvent, node: DiagramNode) {
     if ((event.target as HTMLElement).closest(".port")) return;
+    if (panMode || spaceHeld.current) return;
+    if (event.button !== 0) return;
     event.preventDefault(); remember(); setSelected(node.id); setSelectedEdge(null); setContextMenu(null); invalidateAnalysis();
     const start = { x: event.clientX, y: event.clientY, nodeX: node.x, nodeY: node.y };
-    const move = (pointer: PointerEvent) => setNodes(current => {
-      const candidate = current.map(item => item.id === node.id ? { ...item, x: Math.max(12, start.nodeX + (pointer.clientX - start.x) * 100 / zoom), y: Math.max(12, start.nodeY + (pointer.clientY - start.y) * 100 / zoom) } : item);
-      return blocksOverlap(candidate) ? current : candidate;
-    });
+    const move = (pointer: PointerEvent) => setNodes(current => current.map(item => item.id === node.id ? { ...item, x: start.nodeX + (pointer.clientX - start.x) * 100 / zoom, y: start.nodeY + (pointer.clientY - start.y) * 100 / zoom } : item));
     const up = () => {
       setNodes(current => {
         const moved = current.find(item => item.id === node.id);
@@ -350,6 +383,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
   }
 
   function startPortDrag(event: ReactPointerEvent, node: DiagramNode, side: PortSide) {
+    if (panMode || spaceHeld.current) return;
     event.preventDefault(); event.stopPropagation(); setSelected(node.id);
     const rect = (event.currentTarget.closest(".workbench-canvas-wrap") as HTMLElement)?.getBoundingClientRect();
     const cursor = (x: number, y: number) => ({ x: ((x - (rect?.left ?? 0)) - pan.x) * 100 / zoom, y: ((y - (rect?.top ?? 0)) - pan.y) * 100 / zoom });
@@ -499,6 +533,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
   }
   function dragEdgeHandle(event: ReactPointerEvent, index: number) {
+    if (panMode || spaceHeld.current) return;
     event.preventDefault(); event.stopPropagation(); remember(); setSelectedEdge(index); setSelected(0); invalidateAnalysis();
     const wrap = (event.currentTarget.closest(".workbench-canvas-wrap") as HTMLElement)?.getBoundingClientRect();
     const move = (pointer: PointerEvent) => {
@@ -509,38 +544,63 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
   function startPan(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!panMode || (event.target as HTMLElement).closest(".workbench-node,.edge-handle")) return;
+    if ((event.target as HTMLElement).closest(".workbench-status")) return;
+    if (!(event.button === 1 || (event.button === 0 && (panMode || spaceHeld.current)))) return;
     event.preventDefault();
     const start = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
-    let frame = 0;
-    const move = (pointer: PointerEvent) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => setPan({ x: Math.round(start.panX + pointer.clientX - start.x), y: Math.round(start.panY + pointer.clientY - start.y) })); };
-    const up = () => { cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    let frame = 0, moved = false;
+    const move = (pointer: PointerEvent) => {
+      if (Math.abs(pointer.clientX - start.x) > 3 || Math.abs(pointer.clientY - start.y) > 3) moved = true;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setPan({ x: Math.round(start.panX + pointer.clientX - start.x), y: Math.round(start.panY + pointer.clientY - start.y) }));
+    };
+    const up = () => {
+      cancelAnimationFrame(frame);
+      if (moved) {
+        // Swallow the synthetic click that follows a pan so nodes under the
+        // pointer are not accidentally selected.
+        const suppress = (click: MouseEvent) => { click.preventDefault(); click.stopPropagation(); };
+        window.addEventListener("click", suppress, { capture: true, once: true });
+        window.setTimeout(() => window.removeEventListener("click", suppress, { capture: true }), 0);
+      }
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+    };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
-  function wheelZoom(event: ReactWheelEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(".workbench-status")) return;
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const result = zoomCanvasAtPointer(zoom, pan, { x: event.clientX - rect.left, y: event.clientY - rect.top }, event.deltaY);
-    setZoom(result.zoom); setPan(result.pan);
+  function fitView() {
+    const wrap = canvasWrapRef.current;
+    if (!wrap) return;
+    if (!nodes.length) { resetView(); return; }
+    const rect = wrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const bounds = nodes.map(node => { const size = nodeSize(node); return { minX: node.x, minY: node.y, maxX: node.x + size.width, maxY: node.y + size.height + (isGate(node) ? 0 : 42) }; });
+    const minX = Math.min(...bounds.map(item => item.minX));
+    const minY = Math.min(...bounds.map(item => item.minY));
+    const maxX = Math.max(...bounds.map(item => item.maxX));
+    const maxY = Math.max(...bounds.map(item => item.maxY));
+    const padding = 72;
+    const width = Math.max(1, maxX - minX), height = Math.max(1, maxY - minY);
+    const rawScale = Math.min((rect.width - padding * 2) / width, (rect.height - padding * 2) / height);
+    const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(100, Math.floor((rawScale * 100) / 10) * 10));
+    const scale = nextZoom / 100;
+    setZoom(nextZoom);
+    setPan({
+      x: Math.round((rect.width - width * scale) / 2 - minX * scale),
+      y: Math.round((rect.height - height * scale) / 2 - minY * scale),
+    });
   }
+  function resetView() { setZoom(DEFAULT_CANVAS_ZOOM); setPan({ x: 0, y: 0 }); }
 
   function edgePath(edge: DiagramEdge) {
     return edgePoints(edge).map((item, index) => `${index ? "L" : "M"}${item.x} ${item.y}`).join(" ");
   }
 
   function edgePoints(edge: DiagramEdge) {
-    const from = nodes.find(node => node.id === edge.from);
-    const to = nodes.find(node => node.id === edge.to);
-    if (!from || !to) return [];
     // Fault-tree causes leave through the top dot and enter their parent's
-    // bottom dot, independently of the horizontal RBD routing rules.
-    const start = point(from, "top");
-    const end = point(to, "bottom");
-    if (Math.abs(start.x - end.x) < 1) return [start, end];
-    const middleY = (start.y + end.y) / 2;
-    return [start, { x: start.x, y: middleY }, { x: end.x, y: middleY }, end];
+    // bottom dot. The routing engine keeps the line straight inside the
+    // drafting cone and routes it clear of every other block.
+    return routeFtaConnection(nodes, edge).points;
   }
 
   function edgeArrow(edge: DiagramEdge) {
@@ -551,30 +611,6 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     const segment = segments.sort((first, second) => second.length - first.length)[0];
     if (!segment) return null;
     return { x: (segment.first.x + segment.second.x) / 2, y: (segment.first.y + segment.second.y) / 2, angle: Math.atan2(segment.second.y - segment.first.y, segment.second.x - segment.first.x) * 180 / Math.PI };
-  }
-
-  function evaluate(id: number, visiting = new Set<number>()): number {
-    if (visiting.has(id)) return 0;
-    const node = nodes.find(item => item.id === id); if (!node) return 0;
-    const inputs = edges.filter(edge => edge.to === id).map(edge => evaluate(edge.from, new Set(visiting).add(id)));
-    if (isGate(node)) return evaluateGate(node.type, inputs);
-    if (inputs.length) return inputs.length === 1 ? inputs[0] : evaluateGate("gate or", inputs);
-    const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined;
-    return basicEventProbability(asset?.lambda ?? node.failureRate ?? 0, asset?.mission ?? node.mission ?? 1);
-  }
-
-  function minimalCutSets(id: number, visiting = new Set<number>()): string[][] {
-    if (visiting.has(id)) return [];
-    const node = nodes.find(item => item.id === id); if (!node) return [];
-    const inputIds = edges.filter(edge => edge.to === id).map(edge => edge.from);
-    if (!inputIds.length) return isGate(node) ? [] : [[node.title]];
-    const inputs = inputIds.map(input => minimalCutSets(input, new Set(visiting).add(id))).filter(sets => sets.length);
-    if (!inputs.length) return isGate(node) ? [] : [[node.title]];
-    const combined = isGate(node) && node.type === "gate and"
-      ? inputs.reduce<string[][]>((products, sets) => products.flatMap(product => sets.map(set => [...new Set([...product, ...set])])), [[]])
-      : inputs.flat();
-    const unique = [...new Map(combined.map(set => [set.slice().sort().join("|"), set.slice().sort()])).values()];
-    return unique.filter(set => !unique.some(other => other.length < set.length && other.every(event => set.includes(event))));
   }
 
   /**
@@ -615,43 +651,36 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     return { top, errors, promote: top.type !== "event top" };
   }
 
-  function runAnalysis() {
+  async function runAnalysis() {
     const check = checkTree();
     if (!check.top || check.errors.length) {
       setAnalysis(null); setResultVisible(false);
       notifyError(check.errors.join(" "));
       return;
     }
-    const eventNodes = nodes.filter(node => !isGate(node));
     const top = check.top;
     setCalculating(true);
-    window.setTimeout(() => {
     setNodes(current => current.map(node => {
       if (isGate(node)) return node;
       if (node.id === top.id) return { ...node, type: "event top" };
       const hasInputGate = edges.some(edge => edge.to === node.id && isGate(nodes.find(item => item.id === edge.from)));
       return { ...node, type: hasInputGate ? "event intermediate" : "event basic" };
     }));
-    const topInput = edges.find(edge => edge.to === top.id);
-    const topLogic = nodes.find(node => node.id === topInput?.from && isGate(node));
-    const probability = evaluate(top.id);
-    const quantified = eventNodes.map(node => {
-      const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined;
-      return { lambda: asset?.lambda ?? node.failureRate ?? 0, mttr: asset?.mttr ?? node.mttr ?? 0, mission: asset?.mission ?? node.mission ?? 1 };
-    });
-    const mission = Math.max(1, ...quantified.map(item => item.mission));
-    const failureRate = probability >= 1 ? Number.POSITIVE_INFINITY : -Math.log(Math.max(1 - probability, Number.EPSILON)) / mission;
-    const lambdaTotal = quantified.reduce((sum, item) => sum + item.lambda, 0);
-    const mttr = lambdaTotal ? quantified.reduce((sum, item) => sum + item.lambda * item.mttr, 0) / lambdaTotal : 0;
-    const availability = Number.isFinite(failureRate) ? componentAvailability({ lambda: failureRate, mttr }) : 0;
-    setSelected(top.id);
-    const cutSetsSupported = nodes.filter(isGate).every(node => node.type === "gate and" || node.type === "gate or");
-    setAnalysis({ probability, formula: gateFormula(topLogic?.type), topEvent: top.title, failureRate, mtbf: failureRate ? 1 / failureRate : Number.POSITIVE_INFINITY, mttr, availability, cutSets: cutSetsSupported ? minimalCutSets(top.id) : [], cutSetsSupported });
+    try {
+      const response = await fetch("/api/fta/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodes, edges: edges.map(edge => ({ from: edge.from, to: edge.to })), assets }), cache: "no-store" });
+      const payload = await response.json().catch(() => null) as Analysis | { error?: string } | null;
+      if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "FTA calculation failed.");
+      setSelected(top.id);
+      setAnalysis(payload as Analysis);
     setResultVisible(true);
     setPaneOpen(true);
     setNotice("");
-    setCalculating(false);
-    }, 220);
+    } catch (error) {
+      setAnalysis(null); setResultVisible(false);
+      notifyError(error instanceof Error ? error.message : "FTA calculation failed.");
+    } finally {
+      setCalculating(false);
+    }
   }
 
   const grid = canvasGridMetrics(zoom, pan);
@@ -671,7 +700,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       action={<button type="button" className="header-kpis-action" onClick={() => setExplanationVisible(true)}>Explanation</button>}
     />}
     <header className="workbench-toolbar">
-      <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Turn on pan mode"}><Icons.pan/>Pan</button>
+      <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Pan the canvas (or hold Space / drag with middle mouse)"}><Icons.pan/>Pan</button>
       <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : "Save"}</button>
       <button className="wb-action history-action" onClick={undo} title="Undo (Ctrl+Z)"><Icons.undo/>Undo</button>
       <button className="wb-action history-action" onClick={redo} title="Redo (Ctrl+Y)"><Icons.redo/>Redo</button>
@@ -688,12 +717,13 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         </button>)}</div>
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
-      <div className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startPan} onWheelCapture={wheelZoom} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
+      <div ref={canvasWrapRef} className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startPan} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
         {notice && <div className="workbench-notice" role="status"><span>{notice}</span>{topLevelItems.length > 1 && <button type="button" className="notice-action" onClick={connectTopLevelItems}>Connect top-level items</button>}<button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
-        <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom / 100})`, transformOrigin: "top left" }}>
+        <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px)` }}>
+          <div className="workbench-canvas-zoom" style={{ "--canvas-zoom": zoom / 100 } as CSSProperties}>
           <svg className="connections">{edges.map((edge, index) => {
             const arrow = edgeArrow(edge);
-            return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>;
+            return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { if (panMode || spaceHeld.current) return; event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>;
           })}{portDrag && <path className="connection-preview" d={`M${portDrag.start.x} ${portDrag.start.y} L${portDrag.current.x} ${portDrag.current.y}`}/>}</svg>
           {edges.map((edge, index) => selectedEdge === index ? <button key={`handle-${index}`} className="edge-handle" style={{ left: edgeHandle(edge).x, top: edgeHandle(edge).y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to adjust connector bend"/> : null)}
           {nodes.map(node => {
@@ -701,14 +731,15 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
             const gate = isGate(node);
             const gateId = gate ? `G${nodes.filter(isGate).findIndex(item => item.id === node.id) + 1}` : "";
             const repeated = !gate && Boolean(node.assetId) && nodes.filter(item => !isGate(item) && item.assetId === node.assetId).length > 1;
-            const nodeProbability = resultVisible ? evaluate(node.id) : 0;
+            const nodeProbability = resultVisible && analysis?.topEvent === node.title ? analysis.probability : 0;
             return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "fta-event-node"} ${node.type.replaceAll(" ", "-")} editing ${resultVisible ? "calculated-symbol" : ""} ${selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); setSelected(node.id); setSelectedEdge(null); if (!analysis) setPaneOpen(true); }} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setSelected(node.id); setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); }}>
               {(["top", "bottom"] as PortSide[]).map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title={side === "top" ? "Output — drag to the bottom dot of the parent gate or event" : "Input — drag to the top dot of a cause"}/>)}
               {gate ? <GateGraphic type={node.type} id={gateId} probability={nodeProbability} calculated={resultVisible}/> : resultVisible ? <StandardEventGraphic type={node.type as EventType} title={asset?.tag ?? node.title} description={asset?.description ?? node.subtitle} repeated={repeated} probability={nodeProbability}/> : <><strong className="part-number">{asset?.tag ?? node.title}</strong><div className="block-values"><span><b>λ</b>{(asset?.lambda ?? node.failureRate ?? 0).toExponential(2)} /h</span><span><b>MTBF</b>{asset?.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "—"} h</span><span><b>MTTR</b>{asset?.mttr ?? node.mttr ?? 0} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
             </div>;
           })}
+          </div>
         </div>
-        <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))}>-</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))}>+</button><b>{zoom}%</b></div></footer>
+        <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button type="button" onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))} aria-label="Zoom out">−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button type="button" onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))} aria-label="Zoom in">+</button><b>{zoom}%</b><span className="zoom-divider"/><button type="button" className="zoom-text-button" onClick={fitView} title="Fit all nodes in view">Fit</button><button type="button" className="zoom-text-button" onClick={resetView} title="Reset zoom to 100%">100%</button></div></footer>
       </div>
     </div>
     {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>IEC 61025 PROVISIONAL ANALYSIS</span><h2>{analysis.topEvent}</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><p>{analysis.cutSetsSupported ? <>For AND/OR logic, Boolean reduction identifies these minimal cut sets: <strong>{analysis.cutSets.length ? analysis.cutSets.map(set => `{${set.join(", ")}}`).join(", ") : "none resolved"}</strong>.</> : <>Minimal cut sets are not reported because this tree contains XOR or NOT logic. Cut-set reduction in this tool is limited to AND/OR gates.</>}</p><p>The final operation applies <code>{analysis.formula}</code>, producing Q(t) = {analysis.probability.toExponential(4)} and an exponential-equivalent rate at the selected mission time of λ = {Number.isFinite(analysis.failureRate) ? analysis.failureRate.toExponential(4) : "—"}/h. Event probabilities are assumed independent. Dynamic PAND, SEQ and SPARE logic requires a Markov or simulation method.</p><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
@@ -717,5 +748,4 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     <SaveDialog open={saveOpen} kind="fta" defaultFolder={saveFolder} defaultName={saveName} data={{ nodes, edges }} onClose={() => setSaveOpen(false)} onSaved={handleSaved}/>
   </section>;
 }
-
 

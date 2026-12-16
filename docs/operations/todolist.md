@@ -23,7 +23,8 @@ the browser holds only a signed HttpOnly session cookie.
 
 - [ ] There is no password reset, MFA, account lockout or per-session revocation. Rotating
       `RAMSPORT_SESSION_SECRET` revokes every session.
-- [ ] The login rate limiter is per process and resets on restart.
+- [ ] The login, API and calculation rate limiters are per process and reset on restart; move
+      them to a shared store or edge limiter for multi-instance deployments.
 - [ ] The filesystem fallback is ephemeral on serverless hosts.
 - [ ] There is no per-account storage quota.
 - [ ] No permanent automated end-to-end browser suite runs in this environment; regression

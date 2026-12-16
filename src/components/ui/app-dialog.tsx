@@ -103,9 +103,9 @@ export function AppDialogProvider({ children }: { children: React.ReactNode }) {
   return (
     <AppDialogContext.Provider value={api}>
       {children}
-      {request && <div className="app-dialog-backdrop" onPointerDown={event => { if (event.target === event.currentTarget) finish(request.kind === "prompt" ? null : false); }}>
+      {request && <div className="app-dialog-backdrop reveal-mask" onPointerDown={event => { if (event.target === event.currentTarget) finish(request.kind === "prompt" ? null : false); }}>
         <section
-          className={`app-dialog${request.options.tone === "danger" ? " danger" : ""}`}
+          className={`app-dialog expand-anchor${request.options.tone === "danger" ? " danger" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-labelledby="app-dialog-title"

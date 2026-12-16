@@ -12,6 +12,11 @@ import { stockAvatarPath } from "@/lib/avatar-art";
 import { DOCUMENT_KINDS, withDocumentExtension, type DocumentKind } from "@/lib/document-kinds";
 import { DEFAULT_LCC_INPUTS } from "@/engine/lcc";
 import { DEFAULT_SPARES_INPUTS } from "@/engine/spares";
+import { analyzeWeibull, type WeibullDataPoint, type WeibullOptions } from "@/engine/weibull";
+import { analyzeMil217f, mil217fModel, type Mil217fOptions, type Mil217fPart } from "@/engine/mil217f";
+import { analyzeFmeca, type FmecaItemRecord, type FmecaMode } from "@/engine/fmeca";
+import { analyzeLcc, LCC_PERIODS, type LccDocument, type LccMode, type LccPeriodKey } from "@/engine/lcc";
+import { analyzeSpares, type SparesDocument } from "@/engine/spares";
 import { createPassword, newAccountId, verifyHash } from "./crypto";
 import { createHash, randomBytes } from "node:crypto";
 import { ContactError, submitContact, type ContactEnquiry } from "./contact";
@@ -40,13 +45,15 @@ import {
   type StoredUser,
 } from "./users";
 import { approveSupabaseAccessRequest, listSupabaseAccessRequests, rejectSupabaseAccessRequest, supabaseConfigured } from "./supabase";
+import { CALCULATION_BODY_LIMIT, calculateFta, calculateRbd } from "./calculations/rbd-fta";
+import { clientIp, consumeRateLimit, rateLimitHeaders, type RateLimitPolicyName } from "./rate-limit";
 
 /* -------------------------------------------------------------------------- */
 /* Errors and HTTP helpers                                                     */
 /* -------------------------------------------------------------------------- */
 
 class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public headers?: Record<string, string>) {
     super(message);
     this.name = "ApiError";
   }
@@ -64,7 +71,8 @@ function json(payload: unknown, status = 200, headers?: Record<string, string>):
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof ApiError || error instanceof ContactError) return json({ error: error.message }, error.status);
+  if (error instanceof ApiError) return json({ error: error.message }, error.status, error.headers);
+  if (error instanceof ContactError) return json({ error: error.message }, error.status, error.headers);
   if (error instanceof StorageWriteError) return json({ error: error.message }, 507);
   console.error("[RAMSport] Unhandled API error", error);
   return json({ error: "The server could not complete the request." }, 500);
@@ -72,6 +80,178 @@ function errorResponse(error: unknown): Response {
 
 function badRequest(message: string): never {
   throw new ApiError(400, message);
+}
+
+function enforceRateLimit(policy: RateLimitPolicyName, key: string) {
+  const result = consumeRateLimit(policy, key);
+  if (!result.allowed) {
+    throw new ApiError(429, "Too many requests. Please wait before trying again.", rateLimitHeaders(result));
+  }
+}
+
+function isCalculationPath(path: string) {
+  return path === "/api/rbd/calculate" || path === "/api/fta/calculate" || path.startsWith("/api/calculate/");
+}
+
+async function calculateRbdEndpoint(request: Request): Promise<Response> {
+  try { return json(calculateRbd(await calculationBody(request)), 200, { "cache-control": "private, no-store" }); }
+  catch (error) { if (error instanceof Error) throw new ApiError(400, error.message); throw error; }
+}
+
+async function calculateFtaEndpoint(request: Request): Promise<Response> {
+  try { return json(calculateFta(await calculationBody(request)), 200, { "cache-control": "private, no-store" }); }
+  catch (error) { if (error instanceof Error) throw new ApiError(400, error.message); throw error; }
+}
+
+function calculationJson(payload: unknown, status = 200): Response {
+  return json(payload, status, { "cache-control": "private, no-store" });
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function boundedNumber(value: unknown, label: string, min: number, max: number): number {
+  if (!isFiniteNumber(value) || value < min || value > max) badRequest(`${label} must be between ${min} and ${max}.`);
+  return value;
+}
+
+async function calculationBody(request: Request): Promise<Record<string, unknown>> {
+  const length = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > CALCULATION_BODY_LIMIT) throw new ApiError(413, "Calculation request is too large.");
+  const text = await request.text();
+  if (text.length > CALCULATION_BODY_LIMIT) throw new ApiError(413, "Calculation request is too large.");
+  let payload: unknown;
+  try { payload = JSON.parse(text); } catch { throw new ApiError(400, "Calculation request must contain valid JSON."); }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) badRequest("A JSON object is required.");
+  return payload as Record<string, unknown>;
+}
+
+async function calculateWeibull(request: Request): Promise<Response> {
+  const payload = await calculationBody(request);
+  if (!Array.isArray(payload.points) || payload.points.length > 10_000) badRequest("Weibull points must be an array of at most 10,000 items.");
+  const points: WeibullDataPoint[] = payload.points.map((item, index) => {
+    if (!item || typeof item !== "object") badRequest(`Weibull point ${index + 1} is invalid.`);
+    const point = item as Record<string, unknown>;
+    const id = typeof point.id === "string" && point.id.length <= 200 ? point.id : `point-${index + 1}`;
+    return {
+      id,
+      time: boundedNumber(point.time, `Weibull point ${index + 1} time`, 0, 1e12),
+      quantity: boundedNumber(point.quantity, `Weibull point ${index + 1} quantity`, 1, 1e6),
+      suspended: point.suspended === true,
+    };
+  });
+  const rawOptions = payload.options;
+  if (!rawOptions || typeof rawOptions !== "object" || Array.isArray(rawOptions)) badRequest("Weibull options are required.");
+  const options = rawOptions as Record<string, unknown>;
+  if (options.method !== "mrr" && options.method !== "mle" && options.method !== "weibayes") badRequest("Invalid Weibull method.");
+  if (options.regression !== "x-on-y" && options.regression !== "y-on-x") badRequest("Invalid Weibull regression.");
+  const safeOptions: WeibullOptions = {
+    method: options.method,
+    regression: options.regression,
+    threeParameter: options.threeParameter === true,
+    assumedBeta: boundedNumber(options.assumedBeta, "Weibull assumed beta", 1e-6, 1e6),
+    confidence: boundedNumber(options.confidence, "Weibull confidence", 0.01, 0.999),
+  };
+  const missionTimes = Array.isArray(payload.missionTimes)
+    ? payload.missionTimes.map((value, index) => boundedNumber(value, `Mission time ${index + 1}`, 0, 1e12))
+    : [];
+  return calculationJson(analyzeWeibull(points, safeOptions, missionTimes));
+}
+
+async function calculateMil217f(request: Request): Promise<Response> {
+  const payload = await calculationBody(request);
+  if (!Array.isArray(payload.parts) || payload.parts.length > 5_000) badRequest("MIL-STD-217F parts must be an array of at most 5,000 items.");
+  const parts: Mil217fPart[] = payload.parts.map((item, index) => {
+    if (!item || typeof item !== "object") badRequest(`MIL-STD-217F part ${index + 1} is invalid.`);
+    const part = item as Record<string, unknown>;
+    if (typeof part.id !== "string" || part.id.length > 200 || typeof part.reference !== "string" || part.reference.length > 200 || typeof part.description !== "string" || part.description.length > 2_000 || typeof part.modelId !== "string" || part.modelId.length > 200) badRequest(`MIL-STD-217F part ${index + 1} has invalid identity fields.`);
+    if (!mil217fModel(part.modelId)) badRequest(`MIL-STD-217F part ${index + 1} uses an unknown model.`);
+    if (!part.inputs || typeof part.inputs !== "object" || Array.isArray(part.inputs)) badRequest(`MIL-STD-217F part ${index + 1} inputs are invalid.`);
+    return { id: part.id, assetId: typeof part.assetId === "string" ? part.assetId : undefined, reference: part.reference, description: part.description, modelId: part.modelId, quantity: boundedNumber(part.quantity, `MIL-STD-217F part ${index + 1} quantity`, 1, 1e6), inputs: part.inputs as Record<string, string | number> };
+  });
+  const rawOptions = payload.options;
+  if (!rawOptions || typeof rawOptions !== "object" || Array.isArray(rawOptions)) badRequest("MIL-STD-217F options are required.");
+  const options = rawOptions as Record<string, unknown>;
+  if (options.method !== "stress" && options.method !== "count") badRequest("Invalid MIL-STD-217F method.");
+  if (typeof options.environment !== "string" || options.environment.length > 100) badRequest("Invalid MIL-STD-217F environment.");
+  const safeOptions: Mil217fOptions = { method: options.method, environment: options.environment, ambient: boundedNumber(options.ambient, "Ambient temperature", -273.15, 1e4), temperatureRise: boundedNumber(options.temperatureRise, "Temperature rise", 0, 1e4), missionTime: boundedNumber(options.missionTime, "Mission time", 0, 1e9) };
+  return calculationJson(analyzeMil217f(parts, safeOptions));
+}
+
+const LCC_PERIOD_KEYS = new Set<LccPeriodKey>(LCC_PERIODS.map(period => period.key));
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function boundedArray(value: unknown, name: string, max: number): unknown[] {
+  if (!Array.isArray(value)) throw badRequest(`${name} must be an array.`);
+  if (value.length > max) throw badRequest(`${name} contains too many entries.`);
+  return value;
+}
+
+function finiteNumber(value: unknown, name: string, min = -Infinity, max = Infinity): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw badRequest(`${name} must be a finite number between ${min} and ${max}.`);
+  return value;
+}
+
+function nonEmptyString(value: unknown, name: string, max = 500): string {
+  if (typeof value !== "string" || value.trim().length === 0 || value.length > max) throw badRequest(`${name} is invalid.`);
+  return value;
+}
+
+function validateFmecaItems(value: unknown): FmecaItemRecord[] {
+  const items = boundedArray(value, "items", 10_000);
+  for (const item of items) {
+    if (!isRecord(item)) throw badRequest("Each FMECA item must be an object.");
+    nonEmptyString(item.id, "FMECA item id", 120);
+    nonEmptyString(item.reference, "FMECA item reference", 200);
+    nonEmptyString(item.item, "FMECA item name", 500);
+    boundedArray(item.modes, "FMECA modes", 200);
+    for (const mode of item.modes as unknown[]) {
+      if (!isRecord(mode)) throw badRequest("Each FMECA mode must be an object.");
+      nonEmptyString(mode.id, "FMECA mode id", 120);
+      finiteNumber(mode.beta, "FMECA beta", 0, 1);
+      finiteNumber(mode.alpha, "FMECA alpha", 0, 1);
+      finiteNumber(mode.lambdaP, "FMECA lambdaP", 0, 1e12);
+      finiteNumber(mode.time, "FMECA mode time", 0, 1e9);
+    }
+  }
+  return items as FmecaItemRecord[];
+}
+
+function validateCalculationDocument(value: unknown, name: string): Record<string, unknown> {
+  if (!isRecord(value)) throw badRequest(`${name} must be an object.`);
+  return value;
+}
+
+async function calculateFmeca(request: Request): Promise<Response> {
+  const body = await calculationBody(request);
+  const mode = body.options && isRecord(body.options) ? body.options.mode : undefined;
+  if (mode !== "fmea" && mode !== "fmeca") throw badRequest("FMECA mode must be fmea or fmeca.");
+  const options = body.options as { mode: FmecaMode; missionTime?: unknown };
+  const missionTime = options.missionTime === undefined ? 1 : finiteNumber(options.missionTime, "Mission time", 0, 1e9);
+  const result = analyzeFmeca(validateFmecaItems(body.items), { mode, missionTime });
+  return json(result, 200, { "cache-control": "private, no-store" });
+}
+
+async function calculateLcc(request: Request, mode: LccMode): Promise<Response> {
+  const body = await calculationBody(request);
+  const document = validateCalculationDocument(body.document, "LCC document") as LccDocument;
+  const selectedKey = body.selectedKey === undefined ? "year" : body.selectedKey;
+  if (typeof selectedKey !== "string" || !LCC_PERIOD_KEYS.has(selectedKey as LccPeriodKey)) throw badRequest("LCC period is invalid.");
+  const result = analyzeLcc(document, mode, selectedKey as LccPeriodKey);
+  return json(result, 200, { "cache-control": "private, no-store" });
+}
+
+async function calculateSpares(request: Request): Promise<Response> {
+  const body = await calculationBody(request);
+  const document = validateCalculationDocument(body.document, "Spare-parts document") as SparesDocument;
+  const selectedKey = body.selectedKey === undefined ? "year" : body.selectedKey;
+  if (typeof selectedKey !== "string" || !LCC_PERIOD_KEYS.has(selectedKey as LccPeriodKey)) throw badRequest("Spare-parts period is invalid.");
+  const result = analyzeSpares(document, selectedKey as LccPeriodKey);
+  return json(result, 200, { "cache-control": "private, no-store" });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -117,7 +297,7 @@ function pruneLoginAttempts() {
   // throttle on a target account. If the map is still full after pruning, new
   // keys are refused until expired rows free space: bounded memory, fail closed.
   if (loginAttempts.size >= LOGIN_TRACKED_LIMIT) {
-    throw new ApiError(429, "Too many sign-in attempts. Try again later.");
+    throw new ApiError(429, "Too many sign-in attempts. Try again later.", { "retry-after": String(Math.ceil(LOGIN_WINDOW_MS / 1000)) });
   }
 }
 
@@ -135,7 +315,9 @@ function enforceLoginLimit(key: string) {
     return;
   }
   if (entry.count >= LOGIN_LIMIT) {
-    throw new ApiError(429, "Too many sign-in attempts. Try again later.");
+    throw new ApiError(429, "Too many sign-in attempts. Try again later.", {
+      "retry-after": String(Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000))),
+    });
   }
 }
 
@@ -782,7 +964,17 @@ async function logout(request: Request, user: StoredUser): Promise<Response> {
 }
 
 function requiredModuleForPath(path: string) {
-  return ({ "/rbd": "rbd", "/fta": "fta", "/weibull": "weibull", "/mil-std-217f": "mil-std-217f", "/fmeca": "fmeca", "/lcc-pm": "lcc-pm", "/lcc-cm": "lcc-cm", "/spare-parts": "spare-parts" } as Record<string, string>)[path];
+  const module = ({ "/rbd": "rbd", "/fta": "fta", "/weibull": "weibull", "/mil-std-217f": "mil-std-217f", "/fmeca": "fmeca", "/lcc-pm": "lcc-pm", "/lcc-cm": "lcc-cm", "/spare-parts": "spare-parts" } as Record<string, string>)[path];
+  if (module) return module;
+  if (path === "/rbd/calculate") return "rbd";
+  if (path === "/fta/calculate") return "fta";
+  if (path === "/calculate/fmeca") return "fmeca";
+  if (path === "/calculate/lcc-pm") return "lcc-pm";
+  if (path === "/calculate/lcc-cm") return "lcc-cm";
+  if (path === "/calculate/spares") return "spare-parts";
+  if (path === "/calculate/weibull") return "weibull";
+  if (path === "/calculate/mil217f") return "mil-std-217f";
+  return undefined;
 }
 
 async function tracker(request: Request, actor: StoredUser): Promise<Response> {
@@ -1231,6 +1423,15 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       throw new ApiError(403, "Cross-site requests are not allowed.");
     }
 
+    const path = `/api/${segments.join("/")}`;
+    const method = request.method.toUpperCase();
+    const ipKey = `ip:${clientIp(request) ?? "unknown"}`;
+
+    // Outer IP budget applies before body parsing, session lookup or routing so
+    // floods are rejected cheaply and unauthenticated scans cannot hammer the
+    // token verifier or storage layer.
+    enforceRateLimit("api-ip", ipKey);
+
     // Cap every state-changing request before it is buffered. Individual JSON
     // endpoints enforce tighter limits; this is the outer guard for multipart
     // profile uploads (5 MB image) and the module snapshot writer (5 MB).
@@ -1239,14 +1440,26 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       throw new ApiError(413, "Request body is too large.");
     }
 
-    const path = `/api/${segments.join("/")}`;
-    const method = request.method.toUpperCase();
-
     // Sign-in is the only public API operation. Every other request resolves
     // the signed cookie once here, then uses this server-owned identity for
     // resource ownership and role checks below.
-    if (path === "/api/auth/login" && method === "POST") return await login(request);
-    if (path === "/api/contact" && method === "POST") return await submitContact(request);
+    if (path === "/api/auth/login" && method === "POST") {
+      enforceRateLimit("login-ip", ipKey);
+      return await login(request);
+    }
+    if (path === "/api/contact" && method === "POST") {
+      enforceRateLimit("contact-ip", ipKey);
+      return await submitContact(request);
+    }
+    const isOAuthRequest = method === "GET" && (
+      path === "/api/auth/providers"
+      || path === "/api/auth/google"
+      || path === "/api/auth/microsoft"
+      || path === "/api/auth/google/callback"
+      || path === "/api/auth/microsoft/callback"
+      || path.startsWith("/api/cloud/connect/")
+    );
+    if (isOAuthRequest) enforceRateLimit("oauth-ip", ipKey);
     if (path === "/api/auth/providers" && method === "GET") return json({ google: oauthConfigured("google"), microsoft: oauthConfigured("microsoft") });
     if (path === "/api/auth/google" && method === "GET") return await startCloudLogin(request, "google");
     if (path === "/api/auth/microsoft" && method === "GET") return await startCloudLogin(request, "microsoft");
@@ -1255,9 +1468,15 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     // Health is intentionally public so a platform probe can verify the live
     // process before any user has signed in. It contains no account data.
     if (path === "/api/health" && method === "GET") {
+      enforceRateLimit("probe-ip", ipKey);
       return json({ ok: true, storage: usingPostgres() ? "postgresql" : "filesystem", time: nowIso() });
     }
+    const administratorPath = path.startsWith("/api/admin/");
+    const user = administratorPath ? await requireUser(request, true) : await requireUser(request);
+    enforceRateLimit("api-account", `account:${user.accountId}`);
+    if (administratorPath) enforceRateLimit("admin-account", `account:${user.accountId}`);
     if (path === "/api/metrics" && method === "GET") {
+      if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
       const body = [
         "# HELP ramsport_up RAMSport process availability.",
         "# TYPE ramsport_up gauge",
@@ -1268,8 +1487,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       ].join("\n") + "\n";
       return new Response(body, { status: 200, headers: { "content-type": "text/plain; version=0.0.4", "cache-control": "no-store" } });
     }
-    const administratorPath = path.startsWith("/api/admin/");
-    const user = administratorPath ? await requireUser(request, true) : await requireUser(request);
+    if (method === "POST" && isCalculationPath(path)) enforceRateLimit("calculation-account", `account:${user.accountId}`);
     const requestedModule = requiredModuleForPath(new URL(request.url).pathname.replace(/^\/api/, ""));
     if (requestedModule && user.role !== "admin" && !(user.modules ?? []).includes(requestedModule)) throw new ApiError(403, "This RAMSport module is not included in your access. Contact the administrator.");
 
@@ -1277,6 +1495,12 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/auth/session" && method === "GET") {
       return json({ user: { accountId: user.accountId, username: user.username, role: user.role, modules: user.modules ?? ENGINEERING_MODULES } });
     }
+
+    // Calculation endpoints are authenticated and module-gated here. The
+    // client migration will be a separate change; these routes intentionally
+    // return the existing engine result shapes without touching documents.
+    if (path === "/api/rbd/calculate" && method === "POST") return await calculateRbdEndpoint(request);
+    if (path === "/api/fta/calculate" && method === "POST") return await calculateFtaEndpoint(request);
 
     if (path === "/api/files" && method === "GET") return await listFiles(user);
     if (path === "/api/files" && method === "POST") return await createEntry(request, user);
@@ -1299,6 +1523,22 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
 
     if (path === "/api/workspace" && method === "GET") return await readWorkspace(request, user);
     if (path === "/api/workspace" && method === "PUT") return await writeWorkspace(request, user);
+
+    // Calculation endpoints are authenticated and module-gated by the checks
+    // above. Results are deliberately private because they may contain user
+    // documents and must never be served from a shared CDN cache.
+    if (path === "/api/calculate/fmeca" && method === "POST") return await calculateFmeca(request);
+    if (path === "/api/calculate/lcc-pm" && method === "POST") return await calculateLcc(request, "pm");
+    if (path === "/api/calculate/lcc-cm" && method === "POST") return await calculateLcc(request, "cm");
+    if (path === "/api/calculate/spares" && method === "POST") return await calculateSpares(request);
+    if (path === "/api/calculate/weibull" && method === "POST") {
+      if (user.role !== "admin" && !(user.modules ?? []).includes("weibull")) throw new ApiError(403, "Weibull access is not included in your account.");
+      return await calculateWeibull(request);
+    }
+    if (path === "/api/calculate/mil217f" && method === "POST") {
+      if (user.role !== "admin" && !(user.modules ?? []).includes("mil-std-217f")) throw new ApiError(403, "MIL-STD-217F access is not included in your account.");
+      return await calculateMil217f(request);
+    }
 
     if (path === "/api/audit" && method === "POST") return await recordAudit(request, user);
 

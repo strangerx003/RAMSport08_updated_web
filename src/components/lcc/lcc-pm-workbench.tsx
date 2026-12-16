@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  analyzeLcc,
   DEFAULT_LCC_INPUTS,
   defaultPmTask,
   emptyPmAsset,
@@ -13,6 +12,7 @@ import {
   type LccPmDocument,
   type LccPmTask,
   type LccPmWorksheet,
+  type LccResult,
 } from "@/engine/lcc";
 import { isLccPmDocument, loadProjectRegister, readLccPm, saveLccPm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
@@ -21,7 +21,7 @@ import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "day", label: "1 day" },
@@ -53,6 +53,21 @@ const DEFAULT_PM_WORKSHEET: LccPmWorksheet = {
   note: "",
 };
 
+function pmTaskSortValue(task: LccPmTask, key: string): string | number {
+  switch (key) {
+    case "name": return task.name;
+    case "frequency": return task.frequencyPerYear;
+    case "labourHours": return task.labourHours;
+    case "labourRate": return task.labourRate;
+    case "material": return task.materialCost;
+    case "downtimeHours": return task.downtimeHours;
+    case "downtimeRate": return task.downtimeCostPerHour;
+    case "support": return task.supportCost;
+    case "active": return task.active ? "Yes" : "No";
+    default: return "";
+  }
+}
+
 export default function LccPmWorkbench({ documentPath, onReportChange }: { documentPath?: string; onReportChange?: (rows: ExportRow[]) => void }) {
   const [record, setRecord] = useState<LccPmDocument>(defaultDocument);
   const [register, setRegister] = useState<Asset[]>([]);
@@ -64,7 +79,15 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   const [notice, setNotice] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [tagFilter, setTagFilter] = useState("");
+  const [descriptionFilter, setDescriptionFilter] = useState("");
   const [systemFilter, setSystemFilter] = useState("");
+  const [quantityFilter, setQuantityFilter] = useState("");
+  const [lambdaFilter, setLambdaFilter] = useState("");
+  const [mttrFilter, setMttrFilter] = useState("");
+  const [tasksFilter, setTasksFilter] = useState("");
+  const [tableSort, setTableSort] = useState<ExcelSortState>(null);
+  const [taskFilters, setTaskFilters] = useState<Record<string, string>>({});
+  const [taskSorts, setTaskSorts] = useState<Record<string, ExcelSortState>>({});
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [periodKey, setPeriodKey] = useState<LccPeriodKey>("year");
@@ -125,7 +148,16 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
     return () => { active = false; };
   }, [documentPath]);
 
-  const analysis = useMemo(() => analyzeLcc(record, "pm", periodKey), [record, periodKey]);
+  const [analysis, setAnalysis] = useState<LccResult | null>(null);
+  useEffect(() => {
+    let active = true;
+    setAnalysis(null);
+    void fetch("/api/calculate/lcc-pm", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record, selectedKey: periodKey }) })
+      .then(async response => { if (!response.ok) throw new Error("LCC-PM analysis failed"); return response.json() as Promise<LccResult>; })
+      .then(result => { if (active) setAnalysis(result); })
+      .catch(() => { if (active) setNotice("Unable to calculate LCC-PM analysis."); });
+    return () => { active = false; };
+  }, [record, periodKey]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -144,6 +176,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }, [hydrated, register, record.assets.length]);
 
   useEffect(() => {
+    if (!analysis) return;
     const rows: ExportRow[] = analysis.assets.map(result => {
       const asset = record.assets.find(candidate => candidate.id === result.id);
       return {
@@ -268,7 +301,51 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
     setNotice(`Saved to ${path}.`);
   }
 
-  const visibleAssets = record.assets.filter(asset => `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!tagFilter || asset.tag === tagFilter) && (!systemFilter || asset.system === systemFilter));
+  function assetSortValue(asset: LccPmAsset, key: string): string | number {
+    switch (key) {
+      case "tag": return asset.tag;
+      case "description": return asset.description;
+      case "system": return asset.system;
+      case "qty": return asset.qty;
+      case "lambda": return asset.lambda;
+      case "mttr": return asset.mttr;
+      case "tasks": return asset.pmTasks.length;
+      default: return "";
+    }
+  }
+
+  const visibleAssets = sortRowsBy(
+    record.assets.filter((asset) =>
+      `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
+      excelFilterMatches(tagFilter, asset.tag) &&
+      excelFilterMatches(descriptionFilter, asset.description) &&
+      excelFilterMatches(systemFilter, asset.system) &&
+      excelFilterMatches(quantityFilter, asset.qty) &&
+      excelFilterMatches(lambdaFilter, asset.lambda) &&
+      excelFilterMatches(mttrFilter, asset.mttr) &&
+      excelFilterMatches(tasksFilter, asset.pmTasks.length),
+    ),
+    tableSort,
+    assetSortValue,
+  );
+
+  function visibleTasksFor(asset: LccPmAsset) {
+    return sortRowsBy(
+      asset.pmTasks.filter((task) =>
+        excelFilterMatches(taskFilters.name ?? "", task.name) &&
+        excelFilterMatches(taskFilters.frequency ?? "", task.frequencyPerYear) &&
+        excelFilterMatches(taskFilters.labourHours ?? "", task.labourHours) &&
+        excelFilterMatches(taskFilters.labourRate ?? "", task.labourRate) &&
+        excelFilterMatches(taskFilters.material ?? "", task.materialCost) &&
+        excelFilterMatches(taskFilters.downtimeHours ?? "", task.downtimeHours) &&
+        excelFilterMatches(taskFilters.downtimeRate ?? "", task.downtimeCostPerHour) &&
+        excelFilterMatches(taskFilters.support ?? "", task.supportCost) &&
+        excelFilterMatches(taskFilters.active ?? "", task.active ? "Yes" : "No"),
+      ),
+      taskSorts[asset.id] ?? null,
+      pmTaskSortValue,
+    );
+  }
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled LCC-PM";
 
@@ -288,6 +365,8 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
       ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
       : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
+
+  if (!analysis) return <section className="lcc-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
 
   return (
     <section className="lcc-pm-workbench">
@@ -385,13 +464,13 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
               <thead>
                 <tr>
                   <th>Line</th>
-                  <th><ExcelColumnFilter label="P/N" values={record.assets.map(asset => asset.tag)} value={tagFilter} onChange={setTagFilter}/></th>
-                  <th>Description</th>
-                  <th><ExcelColumnFilter label="System / coach type" values={record.assets.map(asset => asset.system)} value={systemFilter} onChange={setSystemFilter}/></th>
-                  <th>Quantity</th>
-                  <th>Failure rate (1/h)</th>
-                  <th>Repair time (h)</th>
-                  <th>Maintenance task line</th>
+                  <th><ExcelColumnFilter label="P/N" values={record.assets.map(asset => asset.tag)} value={tagFilter} onChange={setTagFilter} onSort={direction => setTableSort({ key: "tag", direction })}/></th>
+                  <th><ExcelColumnFilter label="Description" values={record.assets.map(asset => asset.description)} value={descriptionFilter} onChange={setDescriptionFilter} onSort={direction => setTableSort({ key: "description", direction })}/></th>
+                  <th><ExcelColumnFilter label="System / coach type" values={record.assets.map(asset => asset.system)} value={systemFilter} onChange={setSystemFilter} onSort={direction => setTableSort({ key: "system", direction })}/></th>
+                  <th><ExcelColumnFilter label="Quantity" values={record.assets.map(asset => asset.qty)} value={quantityFilter} onChange={setQuantityFilter} numeric onSort={direction => setTableSort({ key: "qty", direction })}/></th>
+                  <th><ExcelColumnFilter label="Failure rate (1/h)" values={record.assets.map(asset => asset.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
+                  <th><ExcelColumnFilter label="Repair time (h)" values={record.assets.map(asset => asset.mttr)} value={mttrFilter} onChange={setMttrFilter} numeric onSort={direction => setTableSort({ key: "mttr", direction })}/></th>
+                  <th><ExcelColumnFilter label="Maintenance task line" values={record.assets.map(asset => asset.pmTasks.length)} value={tasksFilter} onChange={setTasksFilter} numeric onSort={direction => setTableSort({ key: "tasks", direction })}/></th>
                   <th data-no-resize></th>
                   <th className="lcc-pm-filler" data-no-resize aria-hidden="true"/>
                 </tr>
@@ -438,20 +517,20 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                             <table className="lcc-pm-task-table">
                               <thead>
                                 <tr>
-                                  <th>PM task</th>
-                                  <th>Per year</th>
-                                  <th>Labour h</th>
-                                  <th>Labour €/h</th>
-                                  <th>Material €</th>
-                                  <th>Downtime h</th>
-                                  <th>Downtime €/h</th>
-                                  <th>Support €</th>
-                                  <th>Active</th>
+                                  <th><ExcelColumnFilter label="PM task" values={asset.pmTasks.map(task => task.name)} value={taskFilters.name ?? ""} onChange={value => setTaskFilters(current => ({ ...current, name: value }))} onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "name", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Per year" values={asset.pmTasks.map(task => task.frequencyPerYear)} value={taskFilters.frequency ?? ""} onChange={value => setTaskFilters(current => ({ ...current, frequency: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "frequency", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Labour h" values={asset.pmTasks.map(task => task.labourHours)} value={taskFilters.labourHours ?? ""} onChange={value => setTaskFilters(current => ({ ...current, labourHours: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "labourHours", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Labour €/h" values={asset.pmTasks.map(task => task.labourRate)} value={taskFilters.labourRate ?? ""} onChange={value => setTaskFilters(current => ({ ...current, labourRate: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "labourRate", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Material €" values={asset.pmTasks.map(task => task.materialCost)} value={taskFilters.material ?? ""} onChange={value => setTaskFilters(current => ({ ...current, material: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "material", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Downtime h" values={asset.pmTasks.map(task => task.downtimeHours)} value={taskFilters.downtimeHours ?? ""} onChange={value => setTaskFilters(current => ({ ...current, downtimeHours: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "downtimeHours", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Downtime €/h" values={asset.pmTasks.map(task => task.downtimeCostPerHour)} value={taskFilters.downtimeRate ?? ""} onChange={value => setTaskFilters(current => ({ ...current, downtimeRate: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "downtimeRate", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Support €" values={asset.pmTasks.map(task => task.supportCost)} value={taskFilters.support ?? ""} onChange={value => setTaskFilters(current => ({ ...current, support: value }))} numeric onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "support", direction } }))}/></th>
+                                  <th><ExcelColumnFilter label="Active" values={["No", "Yes"]} value={taskFilters.active ?? ""} onChange={value => setTaskFilters(current => ({ ...current, active: value }))} onSort={direction => setTaskSorts(current => ({ ...current, [asset.id]: { key: "active", direction } }))}/></th>
                                   <th data-no-resize></th>
                                 </tr>
                               </thead>
                               <tbody>
-                                {asset.pmTasks.map(task => (
+                                {visibleTasksFor(asset).map(task => (
                                   <tr key={task.id}>
                                     <td><input value={task.name} onChange={event => updateTask(asset.id, task.id, { name: event.target.value })} aria-label="PM task name"/></td>
                                     <td><input type="number" min="0" step="0.5" value={String(task.frequencyPerYear)} onChange={event => updateTask(asset.id, task.id, { frequencyPerYear: numberValue(event.target.value) })}/></td>
@@ -465,7 +544,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                                     <td><button type="button" className="lcc-pm-row-delete" onClick={() => removeTask(asset.id, task.id)} aria-label="Remove PM task"><Icons.trash/></button></td>
                                   </tr>
                                 ))}
-                                {!asset.pmTasks.length && <tr><td colSpan={10} className="lcc-pm-table-empty">No PM tasks yet.</td></tr>}
+                                {!visibleTasksFor(asset).length && <tr><td colSpan={10} className="lcc-pm-table-empty">{asset.pmTasks.length ? "No PM tasks match these filters." : "No PM tasks yet."}</td></tr>}
                               </tbody>
                             </table>
                             <button type="button" className="lcc-pm-add-row" onClick={() => addTask(asset.id)}><Icons.plus/><span> Add PM task</span></button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent, type CSSProperties, useEffect, useRef, useState } from "react";
+import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
 import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
 import { analyzeRbd, kOutOfNEquivalentMetrics, type RbdAnalysis } from "@/engine/rbd";
@@ -76,14 +76,6 @@ function separateOverlappingNodes(nodes: DiagramNode[], movingIds: number[]) {
   });
 }
 
-function blocksOverlap(nodes: DiagramNode[]) {
-  const blocks = nodes.filter(node => !isGate(node));
-  return blocks.some((first, index) => blocks.slice(index + 1).some(second =>
-    first.x < second.x + BLOCK_WIDTH + 12 && first.x + BLOCK_WIDTH + 12 > second.x
-    && first.y < second.y + BLOCK_HEIGHT + 12 && first.y + BLOCK_HEIGHT + 12 > second.y,
-  ));
-}
-
 export default function DiagramEditor({ mode, documentPath, onReportChange }: { mode: Mode; documentPath?: string; onReportChange?: (rows: DiagramReportRow[]) => void }) {
   const dialog = useAppDialog();
   const [nodes, setNodes] = useState<DiagramNode[]>([]);
@@ -124,6 +116,51 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   const redoStack = useRef<DiagramState[]>([]);
   const latest = useRef<DiagramState>(blankDiagram);
   const libraryDragInProgress = useRef(false);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const spaceHeld = useRef(false);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  zoomRef.current = zoom;
+  panRef.current = pan;
+
+  // Wheel zooming needs a non-passive listener on the canvas itself so the
+  // browser cannot interpret Ctrl+wheel as page zoom or scroll a parent page.
+  useEffect(() => {
+    const wrap = canvasWrapRef.current;
+    if (!wrap) return;
+    const handleWheel = (event: WheelEvent) => {
+      if ((event.target as HTMLElement).closest(".workbench-status")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = wrap.getBoundingClientRect();
+      const result = zoomCanvasAtPointer(zoomRef.current, panRef.current, { x: event.clientX - rect.left, y: event.clientY - rect.top }, event.deltaY);
+      if (result.zoom === zoomRef.current) return;
+      const nextPan = { x: Math.round(result.pan.x), y: Math.round(result.pan.y) };
+      zoomRef.current = result.zoom;
+      panRef.current = nextPan;
+      setZoom(result.zoom);
+      setPan(nextPan);
+    };
+    wrap.addEventListener("wheel", handleWheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  // Hold Space to temporarily pan the canvas, like familiar diagram editors.
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest("input,textarea,select,button,a,[contenteditable='true']"));
+    const finish = () => { spaceHeld.current = false; canvasWrapRef.current?.classList.remove("space-pan"); };
+    const down = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || isTyping(event.target)) return;
+      spaceHeld.current = true;
+      canvasWrapRef.current?.classList.add("space-pan");
+      event.preventDefault();
+    };
+    const up = (event: KeyboardEvent) => { if (event.code === "Space") finish(); };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", finish);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", finish); };
+  }, []);
 
   useEffect(() => {
     setSaveTarget(documentPath ?? null);
@@ -142,7 +179,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       if (!active) return;
       const normalizedEdges = mode === "rbd" ? lockRbdConnectionPorts(saved.nodes, saved.edges) : saved.edges;
       latest.current = { nodes: saved.nodes, edges: normalizedEdges };
-      setNodes(saved.nodes); setEdges(normalizedEdges); setSelected(saved.nodes[0]?.id || 0); setSelectedNodes(saved.nodes[0] ? [saved.nodes[0].id] : []);
+      setNodes(saved.nodes); setEdges(normalizedEdges); setSelected(0); setSelectedNodes([]);
 
       // The component library always originates from the project Data Register.
       const [snapshotAssets, snapshotGroups, projectRegister] = await libraryPromise;
@@ -163,7 +200,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         if (!active || !isDiagramState(remote)) return;
         const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
         latest.current = { nodes: remote.nodes, edges: remoteEdges };
-        setNodes(remote.nodes); setEdges(remoteEdges); setSelected(remote.nodes[0]?.id || 0); setSelectedNodes(remote.nodes[0] ? [remote.nodes[0].id] : []);
+        setNodes(remote.nodes); setEdges(remoteEdges); setSelected(0); setSelectedNodes([]);
         hydratedPath.current = remembered;
         setSaveTarget(remembered);
         const register = await loadProjectRegister(remembered);
@@ -178,7 +215,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         if (isDiagramState(remote) && (remote.nodes.length || remote.edges.length)) {
           const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
           latest.current = { nodes: remote.nodes, edges: remoteEdges };
-          setNodes(remote.nodes); setEdges(remoteEdges); setSelected(remote.nodes[0]?.id || 0); setSelectedNodes(remote.nodes[0] ? [remote.nodes[0].id] : []);
+          setNodes(remote.nodes); setEdges(remoteEdges); setSelected(0); setSelectedNodes([]);
         }
         hydratedPath.current = documentPath;
         setHydrated(true);
@@ -267,19 +304,26 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     return sourceNodes.filter(node => node.assetId || node.groupId).map(node => ({ id: node.id, x: node.x, ...nodeMetrics(node) }));
   }
 
-  function runAnalysis() {
+  async function runAnalysis() {
     const components = rbdComponents();
     if (!components.length) { setAnalysis(null); setResultVisible(false); notifyError("Add at least one component before calculating the RBD."); return; }
     setCalculating(true);
-    window.setTimeout(() => {
-      const result = analyzeRbd(components, edges);
+    try {
+      const response = await fetch("/api/rbd/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ components, links: edges.map(edge => ({ from: edge.from, to: edge.to })) }), cache: "no-store" });
+      const payload = await response.json().catch(() => null) as RbdAnalysis | { error?: string } | null;
+      if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "RBD calculation failed.");
+      const result = payload as RbdAnalysis;
       setAnalysis(result);
       setResultVisible(result.configuration !== "Open");
       setPaneOpen(result.configuration !== "Open");
       if (result.configuration === "Open") notifyError("No complete RBD path was found. Connect the required blocks, then calculate again.");
       else setNotice("");
+    } catch (error) {
+      setAnalysis(null); setResultVisible(false);
+      notifyError(error instanceof Error ? error.message : "RBD calculation failed.");
+    } finally {
       setCalculating(false);
-    }, 220);
+    }
   }
 
   function nextPosition() { const index = nodes.filter(node => !isGate(node)).length; return { x: 75 + index % 4 * 245, y: 90 + Math.floor(index / 4) * 165 }; }
@@ -353,13 +397,14 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       const { id, groupId } = JSON.parse(payload) as { id?: string; groupId?: string };
       const asset = assets.find(item => item.id === id), group = groups.find(item => item.id === groupId);
       const rect = event.currentTarget.getBoundingClientRect();
-      const position = { x: Math.max(12, ((event.clientX - rect.left) - pan.x) * 100 / zoom - BLOCK_WIDTH / 2), y: Math.max(12, ((event.clientY - rect.top) - pan.y) * 100 / zoom - BLOCK_HEIGHT / 2) };
+      const position = { x: ((event.clientX - rect.left) - pan.x) * 100 / zoom - BLOCK_WIDTH / 2, y: ((event.clientY - rect.top) - pan.y) * 100 / zoom - BLOCK_HEIGHT / 2 };
       if (asset) addAsset(asset, position, false); else if (mode === "rbd" && group) addGroup(group, position, false); else notifyError("That item is not available in the active component library.");
     } catch { notifyError("The dropped item could not be added.", "Drag a component from the library and try again."); }
   }
 
   function dragNode(event: ReactPointerEvent, node: DiagramNode) {
     if ((event.target as HTMLElement).closest(".port")) return;
+    if (panMode || spaceHeld.current) return;
     if (event.button !== 0) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey) {
       event.preventDefault(); event.stopPropagation();
@@ -379,13 +424,10 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         if (Math.hypot(pointer.clientX - start.x, pointer.clientY - start.y) < 4) return;
         dragging = true; remember(); invalidateAnalysis();
       }
-      setNodes(current => {
-      const candidate = current.map(item => {
+      setNodes(current => current.map(item => {
         const initial = original.get(item.id); if (!initial) return item;
-        return { ...item, x: Math.max(12, initial.x + (pointer.clientX - start.x) * 100 / zoom), y: Math.max(12, initial.y + (pointer.clientY - start.y) * 100 / zoom) };
-      });
-      return blocksOverlap(candidate) ? current : candidate;
-      });
+        return { ...item, x: initial.x + (pointer.clientX - start.x) * 100 / zoom, y: initial.y + (pointer.clientY - start.y) * 100 / zoom };
+      }));
     };
     const up = () => { if (dragging) setNodes(current => separateOverlappingNodes(current, movingIds)); else selectOnly(node.id); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
@@ -393,6 +435,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
 
   function portPoint(node: DiagramNode, side: PortSide) { return lockedPortPoint(node, side); }
   function startPortDrag(event: ReactPointerEvent, node: DiagramNode, side: PortSide) {
+    if (panMode || spaceHeld.current) return;
     event.preventDefault(); event.stopPropagation(); selectOnly(node.id);
     const rect = (event.currentTarget.closest(".workbench-canvas-wrap") as HTMLElement)?.getBoundingClientRect();
     const point = (x: number, y: number) => ({ x: ((x - (rect?.left || 0)) - pan.x) * 100 / zoom, y: ((y - (rect?.top || 0)) - pan.y) * 100 / zoom });
@@ -453,6 +496,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function dragEdgeHandle(event: ReactPointerEvent, index: number) {
+    if (panMode || spaceHeld.current) return;
     event.preventDefault(); event.stopPropagation(); remember(); setSelectedEdge(index); setSelected(0); setSelectedNodes([]); invalidateAnalysis();
     const wrap = (event.currentTarget.closest(".workbench-canvas-wrap") as HTMLElement)?.getBoundingClientRect();
     const move = (pointer: PointerEvent) => {
@@ -531,8 +575,8 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function startCanvasInteraction(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button === 1 || (event.button === 0 && (panMode || spaceHeld.current))) { startPan(event); return; }
     if (event.button !== 0) return;
-    if (panMode) { startPan(event); return; }
     if (mode !== "rbd" || (event.target as HTMLElement).closest(".workbench-node,.edge-handle,.workbench-status")) return;
     event.preventDefault(); setGroupMenu(null); setGateMenu(null); setSelectedEdge(null);
     const rect = event.currentTarget.getBoundingClientRect();
@@ -555,7 +599,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   function startPan(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!panMode || (event.target as HTMLElement).closest(".workbench-node,.edge-handle")) return;
+    if ((event.target as HTMLElement).closest(".workbench-status")) return;
     event.preventDefault();
     const start = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y };
     let frame = 0, moved = false;
@@ -566,19 +610,41 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     };
     const up = () => {
       cancelAnimationFrame(frame);
-      if (!moved) { setGroupMenu(null); setGateMenu(null); setSelectedEdge(null); setSelected(0); setSelectedNodes([]); }
+      if (moved) {
+        // Swallow the synthetic click that follows a pan so nodes under the
+        // pointer are not accidentally selected.
+        const suppress = (click: MouseEvent) => { click.preventDefault(); click.stopPropagation(); };
+        window.addEventListener("click", suppress, { capture: true, once: true });
+        window.setTimeout(() => window.removeEventListener("click", suppress, { capture: true }), 0);
+      }
+      if (!moved && panMode) { setGroupMenu(null); setGateMenu(null); setSelectedEdge(null); setSelected(0); setSelectedNodes([]); }
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   }
 
-  function wheelZoom(event: ReactWheelEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest(".workbench-status")) return;
-    event.preventDefault();
-    const rect = event.currentTarget.getBoundingClientRect();
-    const result = zoomCanvasAtPointer(zoom, pan, { x: event.clientX - rect.left, y: event.clientY - rect.top }, event.deltaY);
-    setZoom(result.zoom); setPan(result.pan);
+  function fitView() {
+    const wrap = canvasWrapRef.current;
+    if (!wrap) return;
+    if (!nodes.length) { resetView(); return; }
+    const rect = wrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const minX = Math.min(...nodes.map(node => node.x));
+    const minY = Math.min(...nodes.map(node => node.y));
+    const maxX = Math.max(...nodes.map(node => node.x + (isGate(node) ? 110 : BLOCK_WIDTH)));
+    const maxY = Math.max(...nodes.map(node => node.y + (isGate(node) ? 110 : BLOCK_HEIGHT + 46)));
+    const padding = 72;
+    const width = Math.max(1, maxX - minX), height = Math.max(1, maxY - minY);
+    const rawScale = Math.min((rect.width - padding * 2) / width, (rect.height - padding * 2) / height);
+    const nextZoom = Math.max(MIN_CANVAS_ZOOM, Math.min(100, Math.floor((rawScale * 100) / 10) * 10));
+    const scale = nextZoom / 100;
+    setZoom(nextZoom);
+    setPan({
+      x: Math.round((rect.width - width * scale) / 2 - minX * scale),
+      y: Math.round((rect.height - height * scale) / 2 - minY * scale),
+    });
   }
+  function resetView() { setZoom(DEFAULT_CANVAS_ZOOM); setPan({ x: 0, y: 0 }); }
 
   function edgePath(edge: DiagramEdge) {
     const from = nodes.find(node => node.id === edge.from), to = nodes.find(node => node.id === edge.to); if (!from || !to) return "";
@@ -606,7 +672,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       action={<button type="button" className="header-kpis-action" onClick={() => setExplanationVisible(true)}>Explanation</button>}
     />}
     <header className="workbench-toolbar">
-      <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Turn on pan mode"}><Icons.pan/>Pan</button>
+      <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Pan the canvas (or hold Space / drag with middle mouse)"}><Icons.pan/>Pan</button>
       <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : "Save"}</button>
       <button className="wb-action history-action" onClick={undo} title="Undo (Ctrl+Z)"><Icons.undo/>Undo</button><button className="wb-action history-action" onClick={redo} title="Redo (Ctrl+Y)"><Icons.redo/>Redo</button><span className="wb-separator"/>
       <button className="wb-action run" onClick={runAnalysis} disabled={calculating}>{calculating ? <Spinner/> : <Icons.play/>}{calculating ? "Calculating…" : "Calculate"}</button><button className="wb-action clear" onClick={() => void clearDiagram()}>Clear</button>
@@ -624,10 +690,11 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         </div>
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
-      <div className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startCanvasInteraction} onContextMenu={event => { if (mode === "rbd" && selectedNodes.length >= 2) setGroupMenu({ x: event.clientX, y: event.clientY }); }} onWheelCapture={wheelZoom} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
+      <div ref={canvasWrapRef} className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startCanvasInteraction} onContextMenu={event => { if (mode === "rbd" && selectedNodes.length >= 2) setGroupMenu({ x: event.clientX, y: event.clientY }); }} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
         {notice && <div className="workbench-notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
-        <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px) scale(${zoom / 100})`, transformOrigin: "top left" }}>
-          <svg className="connections">{edges.map((edge, index) => { const arrow = edgeArrow(edge); return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); setSelectedNodes([]); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>; })}{portDrag && <path className="connection-preview" d={`M${portDrag.start.x} ${portDrag.start.y} L${portDrag.current.x} ${portDrag.current.y}`}/>}</svg>
+        <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px)` }}>
+          <div className="workbench-canvas-zoom" style={{ "--canvas-zoom": zoom / 100 } as CSSProperties}>
+          <svg className="connections">{edges.map((edge, index) => { const arrow = edgeArrow(edge); return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { if (panMode || spaceHeld.current) return; event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); setSelectedNodes([]); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>; })}{portDrag && <path className="connection-preview" d={`M${portDrag.start.x} ${portDrag.start.y} L${portDrag.current.x} ${portDrag.current.y}`}/>}</svg>
           {edges.map((edge, index) => selectedEdge === index ? <button key={`handle-${index}`} className="edge-handle" style={{ left: edgeHandle(edge).x, top: edgeHandle(edge).y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to adjust connector bend"/> : null)}
           {nodes.map(node => {
             const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined, gate = isGate(node), metrics = nodeMetrics(node);
@@ -641,8 +708,9 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
             style={{ left: selectionBox.x, top: selectionBox.y, width: selectionBox.width, height: selectionBox.height }}
           />}
           {persistentSelection && <div className="selection-region" style={{ left: persistentSelection.left, top: persistentSelection.top, width: persistentSelection.right - persistentSelection.left, height: persistentSelection.bottom - persistentSelection.top }}><b><span>{selectedMembers.length} blocks selected</span><small>Ctrl-click to add or remove</small></b></div>}
+          </div>
         </div>
-        <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))}>−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))}>+</button><b>{zoom}%</b></div></footer>
+        <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button type="button" onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))} aria-label="Zoom out">−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button type="button" onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))} aria-label="Zoom in">+</button><b>{zoom}%</b><span className="zoom-divider"/><button type="button" className="zoom-text-button" onClick={fitView} title="Fit all nodes in view">Fit</button><button type="button" className="zoom-text-button" onClick={resetView} title="Reset zoom to 100%">100%</button></div></footer>
       </div>
     </div>
     </ContextMenuTrigger>
@@ -657,4 +725,3 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     <SaveDialog open={saveOpen} kind={mode} defaultFolder={saveFolder} defaultName={saveName} data={{ nodes, edges }} onClose={() => setSaveOpen(false)} onSaved={handleSaved}/>
   </section>;
 }
-

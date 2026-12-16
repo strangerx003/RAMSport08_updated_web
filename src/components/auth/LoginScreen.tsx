@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/card";
 import { primeAccountSession } from "@/services/auth/session";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { notifyError } from "@/lib/notify";
+import { FcGoogle } from "react-icons/fc";
+import { Button } from "@/components/ui/button";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -73,18 +75,32 @@ export default function LoginScreen() {
         <label>Password<div className="password-field"><input type={showPassword ? "text" : "password"} value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password"/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? "Hide" : "Show"}</button></div></label>
         <button className="primary-button login-button" type="submit" disabled={pending} ref={signInRef}>{pending ? "Signing in…" : "Sign in"} <span>→</span></button>
       </form>
+      <div className="oauth-buttons" aria-label="Sign in with Google or Microsoft">
+        <Button asChild variant="outline" className="login-oauth-button flex w-full items-center gap-2">
+          <a href={`/api/auth/google${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
+            <FcGoogle className="size-5" />
+            <span className="flex flex-1 justify-center">Continue with Google</span>
+          </a>
+        </Button>
+        <Button asChild variant="outline" className="login-oauth-button flex w-full items-center gap-2">
+          <a href={`/api/auth/microsoft${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
+            <span className="microsoft-icon" aria-hidden="true"><i/><i/><i/><i/></span>
+            <span className="flex flex-1 justify-center">Continue with Microsoft</span>
+          </a>
+        </Button>
+      </div>
       <aside className="login-tester cloud-access" aria-label="Sign in with your cloud account">
         <div className="login-tester-head">
           <span className="login-tester-badge">Cloud sign-in</span>
           <span className="login-tester-note">Choose your work account</span>
         </div>
         <div className="cloud-access-options">
-          <a className="cloud-access-option" href={`/api/auth/google${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
+          <a className="cloud-access-option google-option" href={`/api/auth/google${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
             <span className="cloud-access-icon google-icon" aria-hidden="true">G</span>
             <span><strong>Continue with Google</strong><small>Google Drive · Gmail or Google Workspace</small></span>
             <span className="cloud-access-arrow" aria-hidden="true">→</span>
           </a>
-          <a className="cloud-access-option" href={`/api/auth/microsoft${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
+          <a className="cloud-access-option microsoft-option" href={`/api/auth/microsoft${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`}>
             <span className="cloud-access-icon microsoft-icon" aria-hidden="true"><i/><i/><i/><i/></span>
             <span><strong>Continue with Microsoft</strong><small>OneDrive · personal or work account</small></span>
             <span className="cloud-access-arrow" aria-hidden="true">→</span>

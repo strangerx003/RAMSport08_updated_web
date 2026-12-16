@@ -3,9 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { notifyError } from "@/lib/notify";
-import { ExcelColumnFilter } from "@/components/ui/excel-column-filter";
+import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 import {
-  analyzeMil217f,
   defaultMil217fInputs,
   formatMil217fRate,
   mil217fFactorResults,
@@ -18,6 +17,7 @@ import {
   type Mil217fOptions,
   type Mil217fPart,
   type Mil217fValues,
+  type Mil217fAnalysis,
 } from "@/engine/mil217f";
 import { isMil217fDocument, readMil217f, saveMil217f, type Mil217fDocument, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
@@ -26,6 +26,8 @@ import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 
 const DEFAULT_OPTIONS: Mil217fOptions = { method: "stress", environment: "GB", ambient: 40, temperatureRise: 0, missionTime: 8760 };
+
+const EMPTY_ANALYSIS: Mil217fAnalysis = { method: "stress", results: [], totalRate: 0, totalFits: 0, mtbf: Number.POSITIVE_INFINITY, categories: [], warnings: [] };
 
 function defaultDocument(): Mil217fDocument {
   return { formulaVersion: "mil217f-notice2-v1", parts: [], options: { ...DEFAULT_OPTIONS } };
@@ -125,6 +127,9 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   const [tableQuery, setTableQuery] = useState("");
   const [referenceFilter, setReferenceFilter] = useState("");
   const [modelFilter, setModelFilter] = useState("");
+  const [quantityFilter, setQuantityFilter] = useState("");
+  const [lambdaFilter, setLambdaFilter] = useState("");
+  const [tableSort, setTableSort] = useState<ExcelSortState>(null);
   const hydratedPath = useRef<string | null>(null);
 
   useEffect(() => {
@@ -182,7 +187,24 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
     return () => { active = false; };
   }, [documentPath]);
 
-  const analysis = useMemo(() => analyzeMil217f(record.parts, record.options), [record.parts, record.options]);
+  const [analysis, setAnalysis] = useState<typeof EMPTY_ANALYSIS>(EMPTY_ANALYSIS);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/calculate/mil217f", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+      body: JSON.stringify({ parts: record.parts, options: record.options }),
+    }).then(async response => {
+      const payload = await response.json() as typeof EMPTY_ANALYSIS & { error?: string };
+      if (!response.ok) throw new Error(payload.error || "MIL-STD-217F analysis failed.");
+      setAnalysis(payload);
+    }).catch(error => {
+      if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "MIL-STD-217F analysis failed.");
+    });
+    return () => controller.abort();
+  }, [record.parts, record.options]);
   const selected = record.parts.find(part => part.id === selectedId) ?? record.parts[0] ?? null;
   const selectedModel = selected ? mil217fModel(selected.modelId) : undefined;
   const selectedResult = selected ? analysis.results.find(result => result.part.id === selected.id) : undefined;
@@ -310,7 +332,25 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   const saveFolder = saveTarget ? saveTarget.split("/").slice(0, -1).join("/") : "";
   const saveName = saveTarget?.split("/").pop() || "Untitled MIL-217F";
   const totalParts = record.parts.reduce((sum, part) => sum + part.quantity, 0);
-  const visibleParts = record.parts.filter(part => `${part.reference} ${part.description} ${part.modelId}`.toLowerCase().includes(tableQuery.toLowerCase()) && (!referenceFilter || part.reference === referenceFilter) && (!modelFilter || part.modelId === modelFilter));
+  const visibleParts = sortRowsBy(
+    record.parts.filter((part) => {
+      const result = analysis.results.find(entry => entry.part.id === part.id);
+      return `${part.reference} ${part.description} ${part.modelId}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
+        excelFilterMatches(referenceFilter, part.reference) &&
+        excelFilterMatches(modelFilter, part.modelId) &&
+        excelFilterMatches(quantityFilter, part.quantity) &&
+        excelFilterMatches(lambdaFilter, result ? result.lambdaP.toExponential(3) : "—");
+    }),
+    tableSort,
+    (part, key) => {
+      const result = analysis.results.find(entry => entry.part.id === part.id);
+      if (key === "reference") return part.reference;
+      if (key === "model") return part.modelId;
+      if (key === "quantity") return part.quantity;
+      if (key === "lambda") return result?.lambdaP ?? -1;
+      return "";
+    },
+  );
   const worstCategory = analysis.categories.slice().sort((first, second) => second.rate - first.rate)[0];
 
   return (
@@ -372,7 +412,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                 <col className="mil217f-filler-col"/>
               </colgroup>
               <thead>
-                <tr><th><ExcelColumnFilter label="Reference" values={record.parts.map(part => part.reference)} value={referenceFilter} onChange={setReferenceFilter}/></th><th><ExcelColumnFilter label="Model" values={record.parts.map(part => part.modelId)} value={modelFilter} onChange={setModelFilter}/></th><th>Qty</th><th>λp ×10⁻⁶/h</th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
+                <tr><th><ExcelColumnFilter label="Reference" values={record.parts.map(part => part.reference)} value={referenceFilter} onChange={setReferenceFilter} onSort={direction => setTableSort({ key: "reference", direction })}/></th><th><ExcelColumnFilter label="Model" values={record.parts.map(part => part.modelId)} value={modelFilter} onChange={setModelFilter} onSort={direction => setTableSort({ key: "model", direction })}/></th><th><ExcelColumnFilter label="Qty" values={record.parts.map(part => part.quantity)} value={quantityFilter} onChange={setQuantityFilter} numeric onSort={direction => setTableSort({ key: "quantity", direction })}/></th><th><ExcelColumnFilter label="λp ×10⁻⁶/h" values={record.parts.map(part => { const result = analysis.results.find(entry => entry.part.id === part.id); return result ? result.lambdaP.toExponential(3) : "—"; })} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
               </thead>
               <tbody>
                 {visibleParts.map(part => {

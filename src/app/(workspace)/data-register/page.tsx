@@ -9,29 +9,29 @@ import { useDocumentContext } from "@/lib/document-context";
 import { loadDocument, queueDocumentSave } from "@/services/documents/client";
 import { Asset, isAssetList, readAssets, saveAssets, starterAssets } from "@/data/workspace";
 import { notifyError } from "@/lib/notify";
+import { ExcelColumnFilter, excelFilterMatches } from "@/components/ui/excel-column-filter";
+import { SheetFormatBar } from "@/components/ui/sheet-format-bar";
+import { formatNumberValue, rateStyle, useCellFormat, type CellFormat } from "@/lib/cell-format";
 
 type ColumnKey = keyof Asset | "mtbf" | "availability" | "fit" | "filler";
-type FilterMode = "equals" | "contains" | "startsWith" | "blank" | "notBlank";
-type ColumnFilter = { mode: FilterMode; value: string };
 type SortDirection = "asc" | "desc";
 type SortState = { key: ColumnKey; direction: SortDirection } | null;
+const NUMERIC_COLUMNS: ColumnKey[] = ["qty", "lambda", "mttr", "mission", "mtbf", "fit", "availability"];
 
 /** Columns of the register grid. `width` is the default; every column can be
   *  resized by dragging the header edge (Excel-style) and double-clicking the
-  *  edge restores the default. A trailing filler column absorbs surplus width,
-  *  so the grid still spans the module and only scrolls when the user widens
-  *  columns past the module width. */
+  *  edge restores the default. The table ends after the final data column so
+  *  completed columns do not leave an empty filler area. */
 const tableColumns: { key: ColumnKey; label: string; width?: number; computed?: boolean }[] = [
-  { key: "tag", label: "Component ID", width: 126 },
-  { key: "description", label: "Description", width: 220 },
-  { key: "system", label: "System", width: 116 },
-  { key: "qty", label: "Qty", width: 76 },
-  { key: "lambda", label: "Failure rate λ (1/h)", width: 114 },
-  { key: "mttr", label: "MTTR (h)", width: 84 },
-  { key: "mission", label: "Mission (h)", width: 92 },
-  { key: "availability", label: "Availability", width: 100, computed: true },
-  { key: "status", label: "Status", width: 98 },
-  { key: "filler", label: "" },
+  { key: "tag", label: "Component ID", width: 128 },
+  { key: "description", label: "Description", width: 184 },
+  { key: "system", label: "System", width: 104 },
+  { key: "qty", label: "Qty", width: 60 },
+  { key: "lambda", label: "Failure rate λ (1/hr)", width: 116 },
+  { key: "mttr", label: "MTTR (hr)", width: 82 },
+  { key: "mission", label: "Mission (hr)", width: 92 },
+  { key: "availability", label: "Availability", width: 102, computed: true },
+  { key: "status", label: "Status", width: 112 },
 ];
 
 /** Every register field is exported, including the derived reliability figures. */
@@ -40,12 +40,12 @@ const exportColumns: { key: ColumnKey; label: string; width: number }[] = [
   { key: "description", label: "Description", width: 250 },
   { key: "system", label: "System", width: 150 },
   { key: "qty", label: "Quantity", width: 90 },
-  { key: "lambda", label: "Failure rate λ (/h)", width: 155 },
-  { key: "mtbf", label: "MTBF (h)", width: 135 },
-  { key: "mttr", label: "MTTR (h)", width: 110 },
+  { key: "lambda", label: "Failure rate λ (/hr)", width: 155 },
+  { key: "mtbf", label: "MTBF (hr)", width: 135 },
+  { key: "mttr", label: "MTTR (hr)", width: 110 },
   { key: "availability", label: "Availability", width: 135 },
   { key: "fit", label: "FIT", width: 110 },
-  { key: "mission", label: "Operating time (h)", width: 145 },
+  { key: "mission", label: "Operating time (hr)", width: 145 },
   { key: "status", label: "Status", width: 125 },
 ];
 
@@ -73,6 +73,60 @@ const aliases: Record<string, keyof Asset> = {
   criticality: "criticality", status: "status",
 };
 
+/** Representation used for a numeric column. Failure rate is engineering
+ *  notation, counts stay integers, everything else follows the toolbar. */
+function numberFormatFor(key: ColumnKey, format: CellFormat) {
+  if (key === "lambda") return { style: rateStyle(format), decimals: format.decimals };
+  if (key === "qty" || key === "mission") {
+    return { style: format.style === "general" ? "number" as const : format.style, decimals: format.style === "scientific" ? format.decimals : 0 };
+  }
+  return { style: format.style, decimals: format.decimals };
+}
+
+/** Editable numeric cell: shows the formatted value, switches to the raw
+ *  number while the analyst is typing, then reformats on blur. */
+function NumberCell({ value, format, style, decimals, onCommit }: {
+  value: number;
+  format: CellFormat;
+  style: CellFormat["style"];
+  decimals: number;
+  onCommit: (next: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? formatNumberValue(value, format, { style, decimals });
+  return (
+    <input
+      value={display}
+      inputMode="decimal"
+      title={display}
+      onFocus={() => setDraft(String(value))}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const parsed = Number(event.target.value.replace(/,/g, "").trim());
+        if (event.target.value.trim() !== "" && Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+    />
+  );
+}
+
+/** Editable text cell. With wrap text on it becomes a self-sizing textarea,
+ *  so long descriptions use a second line instead of being clipped. */
+function TextCell({ value, wrap, onCommit }: { value: string; wrap: boolean; onCommit: (next: string) => void }) {
+  if (!wrap) return <input value={value} title={value} onChange={(event) => onCommit(event.target.value)} />;
+  return (
+    <textarea
+      rows={1}
+      value={value}
+      title={value}
+      spellCheck={false}
+      onChange={(event) => onCommit(event.target.value)}
+      onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }}
+    />
+  );
+}
+
 export default function DataRegister() {
   const document = useDocumentContext("data");
   const [rows, setRows] = useState<Asset[]>(starterAssets);
@@ -81,10 +135,10 @@ export default function DataRegister() {
   const [loadedPath, setLoadedPath] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [noticeKind, setNoticeKind] = useState<"success" | "error">("success");
-  const [filterColumn, setFilterColumn] = useState<ColumnKey | null>(null);
-  const [filters, setFilters] = useState<Partial<Record<ColumnKey, ColumnFilter>>>({});
+  const [filters, setFilters] = useState<Partial<Record<ColumnKey, string>>>({});
   const [sort, setSort] = useState<SortState>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const { format } = useCellFormat();
 
   /** Live column widths, seeded from the defaults in `tableColumns`. Resizing
     *  is a session UI preference; the register data itself stays server-side. */
@@ -155,46 +209,42 @@ export default function DataRegister() {
   }, [loadedPath, rows, document?.path]);
 
   useEffect(() => {
-    if (!filterColumn) return;
-    const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest(".register-filter-menu, .register-filter")) setFilterColumn(null);
-    };
-    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setFilterColumn(null); };
-    window.addEventListener("pointerdown", close);
-    window.addEventListener("keydown", escape);
-    return () => { window.removeEventListener("pointerdown", close); window.removeEventListener("keydown", escape); };
-  }, [filterColumn]);
+    if (loadedPath !== (document?.path ?? "")) return;
+    void saveAssets(rows, document?.path);
+    if (document?.path) queueDocumentSave(document.path, rows);
+  }, [loadedPath, rows, document?.path]);
 
   const filtered = useMemo(() => {
-    const matching = rows.filter(row => Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()) && Object.entries(filters).every(([key, filter]) => {
-    if (!filter) return true;
-    const value = valueFor(row, key as ColumnKey).trim().toLocaleLowerCase();
-    const needle = filter.value.trim().toLocaleLowerCase();
-    if (filter.mode === "blank") return !value;
-    if (filter.mode === "notBlank") return Boolean(value);
-    if (!needle) return true;
-    if (filter.mode === "contains") return value.includes(needle);
-    if (filter.mode === "startsWith") return value.startsWith(needle);
-    return value === needle;
-    }));
+    const matching = rows.filter(
+      (row) =>
+        Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()) &&
+        Object.entries(filters).every(([key, filter]) =>
+          excelFilterMatches(filter ?? "", valueFor(row, key as ColumnKey)),
+        ),
+    );
     if (!sort) return matching;
-    const numericColumns: ColumnKey[] = ["qty", "lambda", "mttr", "mission", "mtbf", "fit", "availability"];
     return [...matching].sort((first, second) => {
       const firstValue = valueFor(first, sort.key);
       const secondValue = valueFor(second, sort.key);
-      const comparison = numericColumns.includes(sort.key)
+      const comparison = NUMERIC_COLUMNS.includes(sort.key)
         ? Number(firstValue.replace(/[,%]/g, "")) - Number(secondValue.replace(/[,%]/g, ""))
         : firstValue.localeCompare(secondValue, undefined, { numeric: true, sensitivity: "base" });
       return sort.direction === "asc" ? comparison : -comparison;
     });
-  }, [rows, query, filters, sort]);
-  const exportRows = useMemo(() => rows.map(row => Object.fromEntries(exportColumns.map(column => [column.key, valueFor(row, column.key)]))), [rows]);
+  }, [rows, query, filters, sort, format]);
+  const exportRows = useMemo(() => rows.map(row => Object.fromEntries(exportColumns.map(column => [column.key, valueFor(row, column.key)]))), [rows, format]);
 
   function valueFor(row: Asset, key: ColumnKey) {
     if (key === "filler") return "";
-    if (key === "mtbf") return row.lambda ? Math.round(meanTimeBetweenFailures(row.lambda)).toLocaleString() : "—";
-    if (key === "availability") return componentAvailabilityPercent(row);
-    if (key === "fit") return Math.round(failuresInTime(row.lambda)).toLocaleString();
+    if (key === "lambda") return formatNumberValue(row.lambda, format, { style: rateStyle(format), decimals: format.decimals });
+    if (key === "mtbf") return row.lambda ? formatNumberValue(meanTimeBetweenFailures(row.lambda), format, { style: format.style, decimals: format.decimals }) : "—";
+    if (key === "availability") {
+      const availability = componentAvailabilityPercent(row);
+      const numeric = Number(availability.replace("%", ""));
+      return Number.isFinite(numeric) ? `${numeric.toFixed(4)}%` : availability;
+    }
+    if (key === "fit") return formatNumberValue(failuresInTime(row.lambda), format, { style: "number", decimals: 0 });
+    if (["qty", "mttr", "mission"].includes(key)) return formatNumberValue(Number(row[key]), format, numberFormatFor(key, format));
     return String(row[key]);
   }
 
@@ -272,29 +322,25 @@ export default function DataRegister() {
         <button className="wb-action" onClick={deleteSelected} disabled={!filtered[selectedRow]}><Icons.trash/>Delete</button>
         <span className="wb-separator"/>
         <label className="register-search"><Icons.search/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find component, system or tag"/></label>
-        {Object.keys(filters).length > 0 && <button className="wb-action register-filter-clear" onClick={() => { setFilters({}); setFilterColumn(null); }}>Clear filters</button>}
+        <SheetFormatBar/>
+        {Object.values(filters).some(Boolean) && <button className="wb-action register-filter-clear" onClick={() => setFilters({})}>Clear filters</button>}
         <span className="register-matches">{filtered.length} of {rows.length}</span>
       </header>
       <div className="register-table-wrap">
         {notice && <div className={`register-notice ${noticeKind}`} role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
-        <table className={`register-table${resizing ? " resizing" : ""}`}>
+        <table className={`register-table${resizing ? " resizing" : ""}${format.wrap ? " sheet-wrap" : ""}`}>
           <colgroup>{tableColumns.map(column => <col key={column.key} style={column.key === "filler" ? undefined : { width: columnWidths[column.key as string] ?? column.width }}/>)}</colgroup>
           <thead><tr>{tableColumns.map(column => {
             if (column.key === "filler") return <th key="filler" className="filler" data-no-resize aria-hidden="true"/>;
             return <th key={column.key} className={column.computed ? "computed" : ""}>
-              <span className="th-label">{column.label}</span>
-              <button type="button" className={`register-filter${filters[column.key] || sort?.key === column.key ? " active" : ""}`} aria-label={`Filter ${column.label}`} aria-expanded={filterColumn === column.key} aria-controls={`filter-menu-${column.key}`} onClick={event => { event.stopPropagation(); setFilterColumn(current => current === column.key ? null : column.key); }}><span aria-hidden="true">▼</span></button>
-              {filterColumn === column.key && <div id={`filter-menu-${column.key}`} className="register-filter-menu" onClick={event => event.stopPropagation()}>
-                <strong>Filter {column.label}</strong>
-                <div className="register-sort-actions"><button type="button" onClick={() => { setSort({ key: column.key, direction: "asc" }); setFilterColumn(null); }}>Sort {(["qty", "lambda", "mttr", "mission", "availability"] as ColumnKey[]).includes(column.key) ? "smallest to largest" : "A to Z"}</button><button type="button" onClick={() => { setSort({ key: column.key, direction: "desc" }); setFilterColumn(null); }}>Sort {(["qty", "lambda", "mttr", "mission", "availability"] as ColumnKey[]).includes(column.key) ? "largest to smallest" : "Z to A"}</button>{sort?.key === column.key && <button type="button" onClick={() => { setSort(null); setFilterColumn(null); }}>Clear sort</button>}</div>
-                <select aria-label={`Filter rule for ${column.label}`} value={filters[column.key]?.mode ?? "equals"} onChange={event => setFilters(current => ({ ...current, [column.key]: { mode: event.target.value as FilterMode, value: current[column.key]?.value ?? "" } }))}>
-                  <option value="equals">Is equal to</option><option value="contains">Contains</option><option value="startsWith">Starts with</option><option value="blank">Is blank</option><option value="notBlank">Is not blank</option>
-                </select>
-                {!(["blank", "notBlank"] as FilterMode[]).includes(filters[column.key]?.mode ?? "equals") && <input aria-label={`Filter value for ${column.label}`} value={filters[column.key]?.value ?? ""} onChange={event => setFilters(current => ({ ...current, [column.key]: { mode: current[column.key]?.mode ?? "equals", value: event.target.value } }))} placeholder="Enter a value" autoFocus/>}
-                <div className="register-filter-actions"><button type="button" onClick={() => setFilterColumn(null)}>Apply</button><button type="button" onClick={() => { setFilters(current => { const next = { ...current }; delete next[column.key]; return next; }); setFilterColumn(null); }}>Clear</button></div>
-                <small>Quick values</small>
-                <div className="register-filter-values">{Array.from(new Set(rows.map(row => valueFor(row, column.key)))).sort().slice(0, 50).map(value => <button type="button" className="register-filter-value" key={value} onClick={() => { setFilters(current => ({ ...current, [column.key]: { mode: "equals", value } })); setFilterColumn(null); }}>{value || "(Blanks)"}</button>)}</div>
-              </div>}
+              <ExcelColumnFilter
+                label={column.label}
+                values={rows.map(row => valueFor(row, column.key))}
+                value={filters[column.key] ?? ""}
+                numeric={NUMERIC_COLUMNS.includes(column.key)}
+                onChange={value => setFilters(current => ({ ...current, [column.key]: value }))}
+                onSort={direction => setSort({ key: column.key, direction })}
+              />
               <span className="col-resizer" role="separator" aria-orientation="vertical" title="Drag to resize · double-click to autofit"
                 onMouseDown={event => beginColumnResize(column.key, event)}
                 onDoubleClick={() => autoFitColumn(column.key)}/>
@@ -307,8 +353,14 @@ export default function DataRegister() {
               const inputMode = ["lambda", "mttr"].includes(column.key) ? "decimal" : ["qty", "mission"].includes(column.key) ? "numeric" : undefined;
               return <td key={column.key} className={`${column.computed ? "computed" : ""} ${["qty", "lambda", "mttr", "mission", "availability"].includes(column.key) ? "num" : ""}`}>
                 {column.computed ? <span>{valueFor(row, column.key)}</span>
-                  : column.key === "status" ? <select className={`register-state state-${raw.toLowerCase().replaceAll(" ", "-")}`} value={raw} onChange={event => update(rowIndex, "status", event.target.value)}><option>Draft</option><option>In review</option><option>Validated</option></select>
-                  : <input value={raw} type="text" title={raw} onChange={event => update(rowIndex, column.key as keyof Asset, event.target.value)}/>
+                  : column.key === "status" ? <span className={`state-pill state-${raw.toLowerCase().replaceAll(" ", "-")}`}><select className="register-state" value={raw} onChange={event => update(rowIndex, "status", event.target.value)}><option>Draft</option><option>In review</option><option>Validated</option></select></span>
+                  : ["qty", "lambda", "mttr", "mission"].includes(column.key) ? <NumberCell
+                      value={Number(raw)}
+                      format={format}
+                      {...numberFormatFor(column.key, format)}
+                      onCommit={next => update(rowIndex, column.key as keyof Asset, String(next))}
+                    />
+                  : <TextCell value={raw} wrap={format.wrap} onCommit={next => update(rowIndex, column.key as keyof Asset, next)}/>
                 }</td>;
             })}
           </tr>)}</tbody>
