@@ -636,6 +636,11 @@ assert.match(workbenchCss, /\.edge-handle\{[^}]*position:absolute[^}]*z-index:2/
 assert.match(workbenchCss, /\.connections \.diagram-edge\{[^}]*pointer-events:stroke/, "Connector lines must be selectable on their stroke");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.connections \{ z-index: 0 !important; \}/, "Both editors must keep connections below their nodes");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.edge-handle/, "Both editors must theme the connector bend handle");
+assert.match(diagramEditor, /className="koon-badge" title=\{`\$\{node\.r\} of \$\{node\.n\} channels required`\}>\{node\.r\}oo\{node\.n\}<\/span>/, "Redundant blocks must show their RooN configuration as a compact badge");
+assert.match(diagramEditor, /node\.n >= 3 \? \[14, 7\] : \[7\]/, "Redundancy stacks must show two layers for 1oo2 and three layers for N > 2");
+assert.match(diagramEditor, /className="block-stack-layer"/, "RBD nodes must render decorative stack layers behind redundant blocks");
+assert.match(enterpriseCss, /\.rbd-workbench \.block-stack-layer \{/, "Stacked blocks must reuse the RBD block surface styling");
+assert.match(enterpriseCss, /\.koon-node \.block-values span \{[^}]*white-space: nowrap;/, "Redundant block value rows must stay on one line instead of wrapping units");
 
 // --- Subscriber directory placement ----------------------------------------
 

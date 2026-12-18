@@ -1,6 +1,6 @@
 "use client";
 
-import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useRef, useState } from "react";
+import { DragEvent as ReactDragEvent, Fragment, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
 import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
 import { analyzeRbd, kOutOfNEquivalentMetrics, type RbdAnalysis } from "@/engine/rbd";
@@ -63,6 +63,11 @@ export function createDiagramReportRows(mode: Mode, nodes: DiagramNode[], assets
 
 function isGate(node?: DiagramNode) { return Boolean(node?.type.startsWith("gate ")); }
 function gateLabel(type: string) { return type.replace("gate ", "").toUpperCase(); }
+/** Redundant blocks are drawn as a stack of up to three cards. */
+function redundancyStackOffsets(node: DiagramNode) {
+  if (!node.n || !node.r || node.n < 2) return [];
+  return node.n >= 3 ? [14, 7] : [7];
+}
 function separateOverlappingNodes(nodes: DiagramNode[], movingIds: number[]) {
   const moving = new Set(movingIds);
   const placed = nodes.filter(node => !moving.has(node.id));
@@ -469,16 +474,16 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   function removeSelected() { const ids = selectedNodes.length ? selectedNodes : selected ? [selected] : []; if (!ids.length) return; remember(); setNodes(current => current.filter(node => !ids.includes(node.id))); setEdges(current => current.filter(edge => !ids.includes(edge.from) && !ids.includes(edge.to))); setSelected(0); setSelectedNodes([]); invalidateAnalysis(); }
   function removeSelectedEdge() { if (selectedEdge === null) return; remember(); setEdges(current => current.filter((_, index) => index !== selectedEdge)); setSelectedEdge(null); invalidateAnalysis(); }
 
-  function edgeHandle(edge: DiagramEdge) {
-    if (edge.waypoint) return edge.waypoint;
+  function edgeHandle(edge: DiagramEdge): { x: number; y: number } | null {
     const route = routeRbdConnection(nodes, edge).points;
-    if (route.length < 2) return { x: 0, y: 0 };
-    let longest = { first: route[0], second: route[1], length: 0 };
-    for (let index = 1; index < route.length; index += 1) {
-      const first = route[index - 1], second = route[index];
-      const length = Math.abs(second.x - first.x) + Math.abs(second.y - first.y);
-      if (length > longest.length) longest = { first, second, length };
-    }
+    if (route.length < 3) return null;
+    const segments = route.slice(1).map((second, offset) => {
+      const first = route[offset];
+      return { index: offset, first, second, length: Math.abs(second.x - first.x) + Math.abs(second.y - first.y) };
+    });
+    const interior = segments.filter(segment => segment.index > 0 && segment.index < route.length - 2);
+    const pool = interior.length ? interior : segments;
+    const longest = pool.reduce((best, segment) => segment.length > best.length ? segment : best, pool[0]);
     return { x: (longest.first.x + longest.second.x) / 2, y: (longest.first.y + longest.second.y) / 2 };
   }
 
@@ -690,18 +695,25 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         </div>
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
-      <div ref={canvasWrapRef} className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startCanvasInteraction} onContextMenu={event => { if (mode === "rbd" && selectedNodes.length >= 2) setGroupMenu({ x: event.clientX, y: event.clientY }); }} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
+      <div ref={canvasWrapRef} className={`workbench-canvas-wrap ${dragOver ? "drop-ready" : ""} ${panMode ? "pan-active" : ""}`} style={gridStyle} onPointerDown={startCanvasInteraction} onContextMenu={event => { if (mode === "rbd" && selectedNodes.length >= 2 && !(event.target as HTMLElement).closest(".workbench-node")) setGroupMenu({ x: event.clientX, y: event.clientY }); }} onDragEnter={event => { event.preventDefault(); setDragOver(true); }} onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragOver(true); }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }} onDrop={drop}>
         {notice && <div className="workbench-notice" role="status"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
         <div className="workbench-canvas" style={{ transform: `translate(${pan.x}px,${pan.y}px)` }}>
           <div className="workbench-canvas-zoom" style={{ "--canvas-zoom": zoom / 100 } as CSSProperties}>
+          {mode === "rbd" && nodes.map(node => redundancyStackOffsets(node).map(offset => <span key={`stack-${node.id}-${offset}`} className="block-stack-layer" aria-hidden="true" style={{ left: node.x + offset, top: node.y + offset }}/>))}
           <svg className="connections">{edges.map((edge, index) => { const arrow = edgeArrow(edge); return <g key={`${edge.from}-${edge.to}-${index}`}><path data-export-edge="true" data-export-from={edge.from} data-export-to={edge.to} className={`diagram-edge ${selectedEdge === index ? "selected" : ""}`} d={edgePath(edge)} onPointerDown={event => { if (panMode || spaceHeld.current) return; event.preventDefault(); event.stopPropagation(); setSelectedEdge(index); setSelected(0); setSelectedNodes([]); }}/>{arrow && <polygon className="flow-arrow" points="-6,-4 6,0 -6,4" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`}/>}</g>; })}{portDrag && <path className="connection-preview" d={`M${portDrag.start.x} ${portDrag.start.y} L${portDrag.current.x} ${portDrag.current.y}`}/>}</svg>
-          {edges.map((edge, index) => selectedEdge === index ? <button key={`handle-${index}`} className="edge-handle" style={{ left: edgeHandle(edge).x, top: edgeHandle(edge).y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to adjust connector bend"/> : null)}
+          {edges.map((edge, index) => {
+            if (selectedEdge !== index) return null;
+            const handle = edgeHandle(edge);
+            return handle ? <button key={`handle-${index}`} type="button" className="edge-handle" style={{ left: handle.x, top: handle.y }} onPointerDown={event => dragEdgeHandle(event, index)} title="Drag to move the connector's middle segment" aria-label="Adjust connector bend"/> : null;
+          })}
           {nodes.map(node => {
             const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined, gate = isGate(node), metrics = nodeMetrics(node);
-            return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); const count = selectedNodes.includes(node.id) ? selectedNodes.length : 1; setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); if (!node.groupId && count < 2) notifyError("Select at least two blocks before creating a group."); } }}>
-              {blockPorts.map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title="Drag to another connection point"/>)}
-              {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && <span className="koon-badge">{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
-            </div>;
+            return <Fragment key={node.id}>
+              <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.n && node.r && node.n > 1 ? "koon-node" : ""} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); } }}>
+                {blockPorts.map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title="Drag to another connection point"/>)}
+                {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && node.n > 1 && <span className="koon-badge" title={`${node.r} of ${node.n} channels required`}>{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
+              </div>
+            </Fragment>;
           })}
           {selectionBox && <div
             className="selection-marquee"

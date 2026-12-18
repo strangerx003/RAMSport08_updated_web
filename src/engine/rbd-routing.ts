@@ -57,6 +57,10 @@ const LABEL_HEIGHT = 28;
  *  line reads more clearly than two L-shaped jogs. */
 const STRAIGHT_RBD_OFFSET = 18;
 const STRAIGHT_FTA_OFFSET = 18;
+/** Distance from the destination port to the shared vertical trunk of an RBD
+ *  elbow. Measuring from the target keeps every connector entering the same
+ *  port on one neatly aligned trunk, like a presentation connector. */
+const RBD_TRUNK_OFFSET = 48;
 
 function pathFor(points: Point[]) {
   return points.map((point, index) => `${index ? "L" : "M"}${point.x} ${point.y}`).join(" ");
@@ -257,6 +261,28 @@ export function routeRbdConnection(nodes: DiagramNode[], edge: DiagramEdge) {
   // line from the opposite side would otherwise pass through the target block.
   if (!edge.waypoint && Math.abs(dx) >= 48 && Math.abs(dy) <= STRAIGHT_RBD_OFFSET && pathClear([start, end], allNodeBounds)) {
     return { path: pathFor([start, end]), points: [start, end] };
+  }
+  // Facing side ports use a clean three-segment elbow. The vertical trunk is
+  // measured from the destination port (or the dragged waypoint) so parallel
+  // branches converge on the same vertical line instead of producing the
+  // asymmetric zig-zags of a shortest-path grid search.
+  const facingRight = fromSide === "right" && toSide === "left" && end.x > start.x;
+  const facingLeft = fromSide === "left" && toSide === "right" && end.x < start.x;
+  if (facingRight || facingLeft) {
+    const direction = facingRight ? 1 : -1;
+    const gap = Math.abs(end.x - start.x);
+    const automaticTrunk = end.x - direction * Math.min(RBD_TRUNK_OFFSET, gap * 0.45);
+    const midpoint = (start.x + end.x) / 2;
+    const low = Math.min(start.x, end.x) + 1, high = Math.max(start.x, end.x) - 1;
+    const trunkCandidates = edge.waypoint
+      ? [Math.min(Math.max(edge.waypoint.x, low), high)]
+      : [automaticTrunk, midpoint];
+    for (const trunkX of trunkCandidates) {
+      const candidate = simplify([start, { x: trunkX, y: start.y }, { x: trunkX, y: end.y }, end]);
+      if (candidate.length >= 2 && pathClear(candidate, allNodeBounds)) {
+        return { path: pathFor(candidate), points: candidate };
+      }
+    }
   }
   const obstacles = nodes.flatMap(obstaclesForNode);
   const middle = orthogonalRoute(startOutside, endOutside, obstacles, edge.waypoint);

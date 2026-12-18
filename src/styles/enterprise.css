@@ -3037,6 +3037,27 @@ html[data-theme="dark"] .app-layout .admin-users .admin-subscriber-table th { ba
 .app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values span,
 .app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block .block-values b { color: var(--rbd-blue) !important; }
 .app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block > .component-name { position: absolute; top: 115px; left: -12px; width: calc(100% + 24px); margin: 0; color: var(--rbd-ink) !important; background: transparent !important; border: 0 !important; text-align: center; font-size: 10px !important; }
+/* Redundant blocks keep the same card design and show the spare channels as a
+   neat stack of cards behind the front face. */
+.app-layout .main-area .page-content .rbd-workbench .block-stack-layer {
+  position: absolute; width: 196px; height: 108px; border: 1.5px solid var(--rbd-block-border) !important;
+  border-radius: 2px; background: var(--rbd-block) !important; box-shadow: 0 2px 4px rgba(16, 50, 72, .10);
+  pointer-events: none; z-index: 0;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block.koon-node > .part-number { padding: 0 38px !important; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block > .koon-badge {
+  position: absolute; top: 6px; right: 6px; z-index: 3; padding: 2px 5px; border-radius: 3px;
+  background: var(--rbd-ink) !important; color: var(--rbd-block) !important;
+  font-size: 9px; font-weight: 700; line-height: 13px; letter-spacing: 0;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block.koon-node > .component-name { top: 124px !important; }
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block.koon-node .block-values {
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: center !important;
+  gap: 5px 0 !important;
+  font-size: 9.5px !important;
+}
+.app-layout .main-area .page-content .rbd-workbench .workbench-node.engineering-block.koon-node .block-values span { grid-column: 1 / -1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .app-layout .main-area .page-content .rbd-workbench .connections path { stroke: var(--rbd-line) !important; stroke-width: 2 !important; }
 .app-layout .main-area .page-content .rbd-workbench .connections path.selected,
 .app-layout .main-area .page-content .rbd-workbench .connections path.connection-preview { stroke: var(--rbd-selection) !important; }
@@ -3047,9 +3068,9 @@ html[data-theme="dark"] .app-layout .admin-users .admin-subscriber-table th { ba
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge { pointer-events: stroke; }
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge:hover,
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .connections .diagram-edge.selected { stroke-width: 3px !important; cursor: pointer; }
-.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle { border-color: var(--e-accent, #155e4b) !important; background: var(--e-surface, #fff) !important; z-index: 2; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle { border-color: #8a6400 !important; background: #facc15 !important; z-index: 2; }
 .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle:hover,
-.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle:focus-visible { background: var(--e-accent, #155e4b) !important; }
+.app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .edge-handle:focus-visible { background: #fde047 !important; }
 .app-layout .main-area .page-content .rbd-workbench .selection-region,
 .app-layout .main-area .page-content .rbd-workbench .selection-marquee { position: absolute; z-index: 3; box-sizing: border-box; border: 2px dashed var(--rbd-selection) !important; background: var(--rbd-selection-fill) !important; pointer-events: none; }
 .app-layout .main-area .page-content .rbd-workbench .selection-region { z-index: 4; }
