@@ -321,7 +321,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       setAnalysis(result);
       setResultVisible(result.configuration !== "Open");
       setPaneOpen(result.configuration !== "Open");
-      if (result.configuration === "Open") notifyError("No complete RBD path was found. Connect the required blocks, then calculate again.");
+      if (result.configuration === "Open") notifyError("No complete RBD path was found.", result.note || "Connect the required blocks, then calculate again.");
       else setNotice("");
     } catch (error) {
       setAnalysis(null); setResultVisible(false);

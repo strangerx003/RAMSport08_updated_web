@@ -6,7 +6,6 @@ import FmecaWorkbench from "@/components/fmeca/FmecaWorkbench";
 import ExportDialog from "@/components/reporting/ExportDialog";
 import { useDocumentContext } from "@/lib/document-context";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
-import type { FmecaMode } from "@/engine/fmeca";
 
 const columns = [
   { key: "reference", label: "Part number / reference", width: 16 },
@@ -37,9 +36,7 @@ const explanation = [
 
 export default function Fmeca() {
   const [rows, setRows] = useState<ExportRow[]>([]);
-  const [mode, setMode] = useState<FmecaMode>("fmea");
   const document = useDocumentContext("fmeca");
-  // Cm/Cr are criticality numbers; they only exist in the quantitative FMECA view.
-  const exportColumns = mode === "fmeca" ? columns : columns.filter(column => column.key !== "cm" && column.key !== "cr");
-  return <AppShell title="FMEA / FMECA" document={document} documentName={document?.name ?? "Untitled FMECA"} eyebrow="EN 50126 — MIL-STD-1629A" actions={<ExportDialog title="Railway FMEA / FMECA — EN 50126 risk assessment" subtitle={document ? `${document.name} — Failure mode, effects and criticality analysis` : "Failure mode, effects and criticality analysis"} columns={exportColumns} rows={rows} captureSelector=".fmeca-workbench .fmeca-summary" explanation={explanation}/>}><FmecaWorkbench documentPath={document?.path} onReportChange={setRows} onModeChange={setMode}/></AppShell>;
+  // FMEA and FMECA show the same full worksheet column set, including Cm/Cr.
+  return <AppShell title="FMEA / FMECA" document={document} documentName={document?.name ?? "Untitled FMECA"} eyebrow="EN 50126 — MIL-STD-1629A" actions={<ExportDialog title="Railway FMEA / FMECA — EN 50126 risk assessment" subtitle={document ? `${document.name} — Failure mode, effects and criticality analysis` : "Failure mode, effects and criticality analysis"} columns={columns} rows={rows} captureSelector=".fmeca-workbench .fmeca-summary" explanation={explanation}/>}><FmecaWorkbench documentPath={document?.path} onReportChange={setRows}/></AppShell>;
 }

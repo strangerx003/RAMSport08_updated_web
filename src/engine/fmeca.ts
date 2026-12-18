@@ -234,9 +234,9 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
         warnings.push(`${item.reference} — ${mode.failureMode}: operating time must be greater than zero; using ${effectiveMissionTime} h.`);
       }
       const time = validTime ? mode.time : effectiveMissionTime;
-      const cm = options.mode === "fmeca"
-        ? beta * alpha * lambdaP * 1e-6 * time
-        : 0;
+      /* Criticality columns are part of the worksheet in both FMEA and FMECA
+         views, so the mode criticality is always computed from the row cells. */
+      const cm = beta * alpha * lambdaP * 1e-6 * time;
       const riskLevel = en50126RiskLevel(severity, frequency);
       matrix[severity][frequency] += 1;
       riskCounts[riskLevel] += 1;

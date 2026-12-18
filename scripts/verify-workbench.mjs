@@ -208,6 +208,7 @@ const fmecaEngine = read("src/engine/fmeca.ts");
 const fmecaWorkbench = read("src/components/fmeca/FmecaWorkbench.tsx");
 assert.match(fmecaWorkbench, /warning, index/, "FMECA warnings must use collision-safe list keys");
 assert.match(fmecaWorkbench, /fmeca-column-resizer/, "FMECA worksheet columns must remain user-resizable");
+assert.match(fmecaWorkbench, /const FMECA_COLUMN_WIDTHS = \[128, 118, 134, 124, 106, 114, 114, 130, 188, 112, 126, 138, 140, 170, 132, 118, 38\]/, "FMECA columns must be wide enough to show each title on one line");
 assert.match(weibullWorkbench, /weibull-column-resizer/, "Weibull input and material-analysis columns must remain user-resizable");
 const fmecaPage = read("src/app/(workspace)/fmeca/page.tsx");
 const en50126Engine = read("src/engine/en50126.ts");
@@ -261,7 +262,8 @@ assert.match(fmecaWorkbench, /"fmea"/, "The FMECA workbench must offer the FMEA 
 assert.match(fmecaWorkbench, /"fmeca"/, "The FMECA workbench must offer the FMECA view");
 assert.match(fmecaWorkbench, /await readFmeca\(\)/, "The FMECA workbench must hydrate from the server");
 assert.match(fmecaWorkbench, /fmeca-matrix/, "The FMECA workbench must show the EN 50126 risk matrix");
-assert.match(fmecaPage, /exportColumns/, "The FMECA export must drop Cm/Cr columns in qualitative FMEA mode");
+assert.match(fmecaWorkbench, /const columnHeaders = \["Description \/ P\/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive \/ recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood \(β\)", "Mode rate share \(α\)", "Base failure rate λ \(FPMH\)", "Operating time \(h\)", "Mode criticality", ""\]/, "FMEA and FMECA must show every worksheet column in one row");
+assert.match(fmecaEngine, /const cm = beta \* alpha \* lambdaP \* 1e-6 \* time;/, "Criticality must be computed in both FMEA and FMECA views");
 
 assert.match(workspaceData, /weibull-iec61649-v1/, "Saved Weibull documents must carry a formula version");
 assert.match(workspaceData, /mil217f-notice2-v1/, "Saved prediction documents must carry a formula version");
@@ -635,6 +637,7 @@ assert.match(workbenchCss, /\.workbench-node\{[^}]*z-index:1/, "Workbench blocks
 assert.match(workbenchCss, /\.edge-handle\{[^}]*position:absolute[^}]*z-index:2/, "Selected connector bend handles must be positioned above the canvas");
 assert.match(workbenchCss, /\.connections \.diagram-edge\{[^}]*pointer-events:stroke/, "Connector lines must be selectable on their stroke");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.connections \{ z-index: 0 !important; \}/, "Both editors must keep connections below their nodes");
+assert.match(enterpriseCss, /\.fmeca-sheet thead th \{[^}]*white-space: nowrap !important;/, "FMECA column titles must stay on a single Excel-style header row");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.edge-handle/, "Both editors must theme the connector bend handle");
 assert.match(diagramEditor, /className="koon-badge" title=\{`\$\{node\.r\} of \$\{node\.n\} channels required`\}>\{node\.r\}oo\{node\.n\}<\/span>/, "Redundant blocks must show their RooN configuration as a compact badge");
 assert.match(diagramEditor, /node\.n >= 3 \? \[14, 7\] : \[7\]/, "Redundancy stacks must show two layers for 1oo2 and three layers for N > 2");

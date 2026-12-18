@@ -44,7 +44,9 @@ const FREQUENCY_ABBREVIATIONS: Record<string, string> = {
   Improbable: "IMP",
   "Highly improbable": "HIP",
 };
-const FMECA_COLUMN_WIDTHS = [118, 112, 96, 78, 112, 118, 112, 104, 126, 82, 92, 58, 58, 92, 76, 72, 38];
+/* Widths fit each worksheet title on one line at the 10.5px header size, so the
+   header reads as a single Excel-style row without clipped or wrapped labels. */
+const FMECA_COLUMN_WIDTHS = [128, 118, 134, 124, 106, 114, 114, 130, 188, 112, 126, 138, 140, 170, 132, 118, 38];
 const FMECA_MODE_KEYS = ["failureMode", "cause", "missionPhase", "localEffect", "nextEffect", "endEffect", "detection", "compensating", "severity", "probability", "beta", "alpha", "lambdaP", "time", "cm"] as const;
 const MIN_COLUMN_WIDTH = 44;
 const MAX_COLUMN_WIDTH = 360;
@@ -382,11 +384,20 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   if (!analysis) return <section className="fmeca-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
   const saveName = saveTarget?.split("/").pop() || "Untitled FMECA";
   const quantitative = record.mode === "fmeca";
+  /** Mode criticality from the worksheet cells, shown in both views. */
+  function modeCm(mode: FmecaModeRecord) {
+    const clamp = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+    const mission = record.options.missionTime;
+    const fallbackTime = Number.isFinite(mission) && mission > 0 ? mission : 1;
+    const time = Number.isFinite(mode.time) && mode.time > 0 ? mode.time : fallbackTime;
+    const lambdaP = Number.isFinite(mode.lambdaP) && mode.lambdaP >= 0 ? mode.lambdaP : 0;
+    return clamp(mode.beta) * clamp(mode.alpha) * lambdaP * 1e-6 * time;
+  }
   function fmecaModeValue(mode: FmecaModeRecord, key: string): string | number {
     switch (key) {
       case "severity": return FMECA_SEVERITIES.find(item => item.value === mode.severity)?.label ?? String(mode.severity);
       case "probability": return FMECA_FREQUENCIES.find(item => item.value === mode.probability)?.label ?? String(mode.probability);
-      case "cm": return formatCriticality((mode as FmecaModeRecord & { cm?: number }).cm ?? 0);
+      case "cm": return formatCriticality(modeCm(mode));
       default: return String((mode as unknown as Record<string, unknown>)[key] ?? "");
     }
   }
@@ -411,9 +422,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
     const mode = visibleModes(result)[0] ?? result.modes[0];
     return mode ? fmecaModeValue(mode, key) : "";
   });
-  const columnHeaders = quantitative
-    ? ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood (β)", "Mode rate share (α)", "Base failure rate λ (FPMH)", "Operating time (h)", "Mode criticality", ""]
-    : ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", ""];
+  const columnHeaders = ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood (β)", "Mode rate share (α)", "Base failure rate λ (FPMH)", "Operating time (h)", "Mode criticality", ""];
   function fmecaHeaderFilter(index: number, header: string) {
     if (!header) return null;
     if (index === 0) {
@@ -440,10 +449,9 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
       />
     );
   }
-  const visibleColumnWidths = quantitative ? columnWidths : [...columnWidths.slice(0, 11), columnWidths[16]];
+  const visibleColumnWidths = columnWidths;
   const resizeColumn = (visibleIndex: number, width: number) => {
-    const sourceIndex = quantitative || visibleIndex < 11 ? visibleIndex : 16;
-    setColumnWidths(current => current.map((value, index) => index === sourceIndex ? width : value));
+    setColumnWidths(current => current.map((value, index) => index === visibleIndex ? width : value));
   };
   const modeCount = record.items.reduce((sum, item) => sum + item.modes.length, 0);
   const criticalModes = analysis.criticalItems.length;
@@ -515,7 +523,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
             <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Reference or item"/></label>
             <button type="button" className="fmeca-button" onClick={importRegister} disabled={registerLoading}><Icons.table/><span>Import register</span></button>
             <button type="button" className="fmeca-button" onClick={addItem}><Icons.plus/><span>Add item</span></button>
-            <span className="fmeca-toolrow-note">{quantitative ? "FMECA adds β, α, λp and t to compute Cm and Cr; risk tiers follow EN 50126." : "FMEA records effects and the EN 50126 severity/frequency pair; switch to FMECA for criticality numbers."}</span>
+            <span className="fmeca-toolrow-note">{quantitative ? "FMECA uses β, α, λp and t to compute Cm and Cr; risk tiers follow EN 50126." : "FMEA uses the same full FMECA worksheet row, including β, α, λp, t, Cm and Cr; risk tiers follow EN 50126."}</span>
           </div>
 
           <div className="fmeca-sheet-scroll">
@@ -543,11 +551,11 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                         <input className="fmeca-ref" value={result.item.reference} onChange={event => updateItem(result.item.id, { reference: event.target.value })} aria-label="Item reference"/>
                         <input className="fmeca-item-name" value={result.item.item} onChange={event => updateItem(result.item.id, { item: event.target.value })} aria-label="Item name"/>
                       </td>
-                      <td colSpan={quantitative ? 16 : 11} className="fmeca-item-meta">
+                      <td colSpan={16} className="fmeca-item-meta">
                         <span>Function <input value={result.item.function} onChange={event => updateItem(result.item.id, { function: event.target.value })} placeholder="Describe the item function"/></span>
                         <span className={`fmeca-worst sev-${result.worstSeverity}`}>Worst: {result.worstSeverity} — {severityLabel(result.worstSeverity)}</span>
                         <span className={`fmeca-worst risk-${result.worstRisk}`}>Risk: {riskLabel(result.worstRisk)}</span>
-                        {quantitative && <span className="fmeca-cr">Σα = {result.alphaSum.toFixed(3)} Σ Cr = {formatCriticality(result.totalCr)}</span>}
+                        <span className="fmeca-cr">Σα = {result.alphaSum.toFixed(3)} Σ Cr = {formatCriticality(result.totalCr)}</span>
                         <span className="fmeca-item-actions">
                           <button type="button" onClick={() => addMode(result.item.id)} title="Add failure mode"><Icons.plus/></button>
                           <button type="button" onClick={() => removeItem(result.item.id)} title="Remove item"><Icons.trash/></button>
@@ -575,23 +583,21 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                             {FMECA_FREQUENCIES.map(frequency => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}
                           </select>
                         </td>
-                        {quantitative && <>
-                          <td><input type="number" min="0" max="1" step="0.01" value={mode.beta} onChange={event => updateMode(result.item.id, mode.id, { beta: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Beta"/></td>
-                          <td><input type="number" min="0" max="1" step="0.001" value={mode.alpha} onChange={event => updateMode(result.item.id, mode.id, { alpha: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Alpha"/></td>
-                          <td><input type="number" min="0" step="any" value={mode.lambdaP} onChange={event => updateMode(result.item.id, mode.id, { lambdaP: Math.max(0, Number(event.target.value)) })} aria-label="Part failure rate"/></td>
-                          <td><input type="number" min="0" step="any" value={mode.time} onChange={event => updateMode(result.item.id, mode.id, { time: Math.max(0, Number(event.target.value)) })} aria-label="Operating time"/></td>
-                          <td className="fmeca-computed">{formatCriticality(mode.cm)}</td>
-                        </>}
+                        <td><input type="number" min="0" max="1" step="0.01" value={mode.beta} onChange={event => updateMode(result.item.id, mode.id, { beta: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Beta"/></td>
+                        <td><input type="number" min="0" max="1" step="0.001" value={mode.alpha} onChange={event => updateMode(result.item.id, mode.id, { alpha: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Alpha"/></td>
+                        <td><input type="number" min="0" step="any" value={mode.lambdaP} onChange={event => updateMode(result.item.id, mode.id, { lambdaP: Math.max(0, Number(event.target.value)) })} aria-label="Part failure rate"/></td>
+                        <td><input type="number" min="0" step="any" value={mode.time} onChange={event => updateMode(result.item.id, mode.id, { time: Math.max(0, Number(event.target.value)) })} aria-label="Operating time"/></td>
+                        <td className="fmeca-computed">{formatCriticality(modeCm(mode))}</td>
                         <td><button type="button" className="fmeca-row-delete" onClick={() => removeMode(result.item.id, mode.id)} aria-label={`Remove ${mode.failureMode}`}><Icons.trash/></button></td>
                       </tr>
                     ))}
                     {!visibleModes(result).length && (
-                      <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={quantitative ? 17 : 12}>{result.modes.length ? "No failure modes match these filters." : "No failure modes. Add one to continue the analysis."}</td></tr>
+                      <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={17}>{result.modes.length ? "No failure modes match these filters." : "No failure modes. Add one to continue the analysis."}</td></tr>
                     )}
                   </Fragment>
                 ))}
                 {!sortedResults.length && (
-                  <tr><td colSpan={quantitative ? 17 : 12} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Import the Data Register or add an item."}</td></tr>
+                  <tr><td colSpan={17} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Import the Data Register or add an item."}</td></tr>
                 )}
               </tbody>
             </table>
@@ -639,20 +645,18 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
             <p className="fmeca-card-note">Intolerable and Undesirable modes need reduction or a recorded, justified acceptance.</p>
           </section>
 
-          {quantitative && (
-            <section className="fmeca-card">
-              <h3>Cr by severity</h3>
-              <table className="fmeca-mini-table">
-                <thead><tr><th>Severity</th><th>Cr</th></tr></thead>
-                <tbody>
-                  {FMECA_SEVERITIES.map(severity => {
-                    const total = analysis.items.reduce((sum, item) => sum + item.cr[severity.value], 0);
-                    return <tr key={severity.value} className={`sev-${severity.value}`}><td>{severity.value} — {severity.short}</td><td>{formatCriticality(total)}</td></tr>;
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
+          <section className="fmeca-card">
+            <h3>Cr by severity</h3>
+            <table className="fmeca-mini-table">
+              <thead><tr><th>Severity</th><th>Cr</th></tr></thead>
+              <tbody>
+                {FMECA_SEVERITIES.map(severity => {
+                  const total = analysis.items.reduce((sum, item) => sum + item.cr[severity.value], 0);
+                  return <tr key={severity.value} className={`sev-${severity.value}`}><td>{severity.value} — {severity.short}</td><td>{formatCriticality(total)}</td></tr>;
+                })}
+              </tbody>
+            </table>
+          </section>
 
           <section className="fmeca-card">
             <h3>Priority risk items</h3>
@@ -662,7 +666,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
                   <li key={`${entry.item}-${entry.mode}-${index}`} className={`risk-${entry.riskLevel}`}>
                     <b>{entry.item}</b>
                     <span>{entry.mode}</span>
-                    <em>{riskLabel(entry.riskLevel)} — {entry.severity} / {frequencyLabel(entry.frequency)}{quantitative ? ` — Cm ${formatCriticality(entry.cr)}` : ""}</em>
+                    <em>{riskLabel(entry.riskLevel)} — {entry.severity} / {frequencyLabel(entry.frequency)} — Cm {formatCriticality(entry.cr)}</em>
                   </li>
                 ))}
               </ul>
@@ -673,7 +677,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
             <summary>Method and formulas used</summary>
             <p><b>EN 50126-1:2017 Annex C risk assessment.</b> Each failure mode is assigned a safety severity S1–S5 and a frequency class (Frequent to Highly improbable). The pair is read on the four-tier matrix to obtain Intolerable, Undesirable, Tolerable or Negligible risk. The railway RAMS basis is EN 50126, not the MIL-STD-1629A severity/probability classes.</p>
             <p><b>MIL-STD-1629A Task 101 (FMEA).</b> Each failure mode is assessed for its local, next-higher and end effect, detection method and compensating provision.</p>
-            <p><b>Task 102 (Criticality Analysis).</b> The optional quantitative view computes the mode criticality number Cm = β × α × λp × 10⁻⁶ × t and the item criticality Cr = Σ Cm within each EN 50126 severity class, with λp in failures per 10⁶ hours.</p>
+            <p><b>Task 102 (Criticality Analysis).</b> The quantitative worksheet columns compute the mode criticality number Cm = β × α × λp × 10⁻⁶ × t and the item criticality Cr = Σ Cm within each EN 50126 severity class, with λp in failures per 10⁶ hours. They are shown in both the FMEA and FMECA views.</p>
             <p>β is the conditional probability that the failure effect occurs given the failure mode, α is the failure-mode ratio (Σα = 1 per item), λp is the part failure rate and t is the operating time in the mission phase. Criticality numbers are relative ranking indicators, not absolute probabilities (MIL-STD-1629A §4.4.3).</p>
           </details>
 
