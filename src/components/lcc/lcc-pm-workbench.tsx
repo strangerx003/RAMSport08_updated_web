@@ -16,6 +16,8 @@ import {
 } from "@/engine/lcc";
 import { isLccPmDocument, loadProjectRegister, readLccPm, saveLccPm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -113,10 +115,10 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
-        const response = await fetch("/api/save-locations?kind=lccpm", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { lccpm?: string | null } } : null;
-        const remembered = payload?.locations?.lccpm;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.lccpm;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isLccPmDocument(remote)) return;
         apply(remote);
@@ -150,14 +152,16 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
 
   const [analysis, setAnalysis] = useState<LccResult | null>(null);
   useEffect(() => {
-    let active = true;
-    setAnalysis(null);
-    void fetch("/api/calculate/lcc-pm", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record, selectedKey: periodKey }) })
-      .then(async response => { if (!response.ok) throw new Error("LCC-PM analysis failed"); return response.json() as Promise<LccResult>; })
-      .then(result => { if (active) setAnalysis(result); })
-      .catch(() => { if (active) setNotice("Unable to calculate LCC-PM analysis."); });
-    return () => { active = false; };
-  }, [record, periodKey]);
+    if (!hydrated) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setAnalysis(null);
+      void postCalculation<LccResult>("/api/calculate/lcc-pm", { document: record, selectedKey: periodKey }, controller.signal)
+        .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
+        .catch(() => { if (!controller.signal.aborted) setNotice("Unable to calculate LCC-PM analysis."); });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record, periodKey, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -468,7 +472,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
                   <th><ExcelColumnFilter label="Description" values={record.assets.map(asset => asset.description)} value={descriptionFilter} onChange={setDescriptionFilter} onSort={direction => setTableSort({ key: "description", direction })}/></th>
                   <th><ExcelColumnFilter label="System / coach type" values={record.assets.map(asset => asset.system)} value={systemFilter} onChange={setSystemFilter} onSort={direction => setTableSort({ key: "system", direction })}/></th>
                   <th><ExcelColumnFilter label="Quantity" values={record.assets.map(asset => asset.qty)} value={quantityFilter} onChange={setQuantityFilter} numeric onSort={direction => setTableSort({ key: "qty", direction })}/></th>
-                  <th><ExcelColumnFilter label="Failure rate (1/h)" values={record.assets.map(asset => asset.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
+                  <th><ExcelColumnFilter label="Failure rate (λ)" values={record.assets.map(asset => asset.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
                   <th><ExcelColumnFilter label="Repair time (h)" values={record.assets.map(asset => asset.mttr)} value={mttrFilter} onChange={setMttrFilter} numeric onSort={direction => setTableSort({ key: "mttr", direction })}/></th>
                   <th><ExcelColumnFilter label="Maintenance task line" values={record.assets.map(asset => asset.pmTasks.length)} value={tasksFilter} onChange={setTasksFilter} numeric onSort={direction => setTableSort({ key: "tasks", direction })}/></th>
                   <th data-no-resize></th>

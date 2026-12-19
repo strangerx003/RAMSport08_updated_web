@@ -13,6 +13,8 @@ import {
 } from "@/engine/spares";
 import { isSparesDocument, loadProjectRegister, readSpares, saveSpares, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -78,10 +80,10 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
-        const response = await fetch("/api/save-locations?kind=spares", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { spares?: string | null } } : null;
-        const remembered = payload?.locations?.spares;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.spares;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isSparesDocument(remote)) return;
         apply(remote);
@@ -115,14 +117,16 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
 
   const [analysis, setAnalysis] = useState<SparesResult | null>(null);
   useEffect(() => {
-    let active = true;
-    setAnalysis(null);
-    void fetch("/api/calculate/spares", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record }) })
-      .then(async response => { if (!response.ok) throw new Error("Spare parts analysis failed"); return response.json() as Promise<SparesResult>; })
-      .then(result => { if (active) setAnalysis(result); })
-      .catch(() => { if (active) setNotice("Unable to calculate spare parts analysis."); });
-    return () => { active = false; };
-  }, [record]);
+    if (!hydrated) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setAnalysis(null);
+      void postCalculation<SparesResult>("/api/calculate/spares", { document: record }, controller.signal)
+        .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
+        .catch(() => { if (!controller.signal.aborted) setNotice("Unable to calculate spare parts analysis."); });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record, hydrated]);
   const resultsById = useMemo(() => new Map((analysis?.items ?? []).map(item => [item.id, item])), [analysis]);
 
   useEffect(() => {
@@ -365,7 +369,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
                   <th><ExcelColumnFilter label="Description" values={record.items.map(item => item.description)} value={descriptionFilter} onChange={setDescriptionFilter} onSort={direction => setTableSort({ key: "description", direction })}/></th>
                   <th><ExcelColumnFilter label="System" values={record.items.map(item => item.system)} value={systemFilter} onChange={setSystemFilter} onSort={direction => setTableSort({ key: "system", direction })}/></th>
                   <th><ExcelColumnFilter label="Qty" values={record.items.map(item => item.qtyInstalled)} value={qtyFilter} onChange={setQtyFilter} numeric onSort={direction => setTableSort({ key: "qty", direction })}/></th>
-                  <th><ExcelColumnFilter label="λ (1/h)" values={record.items.map(item => item.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
+                  <th><ExcelColumnFilter label="λ" values={record.items.map(item => item.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
                   <th><ExcelColumnFilter label="MTTR (h)" values={record.items.map(item => item.mttr)} value={mttrFilter} onChange={setMttrFilter} numeric onSort={direction => setTableSort({ key: "mttr", direction })}/></th>
                   <th><ExcelColumnFilter label="Lead time (d)" values={record.items.map(item => item.leadTimeDays)} value={leadTimeFilter} onChange={setLeadTimeFilter} numeric onSort={direction => setTableSort({ key: "leadTime", direction })}/></th>
                   <th><ExcelColumnFilter label="Repair (d)" values={record.items.map(item => item.repairTurnaroundDays)} value={repairFilter} onChange={setRepairFilter} numeric onSort={direction => setTableSort({ key: "repair", direction })}/></th>

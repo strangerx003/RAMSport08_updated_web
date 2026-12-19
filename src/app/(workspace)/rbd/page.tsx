@@ -11,7 +11,7 @@ const columns = [
   { key: "reference", label: "Block ID", width: 16 },
   { key: "component", label: "Reliability block", width: 32 },
   { key: "type", label: "Configuration", width: 18 },
-  { key: "failureRate", label: "λ (1/h)", width: 16 },
+  { key: "failureRate", label: "λ", width: 16 },
   { key: "mtbf", label: "MTBF (h)", width: 15 },
   { key: "mttr", label: "MTTR (h)", width: 14 },
   { key: "availability", label: "Availability", width: 15 },

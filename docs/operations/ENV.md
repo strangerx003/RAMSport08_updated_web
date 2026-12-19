@@ -10,6 +10,9 @@ filesystem store otherwise.
 |---|---:|---|
 | `DATABASE_URL` or `POSTGRES_URL` | Production | Server-side PostgreSQL connection string. The Vercel Supabase integration provides `POSTGRES_URL`; the app also accepts `DATABASE_URL`. |
 | `RAMSPORT_DATA_DIR` | No | Filesystem store directory used when `DATABASE_URL` is unset. Defaults to `.ramsport-data/` (or a temp directory on Vercel). |
+| `REDIS_URL` | Recommended | Redis connection string for the read-through cache of account, file and workspace records (for example `redis://127.0.0.1:6379`). Falls back to the direct store if unset or unavailable. |
+| `RAMSPORT_REDIS_PREFIX` | No | Key prefix for the Redis cache. Defaults to `ramsport`. |
+| `RAMSPORT_CACHE_TTL_SECONDS` | No | Cache expiry for filled records, 5–86400 seconds. Defaults to `300`. Writes overwrite or invalidate keys immediately. |
 | `RAMSPORT_SESSION_SECRET` | Recommended | HMAC key for session cookies, at least 32 characters. When unset a random secret is generated once and stored in the database. |
 | `RAMSPORT_COOKIE_SECURE` | No | `true` or `false` to override the Secure cookie flag. By default it follows the request protocol / `X-Forwarded-Proto`. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Sub-path for a project-site deployment, for example `/RAMSport`. Leave unset for Vercel, Render or a root custom domain. |

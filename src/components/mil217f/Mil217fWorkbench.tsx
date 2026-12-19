@@ -21,6 +21,8 @@ import {
 } from "@/engine/mil217f";
 import { isMil217fDocument, readMil217f, saveMil217f, type Mil217fDocument, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
@@ -151,10 +153,10 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
         apply(saved ?? defaultDocument());
         hydratedPath.current = "";
         setHydrated(true);
-        const response = await fetch("/api/save-locations?kind=mil217f", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { mil217f?: string | null } } : null;
-        const remembered = payload?.locations?.mil217f;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.mil217f;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isMil217fDocument(remote)) return;
         apply(remote);
@@ -189,22 +191,17 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
 
   const [analysis, setAnalysis] = useState<typeof EMPTY_ANALYSIS>(EMPTY_ANALYSIS);
   useEffect(() => {
+    if (!hydrated) return;
     const controller = new AbortController();
-    void fetch("/api/calculate/mil217f", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-      body: JSON.stringify({ parts: record.parts, options: record.options }),
-    }).then(async response => {
-      const payload = await response.json() as typeof EMPTY_ANALYSIS & { error?: string };
-      if (!response.ok) throw new Error(payload.error || "MIL-STD-217F analysis failed.");
-      setAnalysis(payload);
-    }).catch(error => {
-      if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "MIL-STD-217F analysis failed.");
-    });
-    return () => controller.abort();
-  }, [record.parts, record.options]);
+    const timer = window.setTimeout(() => {
+      void postCalculation<typeof EMPTY_ANALYSIS>("/api/calculate/mil217f", { parts: record.parts, options: record.options }, controller.signal)
+        .then(payload => { if (!controller.signal.aborted) setAnalysis(payload); })
+        .catch(error => {
+          if (!controller.signal.aborted) setNotice(error instanceof Error ? error.message : "MIL-STD-217F analysis failed.");
+        });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record.parts, record.options, hydrated]);
   const selected = record.parts.find(part => part.id === selectedId) ?? record.parts[0] ?? null;
   const selectedModel = selected ? mil217fModel(selected.modelId) : undefined;
   const selectedResult = selected ? analysis.results.find(result => result.part.id === selected.id) : undefined;
@@ -476,7 +473,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
               <h3>Failure rate by category</h3>
               {analysis.categories.length ? (
                 <table className="mil217f-mini-table">
-                  <thead><tr><th>Category</th><th>λ (/h)</th><th>Share</th></tr></thead>
+                  <thead><tr><th>Category</th><th>λ</th><th>Share</th></tr></thead>
                   <tbody>
                     {analysis.categories.slice().sort((first, second) => second.rate - first.rate).map(category => (
                       <tr key={category.category}>

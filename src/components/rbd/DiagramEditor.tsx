@@ -8,6 +8,7 @@ import { lockRbdConnectionPorts, lockedPortPoint, routeRbdConnection, type PortS
 import { Icons } from "@/lib/icons";
 import { Asset, DiagramEdge, DiagramNode, DiagramReportRow, DiagramState, RbdGroup, RBD_GROUPS_UPDATED_EVENT, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, readRbdGroups, saveRbdGroups, starterAssets } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppDialog } from "@/components/ui/app-dialog";
@@ -197,10 +198,10 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         hydratedPath.current = "";
         setHydrated(true);
         // Resume the file this account saved into last from the server.
-        const response = await fetch(`/api/save-locations?kind=${mode}`, { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: Partial<Record<Mode, string | null>> } : null;
-        const remembered = payload?.locations?.[mode];
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations[mode];
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isDiagramState(remote)) return;
         const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
@@ -669,7 +670,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     {analysis && <ModuleKpis
       ariaLabel="Reliability block diagram calculation results"
       metrics={[
-        { symbol: "λ", name: "System failure rate", value: analysis.failureRate.toExponential(4), unit: "1/h", primary: true },
+        { symbol: "λ", name: "System failure rate", value: analysis.failureRate.toExponential(4), primary: true },
         { symbol: "MTBF", name: "Mean time between failures", value: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "∞", unit: "h" },
         { symbol: "MTTR", name: "Mean time to repair", value: analysis.mttr.toFixed(2), unit: "h" },
         { symbol: "A", name: "Steady-state availability", value: `${(analysis.availability * 100).toFixed(6)}%`, primary: true },

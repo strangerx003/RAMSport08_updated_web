@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { stripBasePath } from "@/lib/base-path";
+import { clientStore } from "@/lib/client-store";
 import { Icons } from "@/lib/icons";
 import { folderHref, type DocumentContext } from "@/lib/document-context";
 import { AccountSession, clearAccountSessionCache, getAccountSession, getCachedAccountSession } from "@/services/auth/session";
@@ -52,8 +53,28 @@ type UserProfile = { displayName: string; username: string; role: "admin" | "use
  * scope means a route change reuses it instead of waiting on `/api/profile`
  * again; the focus and profile-updated listeners still refresh it.
  */
-let cachedProfile: { value: UserProfile; at: number } | null = null;
+const shellStore = clientStore("app-shell", () => ({
+  profile: null as { value: UserProfile; at: number } | null,
+  alerts: null as { scope: string; value: AppAlert[]; at: number } | null,
+  lastAudit: null as { path: string; at: number } | null,
+}));
 const PROFILE_TTL_MS = 60_000;
+
+/**
+ * Alerts are shared across route changes too. The sidebar shell mounts again
+ * for every module; without this cache the bell refetched four workspace
+ * records on every switch and competed with the module's own loading.
+ */
+const ALERTS_TTL_MS = 30_000;
+const ALERTS_FOCUS_TTL_MS = 15_000;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ramsport-session-cleared", () => {
+    shellStore.profile = null;
+    shellStore.alerts = null;
+    shellStore.lastAudit = null;
+  });
+}
 
 type AppShellProps = {
   children: React.ReactNode;
@@ -72,14 +93,14 @@ export default function AppShell({ children, title, documentName, document, eyeb
   const pathname = stripBasePath(usePathname());
   const router = useRouter();
   const [session, setSession] = useState<AccountSession | null>(() => getCachedAccountSession());
-  const [profile, setProfile] = useState<UserProfile | null>(() => cachedProfile?.value ?? null);
+  const [profile, setProfile] = useState<UserProfile | null>(() => shellStore.profile?.value ?? null);
   const [ready, setReady] = useState(() => Boolean(getCachedAccountSession()));
   const [navSearch, setNavSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
-  const [notifications, setNotifications] = useState<AppAlert[]>([]);
+  const [notifications, setNotifications] = useState<AppAlert[]>(() => shellStore.alerts?.value ?? []);
   const [readMessages, setReadMessages] = useState<string[]>([]);
 
   useEffect(() => {
@@ -102,15 +123,24 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   /* Alerts are rebuilt from the saved workspace records, so the bell always
      describes the register and worksheets the engineer is looking at. */
-  const refreshAlerts = useCallback(() => {
+  const modulesKey = (session?.modules ?? []).join(",");
+  const alertsScopeKey = `${session?.role ?? ""}:${modulesKey}`;
+  const refreshAlerts = useCallback((force = false) => {
+    const cached = shellStore.alerts && shellStore.alerts.scope === alertsScopeKey ? shellStore.alerts : null;
+    if (!force && cached && Date.now() - cached.at < ALERTS_TTL_MS) {
+      setNotifications(cached.value);
+      setReadMessages(current => current.filter(id => cached.value.some(item => item.id === id)));
+      return () => undefined;
+    }
     let active = true;
     void loadAlerts({ modules: session?.modules, isAdmin: session?.role === "admin" }).then(next => {
+      shellStore.alerts = { scope: alertsScopeKey, value: next, at: Date.now() };
       if (!active) return;
       setNotifications(next);
       setReadMessages(current => current.filter(id => next.some(item => item.id === id)));
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [session?.modules, session?.role]);
+  }, [alertsScopeKey, session?.modules, session?.role]);
 
   useEffect(() => {
     setReadMessages(readAlertReadIds());
@@ -122,16 +152,22 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   useEffect(() => {
     if (!ready) return;
+    // Route changes mount this shell again; use the shared cache instead of
+    // reloading alerts (and four workspace records) on every module switch.
     const cancel = refreshAlerts();
+    const refresh = () => { refreshAlerts(true); };
+    const onFocus = () => {
+      if (!shellStore.alerts || Date.now() - shellStore.alerts.at >= ALERTS_FOCUS_TTL_MS) refreshAlerts(true);
+    };
     const events = [REGISTER_UPDATED_EVENT, WEIBULL_UPDATED_EVENT, MIL217F_UPDATED_EVENT, FMECA_UPDATED_EVENT, LCC_PM_UPDATED_EVENT, LCC_CM_UPDATED_EVENT, SPARES_UPDATED_EVENT];
-    events.forEach(name => window.addEventListener(name, refreshAlerts));
-    window.addEventListener("focus", refreshAlerts);
+    events.forEach(name => window.addEventListener(name, refresh));
+    window.addEventListener("focus", onFocus);
     return () => {
       cancel();
-      events.forEach(name => window.removeEventListener(name, refreshAlerts));
-      window.removeEventListener("focus", refreshAlerts);
+      events.forEach(name => window.removeEventListener(name, refresh));
+      window.removeEventListener("focus", onFocus);
     };
-  }, [ready, pathname, refreshAlerts]);
+  }, [ready, refreshAlerts]);
 
   function markAlertsRead(ids: string[]) {
     setReadMessages(current => {
@@ -149,8 +185,8 @@ export default function AppShell({ children, title, documentName, document, eyeb
   }
 
   const loadProfile = useCallback(async (signal?: AbortSignal, force = false) => {
-    if (!force && cachedProfile && Date.now() - cachedProfile.at < PROFILE_TTL_MS) {
-      setProfile(cachedProfile.value);
+    if (!force && shellStore.profile && Date.now() - shellStore.profile.at < PROFILE_TTL_MS) {
+      setProfile(shellStore.profile.value);
       return;
     }
     try {
@@ -165,7 +201,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
         avatarUrl: typeof data.avatarUrl === "string" ? data.avatarUrl : null,
         hasPhoto: Boolean(data.hasPhoto),
       };
-      cachedProfile = { value: next, at: Date.now() };
+      shellStore.profile = { value: next, at: Date.now() };
       setProfile(next);
     } catch { /* menu falls back to the session username and initials */ }
   }, []);
@@ -178,7 +214,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
     // browsers. Do not start a second profile request while the first one is
     // still fresh; it made the first workspace page feel unnecessarily slow.
     const refresh = () => {
-      if (!cachedProfile || Date.now() - cachedProfile.at >= PROFILE_TTL_MS) void loadProfile();
+      if (!shellStore.profile || Date.now() - shellStore.profile.at >= PROFILE_TTL_MS) void loadProfile();
     };
     window.addEventListener("ramsport-profile-updated", refresh);
     window.addEventListener("focus", refresh);
@@ -195,7 +231,13 @@ export default function AppShell({ children, title, documentName, document, eyeb
   }, []);
 
   useEffect(() => {
-    if (ready) void fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "module.open", resource: pathname }) }).catch(() => undefined);
+    if (!ready) return;
+    // Strict-mode development mounts run effects twice; one navigation should
+    // still record one module.open audit entry (and one server write).
+    const last = shellStore.lastAudit;
+    if (last && last.path === pathname && Date.now() - last.at < 1_000) return;
+    shellStore.lastAudit = { path: pathname, at: Date.now() };
+    void fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "module.open", resource: pathname }) }).catch(() => undefined);
   }, [pathname, ready]);
 
   const user = profile?.displayName || session?.username || "RAMS User";
@@ -211,7 +253,9 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   async function logout() {
     clearAccountSessionCache();
-    cachedProfile = null;
+    shellStore.profile = null;
+    shellStore.alerts = null;
+    shellStore.lastAudit = null;
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/login");
   }
@@ -309,7 +353,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
       <header className="topbar">
         <Breadcrumb className="document-path"><BreadcrumbList>{pathCrumbs}</BreadcrumbList></Breadcrumb>
         <div className="topbar-account">
-          <DropdownMenu open={alertsOpen} onOpenChange={next => { setAlertsOpen(next); if (next) refreshAlerts(); }}>
+          <DropdownMenu open={alertsOpen} onOpenChange={next => { setAlertsOpen(next); if (next) refreshAlerts(true); }}>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="icon" className="alert-trigger" aria-label={unreadAlertCount ? `Open alerts, ${unreadAlertCount} unread` : "Open alerts"}>
                 <BellIcon className="size-4" />

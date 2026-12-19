@@ -1,4 +1,6 @@
+import { REGISTER_UPDATED_EVENT } from "@/data/events";
 import { isAssetList, readAssetsIfPresent, starterAssets, type Asset } from "@/data/workspace";
+import { clientStore } from "@/lib/client-store";
 import { loadDocument } from "@/services/documents/client";
 
 /**
@@ -23,6 +25,24 @@ export type ProjectRegister = {
 };
 
 type ListedEntry = { name: string; path: string; type: string; children?: ListedEntry[] };
+
+const registerStore = clientStore("project-register", () => ({
+  cache: new Map<string, { value: ProjectRegister; at: number }>(),
+  requests: new Map<string, Promise<ProjectRegister>>(),
+}));
+const registerCache = registerStore.cache;
+const registerRequests = registerStore.requests;
+const REGISTER_CACHE_TTL_MS = 30_000;
+
+function clearRegisterCache() {
+  registerCache.clear();
+  registerRequests.clear();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ramsport-session-cleared", clearRegisterCache);
+  window.addEventListener("ramsport-register-updated", clearRegisterCache);
+}
 
 function projectOf(modulePath?: string) {
   return (modulePath ?? "").split("/").filter(Boolean)[0] ?? "";
@@ -67,7 +87,7 @@ async function listRegisterPath(project: string): Promise<string | null> {
   }
 }
 
-export async function loadProjectRegister(modulePath?: string): Promise<ProjectRegister> {
+async function resolveProjectRegister(modulePath?: string): Promise<ProjectRegister> {
   const project = projectOf(modulePath);
 
   if (project) {
@@ -84,4 +104,22 @@ export async function loadProjectRegister(modulePath?: string): Promise<ProjectR
   if (legacy) return { assets: legacy, source: "Module register snapshot", registerPath: null };
 
   return { assets: starterAssets, source: "Starter register (no project Data Register found)", registerPath: null };
+}
+
+export async function loadProjectRegister(modulePath?: string, force = false): Promise<ProjectRegister> {
+  const key = modulePath ?? "";
+  const cached = registerCache.get(key);
+  if (!force && cached && Date.now() - cached.at < REGISTER_CACHE_TTL_MS) return cached.value;
+  if (!force) {
+    const pending = registerRequests.get(key);
+    if (pending) return pending;
+  }
+  const request = resolveProjectRegister(modulePath)
+    .then(value => {
+      registerCache.set(key, { value, at: Date.now() });
+      return value;
+    })
+    .finally(() => { registerRequests.delete(key); });
+  registerRequests.set(key, request);
+  return request;
 }

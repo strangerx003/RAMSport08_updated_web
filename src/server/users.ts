@@ -6,6 +6,7 @@
  * same moment cannot lose one another's rows.
  */
 
+import { ENGINEERING_MODULES } from "./cloud-auth";
 import { mutateRecord, readRecord } from "./store";
 
 export type StoredUser = {
@@ -60,6 +61,7 @@ const TEST_SEED: StoredUser = {
   role: "user",
   passwordSalt: "esMYJMh/zQkj2KHRZTWL1w==",
   passwordHash: "+d5I9PdZv6yM/9CAY/KuOTzwhdca0fg4LYjNI+FzAJw=",
+  modules: [...ENGINEERING_MODULES],
   active: true,
   createdAt: SEED_DATE,
   createdBy: "system",

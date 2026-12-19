@@ -24,6 +24,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { dropCachedRecord, fillCachedRecord, readCachedRecord, redisCacheStatus, redisConfigured, storeCachedRecord } from "./redis-cache";
 
 export class StorageWriteError extends Error {
   constructor(message: string) {
@@ -174,29 +175,45 @@ export function usingPostgres(): boolean {
   return Boolean(POSTGRES_URL);
 }
 
+export function usingRedis(): boolean {
+  return redisConfigured();
+}
+
+export { redisCacheStatus };
+
 export function storageDescription(): string {
-  return POSTGRES_URL ? "PostgreSQL" : `server filesystem (${DATA_DIR})`;
+  const driver = POSTGRES_URL ? "PostgreSQL" : `server filesystem (${DATA_DIR})`;
+  return redisConfigured() ? `${driver} + Redis cache` : driver;
 }
 
 export async function readRecord<T>(key: string): Promise<T | null> {
   warnIfNotDurable();
+  const cached = await readCachedRecord(key);
+  if (cached.hit) return cached.value as T | null;
+
+  let value: T | null;
   if (POSTGRES_URL) {
     const result = await (await postgres()).query("SELECT value, version FROM ramsport_records WHERE key = $1", [key]);
-    return result.rows[0] ? (result.rows[0].value as T) : null;
+    value = result.rows[0] ? (result.rows[0].value as T) : null;
+  } else {
+    const document = await readFileDocument(key);
+    value = document ? (document.value as T) : null;
   }
-  const document = await readFileDocument(key);
-  return document ? (document.value as T) : null;
+  await fillCachedRecord(key, value);
+  return value;
 }
 
 export async function writeRecord(key: string, value: unknown): Promise<void> {
   warnIfNotDurable();
   if (POSTGRES_URL) {
     await (await postgres()).query("INSERT INTO ramsport_records (key, value, version, revision, updated_at) VALUES ($1, $2::json, 1, $3, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, version = ramsport_records.version + 1, revision = EXCLUDED.revision, updated_at = NOW()", [key, JSON.stringify(value), randomBytes(18).toString("base64url")]);
+    await storeCachedRecord(key, value);
     return;
   }
   await withFileLock(key, async () => {
     const current = await readFileDocument(key);
     await writeFileDocument(key, value, (current?.version ?? 0) + 1);
+    await storeCachedRecord(key, value);
   });
 }
 
@@ -219,10 +236,10 @@ export async function mutateRecord<T>(
       const next = await mutate(document ? document.value : null);
       if (document) {
         const result = await database.query("UPDATE ramsport_records SET value = $1::json, version = version + 1, revision = $2, updated_at = NOW() WHERE key = $3 AND revision = $4", [JSON.stringify(next), randomBytes(18).toString("base64url"), key, document.revision ?? ""]);
-        if (result.rowCount) return next;
+        if (result.rowCount) { await storeCachedRecord(key, next); return next; }
       } else {
         const result = await database.query("INSERT INTO ramsport_records (key, value, version, revision, updated_at) VALUES ($1, $2::json, 1, $3, NOW()) ON CONFLICT (key) DO NOTHING", [key, JSON.stringify(next), randomBytes(18).toString("base64url")]);
-        if (result.rowCount) return next;
+        if (result.rowCount) { await storeCachedRecord(key, next); return next; }
       }
     }
     throw new StorageWriteError("The workspace is busy. Please try that change again.");
@@ -232,6 +249,7 @@ export async function mutateRecord<T>(
     const document = await readFileDocument(key);
     const next = await mutate(document ? document.value : null);
     await writeFileDocument(key, next, (document?.version ?? 0) + 1);
+    await storeCachedRecord(key, next);
     return next;
   });
 }
@@ -240,12 +258,14 @@ export async function removeRecord(key: string): Promise<void> {
   warnIfNotDurable();
   if (POSTGRES_URL) {
     await (await postgres()).query("DELETE FROM ramsport_records WHERE key = $1", [key]);
+    await dropCachedRecord(key);
     return;
   }
   await withFileLock(key, async () => {
     await unlink(recordPath(key)).catch(error => {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     });
+    await dropCachedRecord(key);
   });
 }
 

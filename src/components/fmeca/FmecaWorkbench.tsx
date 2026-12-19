@@ -3,9 +3,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icons } from "@/lib/icons";
 import {
-  defaultFmecaItem,
-  defaultFmecaMode,
-  formatCriticality,
+  fmecaModeRates,
+  isBlankFmecaMode,
   normalizeFrequency,
   normalizeSeverity,
   FMECA_FREQUENCIES,
@@ -13,20 +12,24 @@ import {
   type FmecaItemRecord,
   type FmecaMode,
   type FmecaModeRecord,
+  type FmecaModeResult,
+  type FmecaItemResult,
   type FmecaFrequency,
   type FmecaSeverity,
   type FmecaAnalysis,
 } from "@/engine/fmeca";
 import {
   en50126FrequencyDef,
+  en50126FrequencyFromRate,
   en50126RiskLevel,
   en50126RiskLevelDef,
   en50126SeverityDef,
-  EN50126_RISK_LEVELS,
   type En50126RiskLevel,
 } from "@/engine/en50126";
 import { isFmecaDocument, readFmeca, saveFmeca, REGISTER_UPDATED_EVENT, type FmecaDocument, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
@@ -34,33 +37,126 @@ import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
 const DEFAULT_MISSION_TIME = 1;
-/* The EN 50126 matrix is narrow by nature; abbreviate the axis labels so the
-   six frequency classes stay readable instead of stacking letter by letter. */
-const FREQUENCY_ABBREVIATIONS: Record<string, string> = {
-  Frequent: "FRQ",
-  Probable: "PRB",
-  Occasional: "OCC",
-  Remote: "REM",
-  Improbable: "IMP",
-  "Highly improbable": "HIP",
+type FailureRateUnit = "lambda" | "fpmh";
+
+function formatMetric(value: number | null, fractionDigits = 4) {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const magnitude = Math.abs(value);
+  if (magnitude !== 0 && (magnitude < 0.0001 || magnitude >= 1e9)) return value.toExponential(3);
+  return value.toLocaleString("en-GB", { maximumFractionDigits: fractionDigits });
+}
+
+function formatEditableNumber(value: number): string {
+  if (!Number.isFinite(value) || value === 0) return "";
+  return String(Number(value.toPrecision(12)));
+}
+
+function displayRateValue(lambdaP: number, unit: FailureRateUnit): number {
+  return unit === "lambda" ? lambdaP * 1e-6 : lambdaP;
+}
+
+type FmecaWorksheetMode = FmecaModeRecord & { riskLevel?: En50126RiskLevel };
+
+type FmecaColumnGroupKey = "failureEffect";
+type FmecaColumnTone = "id" | "component" | "mode" | "cause";
+
+type FmecaColumn = {
+  key: string;
+  label: string;
+  /** Visible heading when it differs from the full filter/export label. */
+  heading?: string;
+  group?: FmecaColumnGroupKey;
+  tone?: FmecaColumnTone;
+  width: number;
+  scope: "item" | "mode";
+  numeric?: boolean;
+  itemValue?: (item: FmecaItemRecord) => string | number;
+  modeValue?: (item: FmecaItemRecord, mode: FmecaWorksheetMode, unit: FailureRateUnit) => string | number;
 };
-/* Widths fit each worksheet title on one line at the 10.5px header size, so the
-   header reads as a single Excel-style row without clipped or wrapped labels. */
-const FMECA_COLUMN_WIDTHS = [128, 118, 134, 124, 106, 114, 114, 130, 188, 112, 126, 138, 140, 170, 132, 118, 38];
-const FMECA_MODE_KEYS = ["failureMode", "cause", "missionPhase", "localEffect", "nextEffect", "endEffect", "detection", "compensating", "severity", "probability", "beta", "alpha", "lambdaP", "time", "cm"] as const;
+
+const FMECA_GROUP_LABELS: Record<FmecaColumnGroupKey, string> = {
+  failureEffect: "Failure Effect",
+};
+
+/* Exact FMECA worksheet column set matching the project template.
+   Failure rate defaults to λ (failures/hr, no unit suffix); clicking the unit
+   badge in the header toggles display/entry between λ and FPMH. */
+const FMECA_COLUMNS: FmecaColumn[] = [
+  { key: "failureId", label: "FMECA ID", width: 100, scope: "mode", tone: "id", modeValue: (_item, mode) => mode.failureId ?? "" },
+  { key: "component", label: "Component/LRU", width: 132, scope: "item", tone: "component", itemValue: item => item.item },
+  { key: "partNumber", label: "Part Number", width: 110, scope: "item", itemValue: item => item.reference },
+  { key: "function", label: "Function", width: 120, scope: "item", itemValue: item => item.function ?? "" },
+  { key: "failureMode", label: "Failure Mode", width: 124, scope: "mode", tone: "mode", modeValue: (_item, mode) => mode.failureMode },
+  { key: "cause", label: "Failure Cause", width: 124, scope: "mode", tone: "cause", modeValue: (_item, mode) => mode.cause },
+  { key: "localEffect", label: "Failure Effect — Local", heading: "Local", group: "failureEffect", width: 120, scope: "mode", modeValue: (_item, mode) => mode.localEffect },
+  { key: "trainServiceEffect", label: "Failure Effect — Train - Service", heading: "Train - Service", group: "failureEffect", width: 126, scope: "mode", modeValue: (_item, mode) => mode.nextEffect },
+  { key: "trainSafetyEffect", label: "Failure Effect — Train Safety", heading: "Train Safety", group: "failureEffect", width: 120, scope: "mode", modeValue: (_item, mode) => mode.endEffect },
+  { key: "componentRate", label: "Failure rate (λ)", width: 118, scope: "mode", numeric: true, modeValue: (_item, mode, unit) => isBlankFmecaMode(mode) ? "" : formatMetric(displayRateValue(mode.lambdaP, unit)) },
+  { key: "totalRate", label: "Total Failure Rate [λ × Qty]", width: 120, scope: "mode", numeric: true, modeValue: (item, mode, unit) => isBlankFmecaMode(mode) ? "" : formatMetric(displayRateValue(fmecaModeRates(item.quantity ?? 1, mode).totalFailureRate, unit)) },
+  { key: "mtbf", label: "MTBF", width: 100, scope: "mode", numeric: true, modeValue: (item, mode) => isBlankFmecaMode(mode) ? "" : formatMetric(fmecaModeRates(item.quantity ?? 1, mode).mtbf, 2) },
+  { key: "failureModePercent", label: "Failure mode ratio", width: 108, scope: "mode", numeric: true, modeValue: (_item, mode) => isBlankFmecaMode(mode) ? "" : formatMetric(mode.alpha, 4) },
+  { key: "failureModeRate", label: "Failure mode failure rate", width: 120, scope: "mode", numeric: true, modeValue: (item, mode, unit) => isBlankFmecaMode(mode) ? "" : formatMetric(displayRateValue(fmecaModeRates(item.quantity ?? 1, mode).failureModeRate, unit)) },
+  { key: "severity", label: "Safety Severity", width: 118, scope: "mode", modeValue: (_item, mode) => isBlankFmecaMode(mode) ? "" : FMECA_SEVERITIES.find(entry => entry.value === mode.severity)?.label ?? mode.severity },
+  { key: "frequency", label: "Frequency", width: 118, scope: "mode", modeValue: (_item, mode) => isBlankFmecaMode(mode) ? "" : FMECA_FREQUENCIES.find(entry => entry.value === mode.probability)?.label ?? mode.probability },
+  { key: "riskBeforeMitigation", label: "Risk Before Mitigation", width: 100, scope: "mode", modeValue: (_item, mode) => isBlankFmecaMode(mode) ? "" : riskLabel(mode.riskLevel ?? en50126RiskLevel(normalizeSeverity(mode.severity), normalizeFrequency(mode.probability))) },
+  { key: "failurePrevention", label: "Mitigation", width: 142, scope: "mode", modeValue: (_item, mode) => mode.compensating },
+  { key: "riskAfterMitigation", label: "Risk After Mitigation", width: 100, scope: "mode", modeValue: (_item, mode) => isBlankFmecaMode(mode) ? "" : /* risk after mitigation would be calculated here */ "" },
+  { key: "detection", label: "Failure Detection Methods", width: 132, scope: "mode", modeValue: (_item, mode) => mode.detection },
+  { key: "remarks", label: "Remarks", width: 120, scope: "mode", modeValue: (_item, mode) => mode.remarks },
+];
+const ACTION_COLUMN_WIDTH = 52;
+const FMECA_COLUMN_WIDTHS = [...FMECA_COLUMNS.map(column => column.width), ACTION_COLUMN_WIDTH];
+const FMECA_TOTAL_COLUMNS = FMECA_COLUMNS.length + 1;
+
+type FmecaHeaderGroupEntry =
+  | { kind: "column"; column: FmecaColumn; index: number }
+  | { kind: "group"; group: FmecaColumnGroupKey; span: number };
+
+const FMECA_HEADER_GROUPS: FmecaHeaderGroupEntry[] = (() => {
+  const counts = new Map<FmecaColumnGroupKey, number>();
+  for (const column of FMECA_COLUMNS) {
+    if (column.group) counts.set(column.group, (counts.get(column.group) ?? 0) + 1);
+  }
+  const entries: FmecaHeaderGroupEntry[] = [];
+  const seen = new Set<FmecaColumnGroupKey>();
+  FMECA_COLUMNS.forEach((column, index) => {
+    if (!column.group) {
+      entries.push({ kind: "column", column, index });
+      return;
+    }
+    if (seen.has(column.group)) return;
+    seen.add(column.group);
+    entries.push({ kind: "group", group: column.group, span: counts.get(column.group) ?? 1 });
+  });
+  return entries;
+})();
+
+const COMPUTED_COLUMN_KEYS = new Set(["totalRate", "mtbf", "failureModeRate"]);
+const RISK_COLUMN_KEYS = new Set(["severity", "frequency", "riskLevel"]);
+
+function fmecaHeaderClass(column: FmecaColumn, index: number) {
+  return [
+    "fmeca-head-cell",
+    column.tone ? `fmeca-tone-${column.tone}` : "",
+    column.group ? `fmeca-subhead fmeca-subhead-${column.group}` : "",
+    COMPUTED_COLUMN_KEYS.has(column.key) ? "fmeca-head-calc" : "",
+    index === 0 ? "sticky-col" : "",
+  ].filter(Boolean).join(" ");
+}
 const MIN_COLUMN_WIDTH = 44;
-const MAX_COLUMN_WIDTH = 360;
+const MAX_COLUMN_WIDTH = 520;
 
 type ResizableHeaderProps = {
   children?: ReactNode;
   className?: string;
   index: number;
   width: number;
+  rowSpan?: number;
   onResize: (index: number, width: number) => void;
   ariaLabel?: string;
 };
 
-function ResizableHeader({ children, className, index, width, onResize, ariaLabel }: ResizableHeaderProps) {
+function ResizableHeader({ children, className, index, width, rowSpan, onResize, ariaLabel }: ResizableHeaderProps) {
   function startResize(event: React.PointerEvent<HTMLSpanElement>) {
     event.preventDefault();
     event.stopPropagation();
@@ -78,7 +174,7 @@ function ResizableHeader({ children, className, index, width, onResize, ariaLabe
     window.addEventListener("pointerup", stop, { once: true });
   }
 
-  return <th className={className} aria-label={ariaLabel}>
+  return <th className={className} aria-label={ariaLabel} rowSpan={rowSpan} scope="col">
     {children}
     <span
       className="fmeca-column-resizer"
@@ -104,19 +200,145 @@ function defaultDocument(): FmecaDocument {
   return { formulaVersion: "mil-std-1629a-v1", mode: "fmea", items: [], options: { missionTime: DEFAULT_MISSION_TIME } };
 }
 
-function newManualItem(): FmecaItemRecord {
+function formatFmecaId(sequenceNumber: number): string {
+  return `FMECA-${String(sequenceNumber).padStart(3, "0")}`;
+}
+
+function nextSyncedFmecaStart(items: FmecaItemRecord[]): number {
+  let max = 0;
+  for (const item of items) {
+    for (const mode of item.modes) {
+      const match = /^FMECA-(\d+)$/i.exec((mode.failureId ?? "").trim());
+      if (match) {
+        const value = Number(match[1]);
+        if (Number.isInteger(value) && value > max) max = value;
+      }
+    }
+  }
+  return max + 1;
+}
+
+/**
+ * Blank worksheet row used for manual insertion. Every field — including
+ * Failure ID — starts empty so the user enters values as needed.
+ */
+function blankModeRecord(): FmecaModeRecord {
   return {
     id: crypto.randomUUID(),
-    reference: "NEW-ITEM",
-    item: "New item",
-    function: "",
-    modes: [defaultFmecaMode(1)],
+    failureId: "",
+    failureMode: "",
+    cause: "",
+    missionPhase: "Mission",
+    localEffect: "",
+    nextEffect: "",
+    endEffect: "",
+    detection: "",
+    compensating: "",
+    maintenance: "",
+    correctiveAction: "",
+    serviceCategory: "",
+    severity: "S3",
+    remarks: "",
+    probability: "remote",
+    beta: 0,
+    alpha: 0,
+    lambdaP: 0,
+    time: 1,
   };
 }
 
-function seedFromAsset(asset: Asset): FmecaItemRecord {
-  const seeded = defaultFmecaItem({ id: asset.id, tag: asset.tag, description: asset.description, lambda: asset.lambda, mission: asset.mission });
-  return { ...seeded, id: crypto.randomUUID() };
+function blankItemRecord(assetId?: string): FmecaItemRecord {
+  return {
+    id: crypto.randomUUID(),
+    ...(assetId ? { assetId } : {}),
+    subsystem: "",
+    reference: "",
+    item: "",
+    function: "",
+    modes: [blankModeRecord()],
+  };
+}
+
+function seedFromAsset(asset: Asset, sequenceNumber: number): FmecaItemRecord {
+  const lambdaP = Number.isFinite(asset.lambda) && asset.lambda > 0
+    ? Number((asset.lambda * 1e6).toPrecision(12))
+    : 0;
+  return {
+    id: crypto.randomUUID(),
+    assetId: asset.id,
+    subsystem: asset.system ?? "",
+    reference: asset.tag ?? "",
+    item: asset.description ?? "",
+    quantity: Number.isFinite(asset.qty) && asset.qty > 0 ? asset.qty : undefined,
+    function: "",
+    modes: [{
+      ...blankModeRecord(),
+      failureId: formatFmecaId(sequenceNumber),
+      probability: lambdaP > 0 ? en50126FrequencyFromRate(asset.lambda) : "remote",
+      lambdaP,
+      time: Number.isFinite(asset.mission) && asset.mission > 0 ? asset.mission : DEFAULT_MISSION_TIME,
+    }],
+  };
+}
+
+function hasWorksheetData(items: FmecaItemRecord[]): boolean {
+  return items.some(item => {
+    const hasItemFields = Boolean(
+      item.subsystem?.trim() ||
+      item.reference?.trim() ||
+      item.item?.trim() ||
+      item.function?.trim() ||
+      (typeof item.quantity === "number" && Number.isFinite(item.quantity) && item.quantity > 0)
+    );
+    if (hasItemFields) return true;
+    return item.modes.some(mode => Boolean(mode.failureId?.trim()) || !isBlankFmecaMode(mode));
+  });
+}
+
+/** Older Data Register syncs seeded placeholder defaults; reset those shells.
+ *  Rows where the engineer already entered anything are left untouched. */
+function isUntouchedRegisterSeed(item: FmecaItemRecord) {
+  if (!item.assetId || item.modes.length !== 1) return false;
+  const mode = item.modes[0];
+  return !item.function?.trim() &&
+    mode.failureMode === "Failure to operate" &&
+    mode.detection === "Built-in test" &&
+    !mode.cause.trim() &&
+    !mode.localEffect.trim() &&
+    !mode.nextEffect.trim() &&
+    !mode.endEffect.trim() &&
+    !(mode.compensating ?? "").trim() &&
+    !(mode.maintenance ?? "").trim() &&
+    !(mode.serviceCategory ?? "").trim() &&
+    !(mode.correctiveAction ?? "").trim() &&
+    !(mode.remarks ?? "").trim();
+}
+
+function normalizeMode(mode: FmecaModeRecord): FmecaModeRecord {
+  const blank = isBlankFmecaMode(mode);
+  const text = (value: string | undefined) => value ?? "";
+  return {
+    ...mode,
+    failureId: text(mode.failureId),
+    failureMode: text(mode.failureMode),
+    cause: text(mode.cause),
+    missionPhase: mode.missionPhase || "Mission",
+    localEffect: text(mode.localEffect),
+    nextEffect: text(mode.nextEffect),
+    endEffect: text(mode.endEffect),
+    detection: text(mode.detection),
+    compensating: text(mode.compensating),
+    maintenance: text(mode.maintenance),
+    correctiveAction: text(mode.correctiveAction),
+    serviceCategory: text(mode.serviceCategory),
+    remarks: text(mode.remarks),
+    severity: normalizeSeverity(String(mode.severity)),
+    probability: normalizeFrequency(String(mode.probability)),
+    beta: Number.isFinite(Number(mode.beta)) ? Number(mode.beta) : blank ? 0 : 1,
+    alpha: Number.isFinite(Number(mode.alpha)) ? Number(mode.alpha) : blank ? 0 : 1,
+    lambdaP: Number.isFinite(Number(mode.lambdaP)) ? Number(Number(mode.lambdaP).toPrecision(12)) : blank ? 0 : 1,
+    time: Number.isFinite(Number(mode.time)) && Number(mode.time) > 0 ? Number(mode.time) : 1,
+  };
 }
 
 function severityLabel(value: FmecaSeverity) {
@@ -144,12 +366,14 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   const [registerLoading, setRegisterLoading] = useState(true);
   const [saveTarget, setSaveTarget] = useState<string | null>(documentPath ?? null);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [syncChoiceOpen, setSyncChoiceOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
   const [tableQuery, setTableQuery] = useState("");
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
   const [tableSort, setTableSort] = useState<ExcelSortState>(null);
+  const [rateUnit, setRateUnit] = useState<FailureRateUnit>("lambda");
   const [columnWidths, setColumnWidths] = useState(FMECA_COLUMN_WIDTHS);
   const hydratedPath = useRef<string | null>(null);
 
@@ -165,14 +389,21 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
       setRecord({
         ...next,
         options: { missionTime: Number(next.options?.missionTime) || DEFAULT_MISSION_TIME },
-        items: next.items.map(item => ({
-          ...item,
-          modes: item.modes.map(mode => ({
-            ...mode,
-            severity: normalizeSeverity(String(mode.severity)),
-            probability: normalizeFrequency(String(mode.probability)),
-          })),
-        })),
+        items: next.items.map(item => {
+          if (isUntouchedRegisterSeed(item)) {
+            const blank = blankItemRecord(item.assetId);
+            return { ...blank, id: item.id, assetId: item.assetId };
+          }
+          const quantity = Number(item.quantity);
+          const hasQuantity = typeof item.quantity === "number" && Number.isFinite(quantity) && quantity >= 0;
+          return {
+            ...item,
+            subsystem: item.subsystem ?? "",
+            quantity: hasQuantity ? quantity : undefined,
+            function: item.function ?? "",
+            modes: item.modes.map(mode => normalizeMode(mode)),
+          };
+        }),
       });
     };
 
@@ -183,10 +414,10 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
         apply(saved ?? defaultDocument());
         hydratedPath.current = "";
         setHydrated(true);
-        const response = await fetch("/api/save-locations?kind=fmeca", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { fmeca?: string | null } } : null;
-        const remembered = payload?.locations?.fmeca;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.fmeca;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isFmecaDocument(remote)) return;
         apply(remote);
@@ -228,37 +459,30 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
     return () => { active = false; window.removeEventListener(REGISTER_UPDATED_EVENT, refresh); };
   }, [documentPath]);
 
-  function mergeRegisterItems(current: FmecaDocument, assets: Asset[]): FmecaDocument {
-    const linked = new Map(current.items.filter(item => item.assetId).map(item => [item.assetId as string, item]));
-    const manual = current.items.filter(item => !item.assetId);
-    const fromRegister = assets.map(asset => {
-      const existing = linked.get(asset.id);
-      return existing ? { ...existing, reference: asset.tag, item: asset.description } : seedFromAsset(asset);
-    });
-    return { ...current, items: [...fromRegister, ...manual] };
+  function replaceWithRegister(current: FmecaDocument, assets: Asset[]): FmecaDocument {
+    return { ...current, items: assets.map((asset, index) => seedFromAsset(asset, index + 1)) };
   }
 
-  useEffect(() => {
-    if (!hydrated || registerLoading || !register.length) return;
-    setRecord(current => mergeRegisterItems(current, register));
-  }, [hydrated, register, registerLoading]);
+  function appendFromRegister(current: FmecaDocument, assets: Asset[]): FmecaDocument {
+    const startIndex = nextSyncedFmecaStart(current.items);
+    const appended = assets.map((asset, index) => seedFromAsset(asset, startIndex + index));
+    return { ...current, items: [...current.items, ...appended] };
+  }
 
   const [analysis, setAnalysis] = useState<FmecaAnalysis | null>(null);
+  const [riskMatrixOpen, setRiskMatrixOpen] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    setAnalysis(null);
-    void fetch("/api/calculate/fmeca", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      cache: "no-store",
-      body: JSON.stringify({ items: record.items, options: { mode: record.mode, missionTime: record.options.missionTime } }),
-    }).then(async response => {
-      if (!response.ok) throw new Error("FMECA analysis failed");
-      return response.json() as Promise<FmecaAnalysis>;
-    }).then(result => { if (active) setAnalysis(result); }).catch(() => { if (active) setNotice("Unable to calculate FMECA analysis."); });
-    return () => { active = false; };
-  }, [record.items, record.mode, record.options.missionTime]);
+    if (!hydrated || registerLoading) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setAnalysis(null);
+      void postCalculation<FmecaAnalysis>("/api/calculate/fmeca", { items: record.items, options: { mode: record.mode, missionTime: record.options.missionTime } }, controller.signal)
+        .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
+        .catch(() => { if (!controller.signal.aborted) setNotice("Unable to calculate FMECA analysis."); });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record.items, record.mode, record.options.missionTime, hydrated, registerLoading]);
 
   function snapshot(): FmecaDocument {
     return { ...record };
@@ -276,32 +500,36 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
     const rows: ExportRow[] = [];
     for (const result of analysis.items) {
       for (const mode of result.modes) {
+        if (isBlankFmecaMode(mode)) continue;
+        const rates = fmecaModeRates(result.item.quantity ?? 1, mode);
         const row: ExportRow = {
-          reference: result.item.reference,
-          item: result.item.item,
+          failureId: mode.failureId || "",
+          component: result.item.item,
+          partNumber: result.item.reference,
+          function: result.item.function || "—",
           failureMode: mode.failureMode,
           cause: mode.cause || "—",
           localEffect: mode.localEffect || "—",
-          nextEffect: mode.nextEffect || "—",
-          endEffect: mode.endEffect || "—",
+          trainServiceEffect: mode.nextEffect || "—",
+          trainSafetyEffect: mode.endEffect || "—",
+          componentRate: formatMetric(displayRateValue(rates.componentRate, rateUnit)),
+          totalRate: formatMetric(displayRateValue(rates.totalFailureRate, rateUnit)),
+          mtbf: formatMetric(rates.mtbf, 2),
+          failureModePercent: formatMetric(mode.alpha, 4),
+          failureModeRate: formatMetric(displayRateValue(rates.failureModeRate, rateUnit)),
           severity: `${mode.severity} — ${severityLabel(mode.severity)}`,
-          frequency: `${frequencyLabel(mode.probability)}`,
+          frequency: frequencyLabel(mode.probability),
           risk: riskLabel(mode.riskLevel),
+          serviceCategory: mode.serviceCategory || "—",
+          failurePrevention: mode.compensating || "—",
           detection: mode.detection || "—",
+          remarks: mode.remarks || "—",
         };
-        if (record.mode === "fmeca") {
-          row.beta = mode.beta.toFixed(2);
-          row.alpha = mode.alpha.toFixed(3);
-          row.lambdaP = mode.lambdaP.toExponential(3);
-          row.time = String(mode.time);
-          row.cm = formatCriticality(mode.cm);
-          row.cr = formatCriticality(result.cr[mode.severity]);
-        }
         rows.push(row);
       }
     }
     onReportChange?.(rows);
-  }, [analysis, record.mode, onReportChange]);
+  }, [analysis, onReportChange, rateUnit]);
 
   useEffect(() => {
     onModeChange?.(record.mode);
@@ -316,7 +544,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   }
 
   function addItem() {
-    setRecord(current => ({ ...current, items: [...current.items, newManualItem()] }));
+    setRecord(current => ({ ...current, items: [...current.items, blankItemRecord()] }));
   }
 
   function removeItem(id: string) {
@@ -326,7 +554,7 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   function addMode(itemId: string) {
     setRecord(current => ({
       ...current,
-      items: current.items.map(item => item.id === itemId ? { ...item, modes: [...item.modes, defaultFmecaMode(item.modes.length + 1)] } : item),
+      items: current.items.map(item => item.id === itemId ? { ...item, modes: [...item.modes, blankModeRecord()] } : item),
     }));
   }
 
@@ -346,18 +574,29 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
     }));
   }
 
-  function importRegister() {
-    if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
-    if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
-    setRecord(current => mergeRegisterItems(current, register));
-    setNotice(`Imported ${register.length} item${register.length === 1 ? "" : "s"} from the Data Register.`);
-  }
-
   function syncRegister() {
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
-    setRecord(current => mergeRegisterItems(current, register));
-    setNotice(`Synced with the Data Register — ${register.length} item${register.length === 1 ? "" : "s"}.`);
+    if (hasWorksheetData(record.items)) {
+      setSyncChoiceOpen(true);
+      return;
+    }
+    setRecord(current => replaceWithRegister(current, register));
+    setNotice(`Synced ${register.length} item${register.length === 1 ? "" : "s"} from the Data Register (FMECA-001 to FMECA-${String(register.length).padStart(3, "0")}).`);
+  }
+
+  function applySyncReplace() {
+    setRecord(current => replaceWithRegister(current, register));
+    setSyncChoiceOpen(false);
+    setNotice(`Replaced existing rows and synced ${register.length} item${register.length === 1 ? "" : "s"} from the Data Register (FMECA-001 to FMECA-${String(register.length).padStart(3, "0")}).`);
+  }
+
+  function applySyncAppend() {
+    const startIndex = nextSyncedFmecaStart(record.items);
+    const endIndex = startIndex + register.length - 1;
+    setRecord(current => appendFromRegister(current, register));
+    setSyncChoiceOpen(false);
+    setNotice(`Added ${register.length} synced item${register.length === 1 ? "" : "s"} after existing rows (${formatFmecaId(startIndex)} to ${formatFmecaId(endIndex)}).`);
   }
 
   async function saveNow() {
@@ -384,78 +623,137 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
   if (!analysis) return <section className="fmeca-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
   const saveName = saveTarget?.split("/").pop() || "Untitled FMECA";
   const quantitative = record.mode === "fmeca";
-  /** Mode criticality from the worksheet cells, shown in both views. */
-  function modeCm(mode: FmecaModeRecord) {
-    const clamp = (value: number) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
-    const mission = record.options.missionTime;
-    const fallbackTime = Number.isFinite(mission) && mission > 0 ? mission : 1;
-    const time = Number.isFinite(mode.time) && mode.time > 0 ? mode.time : fallbackTime;
-    const lambdaP = Number.isFinite(mode.lambdaP) && mode.lambdaP >= 0 ? mode.lambdaP : 0;
-    return clamp(mode.beta) * clamp(mode.alpha) * lambdaP * 1e-6 * time;
+  const columnByKey = new Map(FMECA_COLUMNS.map(column => [column.key, column]));
+  const itemFilters = FMECA_COLUMNS.filter(column => column.scope === "item" && columnFilters[column.key]);
+  const modeFilters = FMECA_COLUMNS.filter(column => column.scope === "mode" && columnFilters[column.key]);
+  function itemMatchesFilters(item: FmecaItemRecord) {
+    return itemFilters.every(column => excelFilterMatches(columnFilters[column.key] ?? "", column.itemValue?.(item) ?? ""));
   }
-  function fmecaModeValue(mode: FmecaModeRecord, key: string): string | number {
-    switch (key) {
-      case "severity": return FMECA_SEVERITIES.find(item => item.value === mode.severity)?.label ?? String(mode.severity);
-      case "probability": return FMECA_FREQUENCIES.find(item => item.value === mode.probability)?.label ?? String(mode.probability);
-      case "cm": return formatCriticality(modeCm(mode));
-      default: return String((mode as unknown as Record<string, unknown>)[key] ?? "");
-    }
-  }
-  const hasModeFilters = FMECA_MODE_KEYS.some(key => columnFilters[key]);
-  function modeMatches(mode: FmecaModeRecord) {
-    return FMECA_MODE_KEYS.every(key => excelFilterMatches(columnFilters[key] ?? "", fmecaModeValue(mode, key)));
+  function modeMatchesFilters(item: FmecaItemRecord, mode: FmecaModeResult) {
+    return modeFilters.every(column => excelFilterMatches(columnFilters[column.key] ?? "", column.modeValue?.(item, mode, rateUnit) ?? ""));
   }
   /** Filters the modes of one item and, when a mode column is being sorted,
    *  orders the surviving modes by that column. */
-  function visibleModes(result: (typeof visibleResults)[number]) {
-    const matched = result.modes.filter(modeMatches);
-    const sortsModes = FMECA_MODE_KEYS.includes((tableSort?.key ?? "") as (typeof FMECA_MODE_KEYS)[number]);
-    return sortsModes ? sortRowsBy(matched, tableSort, fmecaModeValue) : matched;
+  function visibleModes(result: FmecaItemResult) {
+    const matched = result.modes.filter(mode => modeMatchesFilters(result.item, mode));
+    const sortColumn = tableSort ? columnByKey.get(tableSort.key) : undefined;
+    return sortColumn?.scope === "mode"
+      ? sortRowsBy(matched, tableSort, (mode, key) => columnByKey.get(key)?.modeValue?.(result.item, mode, rateUnit) ?? "")
+      : matched;
   }
-  const visibleResults = analysis.items.filter(result =>
-    `${result.item.reference} ${result.item.item} ${result.item.function}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
-    excelFilterMatches(columnFilters.item ?? "", result.item.reference) &&
-    (!hasModeFilters || result.modes.some(modeMatches)),
-  );
-  const sortedResults = sortRowsBy(visibleResults, tableSort, (result, key) => {
-    if (key === "item") return result.item.reference;
-    const mode = visibleModes(result)[0] ?? result.modes[0];
-    return mode ? fmecaModeValue(mode, key) : "";
+  const visibleResults = analysis.items.filter(result => {
+    const searchText = `${result.item.subsystem} ${result.item.reference} ${result.item.item} ${result.item.function}`.toLowerCase();
+    return searchText.includes(tableQuery.toLowerCase()) &&
+      itemMatchesFilters(result.item) &&
+      (!modeFilters.length || result.modes.some(mode => modeMatchesFilters(result.item, mode)));
   });
-  const columnHeaders = ["Description / P/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive / recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood (β)", "Mode rate share (α)", "Base failure rate λ (FPMH)", "Operating time (h)", "Mode criticality", ""];
-  function fmecaHeaderFilter(index: number, header: string) {
-    if (!header) return null;
-    if (index === 0) {
-      return (
-        <ExcelColumnFilter
-          label={header}
-          values={record.items.map(item => item.reference)}
-          value={columnFilters.item ?? ""}
-          onChange={value => setColumnFilters(current => ({ ...current, item: value }))}
-          onSort={direction => setTableSort({ key: "item", direction })}
-        />
-      );
+  const sortedResults = sortRowsBy(visibleResults, tableSort, (result, key) => {
+    const column = columnByKey.get(key);
+    if (!column) return "";
+    if (column.scope === "item") return column.itemValue?.(result.item) ?? "";
+    const mode = visibleModes(result)[0] ?? result.modes[0];
+    return mode ? column.modeValue?.(result.item, mode, rateUnit) ?? "" : "";
+  });
+  function columnFilterValues(column: FmecaColumn) {
+    if (column.scope === "item") return record.items.map(item => column.itemValue?.(item));
+    return record.items.flatMap(item => item.modes.map(mode => column.modeValue?.(item, mode, rateUnit)));
+  }
+  function columnHeaderLabel(column: FmecaColumn): string {
+    if (column.key === "componentRate") return rateUnit === "lambda" ? "Failure rate (λ)" : "Failure rate (FPMH)";
+    if (column.key === "totalRate") return rateUnit === "lambda" ? "Total Failure Rate [λ × Qty]" : "Total Failure Rate [FPMH × Qty]";
+    return column.label;
+  }
+  function renderModeCell(key: string, item: FmecaItemRecord, mode: FmecaWorksheetMode) {
+    const rates = fmecaModeRates(item.quantity ?? 1, mode);
+    const riskLevel = mode.riskLevel ?? en50126RiskLevel(normalizeSeverity(mode.severity), normalizeFrequency(mode.probability));
+    const blank = isBlankFmecaMode(mode);
+    switch (key) {
+      case "failureId":
+        return <input className="fmeca-row-number" value={mode.failureId ?? ""} placeholder="Enter ID" onChange={event => updateMode(item.id, mode.id, { failureId: event.target.value })} aria-label="FMECA ID"/>;
+      case "component":
+        return <input className="fmeca-item-name" value={item.item} onChange={event => updateItem(item.id, { item: event.target.value })} aria-label="Component/LRU"/>;
+      case "partNumber":
+        return <input className="fmeca-ref" value={item.reference} onChange={event => updateItem(item.id, { reference: event.target.value })} aria-label="Part Number"/>;
+      case "function":
+        return <input value={item.function ?? ""} onChange={event => updateItem(item.id, { function: event.target.value })} aria-label="Function"/>;
+      case "failureMode":
+        return <input value={mode.failureMode} onChange={event => updateMode(item.id, mode.id, { failureMode: event.target.value })} aria-label="Failure Mode"/>;
+      case "cause":
+        return <input value={mode.cause} onChange={event => updateMode(item.id, mode.id, { cause: event.target.value })} aria-label="Failure Cause"/>;
+      case "localEffect":
+        return <input value={mode.localEffect} onChange={event => updateMode(item.id, mode.id, { localEffect: event.target.value })} aria-label="Failure Effect — Local"/>;
+      case "trainServiceEffect":
+        return <input value={mode.nextEffect} onChange={event => updateMode(item.id, mode.id, { nextEffect: event.target.value })} aria-label="Failure Effect — Train - Service"/>;
+      case "trainSafetyEffect":
+        return <input value={mode.endEffect} onChange={event => updateMode(item.id, mode.id, { endEffect: event.target.value })} aria-label="Failure Effect — Train Safety"/>;
+      case "componentRate":
+        return (
+          <input
+            type="number"
+            min="0"
+            step="any"
+            value={blank ? "" : formatEditableNumber(displayRateValue(mode.lambdaP, rateUnit))}
+            onChange={event => {
+              const raw = event.target.value;
+              const numeric = raw === "" ? 0 : Math.max(0, Number(raw) || 0);
+              const nextLambdaP = rateUnit === "lambda" ? numeric * 1e6 : numeric;
+              updateMode(item.id, mode.id, { lambdaP: nextLambdaP });
+            }}
+            aria-label={rateUnit === "lambda" ? "Failure rate (λ)" : "Failure rate (FPMH)"}
+          />
+        );
+      case "totalRate":
+        return blank ? "" : formatMetric(displayRateValue(rates.totalFailureRate, rateUnit));
+      case "mtbf":
+        return blank ? "" : formatMetric(rates.mtbf, 2);
+      case "failureModePercent":
+        return (
+          <input
+            type="number"
+            min="0"
+            max="1"
+            step="0.01"
+            value={blank ? "" : (mode.alpha > 0 ? mode.alpha : "")}
+            onChange={event => updateMode(item.id, mode.id, { alpha: Math.min(1, Math.max(0, Number(event.target.value) || 0)) })}
+            aria-label="Failure mode ratio"
+          />
+        );
+      case "failureModeRate":
+        return blank ? "" : formatMetric(displayRateValue(rates.failureModeRate, rateUnit));
+      case "severity":
+        return (
+          <select className={blank ? undefined : `sev-select sev-${mode.severity}`} value={blank ? "" : mode.severity} onChange={event => updateMode(item.id, mode.id, { severity: event.target.value as FmecaSeverity })} aria-label="Safety Severity">
+            {blank && <option value="">—</option>}
+            {FMECA_SEVERITIES.map(severity => <option key={severity.value} value={severity.value}>{severity.label}</option>)}
+          </select>
+        );
+      case "frequency":
+        return (
+          <select value={blank ? "" : mode.probability} onChange={event => updateMode(item.id, mode.id, { probability: event.target.value as FmecaFrequency })} aria-label="Frequency">
+            {blank && <option value="">—</option>}
+            {FMECA_FREQUENCIES.map(frequency => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}
+          </select>
+        );
+      case "riskBeforeMitigation":
+        return blank ? null : <span className={`fmeca-worst risk-${riskLevel}`}>{riskLabel(riskLevel)}</span>;
+      case "riskAfterMitigation":
+        return blank ? null : <span className={`fmeca-worst risk-${riskLevel}`}>{riskLabel(riskLevel)}</span>;
+      case "serviceCategory":
+        return <input value={mode.serviceCategory ?? ""} onChange={event => updateMode(item.id, mode.id, { serviceCategory: event.target.value })} aria-label="Reliability Classification"/>;
+      case "failurePrevention":
+        return <input value={mode.compensating} onChange={event => updateMode(item.id, mode.id, { compensating: event.target.value })} aria-label="Preventive or Mitigation measures"/>;
+      case "detection":
+        return <input value={mode.detection} onChange={event => updateMode(item.id, mode.id, { detection: event.target.value })} aria-label="Failure Detection Methods"/>;
+      case "remarks":
+        return <input value={mode.remarks ?? ""} onChange={event => updateMode(item.id, mode.id, { remarks: event.target.value })} aria-label="Remarks"/>;
+      default:
+        return null;
     }
-    const key = FMECA_MODE_KEYS[index - 1];
-    if (!key) return header;
-    return (
-      <ExcelColumnFilter
-        label={header}
-        values={record.items.flatMap(item => item.modes.map(mode => fmecaModeValue(mode, key)))}
-        value={columnFilters[key] ?? ""}
-        numeric={["beta", "alpha", "lambdaP", "time", "cm"].includes(key)}
-        onChange={value => setColumnFilters(current => ({ ...current, [key]: value }))}
-        onSort={direction => setTableSort({ key, direction })}
-      />
-    );
   }
   const visibleColumnWidths = columnWidths;
   const resizeColumn = (visibleIndex: number, width: number) => {
     setColumnWidths(current => current.map((value, index) => index === visibleIndex ? width : value));
   };
-  const modeCount = record.items.reduce((sum, item) => sum + item.modes.length, 0);
-  const criticalModes = analysis.criticalItems.length;
-  const worstRisk = analysis.worstRisk;
 
   return (
     <section className="fmeca-workbench">
@@ -472,9 +770,13 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
           <input type="number" min="0.001" step="0.1" value={record.options.missionTime} onChange={event => updateOptions({ missionTime: Math.max(0.001, Number(event.target.value) || DEFAULT_MISSION_TIME) })}/>
         </label>
 
+        <button type="button" className="fmeca-button" onClick={syncRegister} disabled={registerLoading} title={registerSource}><Icons.link/><span>Sync register</span></button>
+
         <span className="fmeca-toolbar-spacer"/>
 
-        <button type="button" className="fmeca-button" onClick={syncRegister} disabled={registerLoading} title={registerSource}><Icons.link/><span>Sync register</span></button>
+        {/* Risk Matrix button - opens dialog instead of showing table inline, prevents page refresh */}
+        <button type="button" className="fmeca-button primary" onClick={() => setRiskMatrixOpen(true)} title="Open Risk Matrix"><Icons.matrix/><span>Risk Matrix</span></button>
+
         <button type="button" className="fmeca-button" onClick={() => void saveNow()} disabled={saving}><Icons.save/><span>{saving ? "Saving…" : "Save"}</span></button>
         <button type="button" className="fmeca-button primary" onClick={() => setSaveOpen(true)}><Icons.download/><span>Save as</span></button>
       </header>
@@ -483,47 +785,10 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
 
       <div className="fmeca-layout">
         <div className="fmeca-main">
-          <section className="fmeca-summary">
-            <article className="fmeca-result-card primary">
-              <span>Items</span>
-              <strong>{record.items.length}</strong>
-              <small>from the Data Register</small>
-            </article>
-            <article className="fmeca-result-card">
-              <span>Failure modes</span>
-              <strong>{modeCount}</strong>
-              <small>recorded lines</small>
-            </article>
-            <article className={`fmeca-result-card ${criticalModes ? "critical" : ""}`}>
-              <span>Intolerable / Undesirable</span>
-              <strong>{criticalModes}</strong>
-              <small>EN 50126 risk</small>
-            </article>
-            <article className={`fmeca-result-card risk-${worstRisk ?? "negligible"}`}>
-              <span>Worst risk</span>
-              <strong>{worstRisk ? riskLabel(worstRisk) : "—"}</strong>
-              <small>EN 50126-1 Annex C</small>
-            </article>
-            {quantitative ? (
-              <article className="fmeca-result-card primary">
-                <span>Σ Cr</span>
-                <strong>{formatCriticality(analysis.totalCr)}</strong>
-                <small>criticality index</small>
-              </article>
-            ) : (
-              <article className="fmeca-result-card">
-                <span>Analysis</span>
-                <strong>FMEA</strong>
-                <small>qualitative</small>
-              </article>
-            )}
-          </section>
-
           <div className="fmeca-toolrow">
-            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Reference or item"/></label>
-            <button type="button" className="fmeca-button" onClick={importRegister} disabled={registerLoading}><Icons.table/><span>Import register</span></button>
+            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Component/LRU, part number or function"/></label>
             <button type="button" className="fmeca-button" onClick={addItem}><Icons.plus/><span>Add item</span></button>
-            <span className="fmeca-toolrow-note">{quantitative ? "FMECA uses β, α, λp and t to compute Cm and Cr; risk tiers follow EN 50126." : "FMEA uses the same full FMECA worksheet row, including β, α, λp, t, Cm and Cr; risk tiers follow EN 50126."}</span>
+            <span className="fmeca-toolrow-note">Failure rate defaults to λ. Click the λ / FPMH badge in the column header to switch units.</span>
           </div>
 
           <div className="fmeca-sheet-scroll">
@@ -531,165 +796,447 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
               <colgroup>
                 {visibleColumnWidths.map((width, index) => <col key={`fmeca-col-${index}`} style={{ width }}/>) }
               </colgroup>
-              <thead>
-                <tr>
-                  {columnHeaders.map((header, index) => <ResizableHeader
-                    key={`fmeca-heading-${index}`}
-                    index={index}
-                    width={visibleColumnWidths[index]}
+              <thead className="fmeca-sheet-head">
+                <tr className="fmeca-header-groups">
+                  {FMECA_HEADER_GROUPS.map(entry => entry.kind === "group" ? (
+                    <th
+                      key={`fmeca-group-${entry.group}`}
+                      colSpan={entry.span}
+                      scope="colgroup"
+                      className={`fmeca-group-head fmeca-group-${entry.group}`}
+                    >
+                      {FMECA_GROUP_LABELS[entry.group]}
+                    </th>
+                  ) : (
+                    <ResizableHeader
+                      key={`fmeca-heading-${entry.column.key}`}
+                      index={entry.index}
+                      width={visibleColumnWidths[entry.index]}
+                      rowSpan={2}
+                      onResize={resizeColumn}
+                      className={fmecaHeaderClass(entry.column, entry.index)}
+                      ariaLabel={columnHeaderLabel(entry.column)}
+                    >
+                      <ExcelColumnFilter
+                        label={columnHeaderLabel(entry.column)}
+                        display={entry.column.key === "componentRate" ? (
+                          <span className="fmeca-rate-head">
+                            <span>Failure rate</span>
+                            <button
+                              type="button"
+                              className="fmeca-rate-unit-toggle"
+                              onClick={event => {
+                                event.stopPropagation();
+                                setRateUnit(current => current === "lambda" ? "fpmh" : "lambda");
+                              }}
+                              title="Click to switch between λ and FPMH"
+                            >
+                              {rateUnit === "lambda" ? "λ" : "FPMH"}
+                            </button>
+                          </span>
+                        ) : undefined}
+                        values={columnFilterValues(entry.column)}
+                        value={columnFilters[entry.column.key] ?? ""}
+                        onChange={value => setColumnFilters(current => ({ ...current, [entry.column.key]: value }))}
+                        onSort={direction => setTableSort({ key: entry.column.key, direction })}
+                        numeric={entry.column.numeric}
+                      />
+                    </ResizableHeader>
+                  ))}
+                  <ResizableHeader
+                    key="fmeca-heading-actions"
+                    index={FMECA_COLUMNS.length}
+                    width={visibleColumnWidths[FMECA_COLUMNS.length]}
+                    rowSpan={2}
                     onResize={resizeColumn}
-                    className={index === 0 ? "sticky-col" : undefined}
-                    ariaLabel={header || "Remove"}
-                  >{fmecaHeaderFilter(index, header)}</ResizableHeader>)}
+                    ariaLabel="Remove"
+                  />
+                </tr>
+                <tr className="fmeca-header-sub">
+                  {FMECA_COLUMNS.map((column, index) => column.group ? (
+                    <ResizableHeader
+                      key={`fmeca-subheading-${column.key}`}
+                      index={index}
+                      width={visibleColumnWidths[index]}
+                      onResize={resizeColumn}
+                      className={fmecaHeaderClass(column, index)}
+                      ariaLabel={column.label}
+                    >
+                      <ExcelColumnFilter
+                        label={column.label}
+                        display={
+                          <span className="fmeca-col-title">
+                            <span className="fmeca-col-name">{column.heading ?? column.label}</span>
+                          </span>
+                        }
+                        values={columnFilterValues(column)}
+                        value={columnFilters[column.key] ?? ""}
+                        onChange={value => setColumnFilters(current => ({ ...current, [column.key]: value }))}
+                        onSort={direction => setTableSort({ key: column.key, direction })}
+                        numeric={column.numeric}
+                      />
+                    </ResizableHeader>
+                  ) : null)}
+                  {/* Risk before mitigation column header */}
+                  <ResizableHeader
+                    key="fmeca-heading-risk-before"
+                    index={FMECA_COLUMNS.length - 3}
+                    width={visibleColumnWidths[FMECA_COLUMNS.length - 3]}
+                    rowSpan={2}
+                    onResize={resizeColumn}
+                    className={fmecaHeaderClass(FMECA_COLUMNS[FMECA_COLUMNS.length - 3], FMECA_COLUMNS.length - 3)}
+                    ariaLabel="Risk Before Mitigation"
+                  >
+                    <span className="fmeca-col-title">
+                      <span className="fmeca-col-name">Risk Before Mitigation</span>
+                    </span>
+                  </ResizableHeader>
+                  {/* Risk after mitigation column header */}
+                  <ResizableHeader
+                    key="fmeca-heading-risk-after"
+                    index={FMECA_COLUMNS.length - 2}
+                    width={visibleColumnWidths[FMECA_COLUMNS.length - 2]}
+                    rowSpan={2}
+                    onResize={resizeColumn}
+                    className={fmecaHeaderClass(FMECA_COLUMNS[FMECA_COLUMNS.length - 2], FMECA_COLUMNS.length - 2)}
+                    ariaLabel="Risk After Mitigation"
+                  >
+                    <span className="fmeca-col-title">
+                      <span className="fmeca-col-name">Risk After Mitigation</span>
+                    </span>
+                  </ResizableHeader>
                 </tr>
               </thead>
               <tbody>
-                {sortedResults.map((result, index) => (
-                  <Fragment key={`fmeca-item-${index}-${result.item.id}`}>
-                    <tr className="fmeca-item-row fmeca-item-context" key={`fmeca-item-row-${index}`}>
-                      <td className="sticky-col">
-                        <input className="fmeca-ref" value={result.item.reference} onChange={event => updateItem(result.item.id, { reference: event.target.value })} aria-label="Item reference"/>
-                        <input className="fmeca-item-name" value={result.item.item} onChange={event => updateItem(result.item.id, { item: event.target.value })} aria-label="Item name"/>
-                      </td>
-                      <td colSpan={16} className="fmeca-item-meta">
-                        <span>Function <input value={result.item.function} onChange={event => updateItem(result.item.id, { function: event.target.value })} placeholder="Describe the item function"/></span>
-                        <span className={`fmeca-worst sev-${result.worstSeverity}`}>Worst: {result.worstSeverity} — {severityLabel(result.worstSeverity)}</span>
-                        <span className={`fmeca-worst risk-${result.worstRisk}`}>Risk: {riskLabel(result.worstRisk)}</span>
-                        <span className="fmeca-cr">Σα = {result.alphaSum.toFixed(3)} Σ Cr = {formatCriticality(result.totalCr)}</span>
-                        <span className="fmeca-item-actions">
-                          <button type="button" onClick={() => addMode(result.item.id)} title="Add failure mode"><Icons.plus/></button>
-                          <button type="button" onClick={() => removeItem(result.item.id)} title="Remove item"><Icons.trash/></button>
-                        </span>
-                      </td>
-                    </tr>
-                    {visibleModes(result).map(mode => (
-                      <tr key={`fmeca-mode-${index}-${mode.id}`} className={`fmeca-mode-row sev-${mode.severity}`}>
-                        <td className="sticky-col fmeca-mode-cell" title={`${result.item.item}${result.item.function ? ` — ${result.item.function}` : ""}`}><span className="fmeca-mode-tag">{result.item.reference} · {mode.id}</span></td>
-                        <td><input value={mode.failureMode} onChange={event => updateMode(result.item.id, mode.id, { failureMode: event.target.value })} aria-label="Failure mode"/></td>
-                        <td><input value={mode.cause} onChange={event => updateMode(result.item.id, mode.id, { cause: event.target.value })} aria-label="Cause"/></td>
-                        <td><input value={mode.missionPhase} onChange={event => updateMode(result.item.id, mode.id, { missionPhase: event.target.value })} aria-label="Mission phase"/></td>
-                        <td><input value={mode.localEffect} onChange={event => updateMode(result.item.id, mode.id, { localEffect: event.target.value })} aria-label="Local effect"/></td>
-                        <td><input value={mode.nextEffect} onChange={event => updateMode(result.item.id, mode.id, { nextEffect: event.target.value })} aria-label="Next-higher effect"/></td>
-                        <td><input value={mode.endEffect} onChange={event => updateMode(result.item.id, mode.id, { endEffect: event.target.value })} aria-label="End effect"/></td>
-                        <td><input value={mode.detection} onChange={event => updateMode(result.item.id, mode.id, { detection: event.target.value })} aria-label="Detection method"/></td>
-                        <td><input value={mode.compensating} onChange={event => updateMode(result.item.id, mode.id, { compensating: event.target.value })} aria-label="Compensating provision"/></td>
-                        <td>
-                          <select className={`sev-select sev-${mode.severity}`} value={mode.severity} onChange={event => updateMode(result.item.id, mode.id, { severity: event.target.value as FmecaSeverity })} aria-label="EN 50126 severity">
-                            {FMECA_SEVERITIES.map(severity => <option key={severity.value} value={severity.value}>{severity.label}</option>)}
-                          </select>
-                        </td>
-                        <td>
-                          <select value={mode.probability} onChange={event => updateMode(result.item.id, mode.id, { probability: event.target.value as FmecaFrequency })} aria-label="EN 50126 frequency">
-                            {FMECA_FREQUENCIES.map(frequency => <option key={frequency.value} value={frequency.value}>{frequency.label}</option>)}
-                          </select>
-                        </td>
-                        <td><input type="number" min="0" max="1" step="0.01" value={mode.beta} onChange={event => updateMode(result.item.id, mode.id, { beta: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Beta"/></td>
-                        <td><input type="number" min="0" max="1" step="0.001" value={mode.alpha} onChange={event => updateMode(result.item.id, mode.id, { alpha: Math.max(0, Math.min(1, Number(event.target.value))) })} aria-label="Alpha"/></td>
-                        <td><input type="number" min="0" step="any" value={mode.lambdaP} onChange={event => updateMode(result.item.id, mode.id, { lambdaP: Math.max(0, Number(event.target.value)) })} aria-label="Part failure rate"/></td>
-                        <td><input type="number" min="0" step="any" value={mode.time} onChange={event => updateMode(result.item.id, mode.id, { time: Math.max(0, Number(event.target.value)) })} aria-label="Operating time"/></td>
-                        <td className="fmeca-computed">{formatCriticality(modeCm(mode))}</td>
-                        <td><button type="button" className="fmeca-row-delete" onClick={() => removeMode(result.item.id, mode.id)} aria-label={`Remove ${mode.failureMode}`}><Icons.trash/></button></td>
-                      </tr>
-                    ))}
-                    {!visibleModes(result).length && (
-                      <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={17}>{result.modes.length ? "No failure modes match these filters." : "No failure modes. Add one to continue the analysis."}</td></tr>
-                    )}
-                  </Fragment>
-                ))}
+                {sortedResults.map((result, index) => {
+                  const modes = visibleModes(result);
+                  return (
+                    <Fragment key={`fmeca-item-${index}-${result.item.id}`}>
+                      {modes.map(mode => {
+                        const blank = isBlankFmecaMode(mode);
+                        const lastMode = result.item.modes.length <= 1;
+                        return (
+                          <tr key={`fmeca-mode-${index}-${mode.id}`} className={`fmeca-mode-row ${blank ? "fmeca-blank-row" : `sev-${mode.severity}`}`}>
+                            {FMECA_COLUMNS.map(column => (
+                              <td
+                                key={column.key}
+                                className={[
+                                  column.key === "failureId" ? "sticky-col fmeca-mode-cell" : "",
+                                  column.tone ? `fmeca-tone-${column.tone}` : "",
+                                  COMPUTED_COLUMN_KEYS.has(column.key) ? "fmeca-computed" : "",
+                                  RISK_COLUMN_KEYS.has(column.key) ? "fmeca-cell-risk" : "",
+                                ].filter(Boolean).join(" ") || undefined}
+                              >
+                                {renderModeCell(column.key, result.item, mode)}
+                              </td>
+                            ))}
+                            <td className="fmeca-row-actions">
+                              <button type="button" className="fmeca-row-add" onClick={() => addMode(result.item.id)} title="Add failure mode" aria-label="Add failure mode"><Icons.plus/></button>
+                              <button type="button" className="fmeca-row-delete" onClick={() => lastMode ? removeItem(result.item.id) : removeMode(result.item.id, mode.id)} title={lastMode ? "Remove item" : "Remove failure mode"} aria-label={lastMode ? "Remove item" : `Remove ${mode.failureMode || "failure mode"}`}><Icons.trash/></button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {!modes.length && (
+                        <tr key={`fmeca-empty-${index}`} className="fmeca-empty-row"><td colSpan={FMECA_TOTAL_COLUMNS}>{result.modes.length ? "No failure modes match these filters." : "No failure modes. Add one to continue the analysis."}</td></tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
                 {!sortedResults.length && (
-                  <tr><td colSpan={17} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Import the Data Register or add an item."}</td></tr>
+                  <tr><td colSpan={FMECA_TOTAL_COLUMNS} className="fmeca-table-empty">{record.items.length ? "No items match these filters." : "No items yet. Click Sync register or Add item to start."}</td></tr>
                 )}
               </tbody>
             </table>
           </div>
         </div>
+      </div>
 
-        <aside className="fmeca-side">
-          <section className="fmeca-card">
-            <h3>EN 50126 risk matrix</h3>
-            <p className="fmeca-card-note">Safety severity S1–S5 against frequency class. Counts show recorded modes; the cell colour is the EN 50126-1 Annex C risk tier.</p>
+      {syncChoiceOpen && (
+        <div className="app-dialog-backdrop reveal-mask" onPointerDown={event => { if (event.target === event.currentTarget) setSyncChoiceOpen(false); }}>
+          <section
+            className="app-dialog expand-anchor fmeca-sync-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fmeca-sync-dialog-title"
+            aria-describedby="fmeca-sync-dialog-message"
+          >
+            <header>
+              <span className="app-dialog-kicker">Sync register</span>
+              <h2 id="fmeca-sync-dialog-title">Existing data found in FMECA table</h2>
+              <p id="fmeca-sync-dialog-message">
+                This worksheet already contains entered data. Choose how to sync {register.length} item{register.length === 1 ? "" : "s"} from the Data Register:
+              </p>
+            </header>
+            <div className="fmeca-sync-options">
+              <button type="button" className="fmeca-sync-option danger" onClick={applySyncReplace}>
+                <strong>1. Remove current data and sync all</strong>
+                <span>Clears the current worksheet rows and replaces them with all Data Register items (FMECA-001 to FMECA-{String(register.length).padStart(3, "0")}).</span>
+              </button>
+              <button type="button" className="fmeca-sync-option" onClick={applySyncAppend}>
+                <strong>2. Add synced data after available data</strong>
+                <span>Keeps your manually entered rows and appends the Data Register items below them ({formatFmecaId(nextSyncedFmecaStart(record.items))} to {formatFmecaId(nextSyncedFmecaStart(record.items) + register.length - 1)}).</span>
+              </button>
+            </div>
+            <footer className="app-dialog-actions standalone">
+              <button type="button" className="app-dialog-cancel" onClick={() => setSyncChoiceOpen(false)}>Cancel</button>
+            </footer>
+          </section>
+        </div>
+      )}
+    
+      {/* Risk Matrix dialog - opens as modal, prevents page refresh on selection */}
+      {riskMatrixOpen && (
+        <div className="app-dialog-backdrop reveal-mask" onPointerDown={event => { if (event.target === event.currentTarget) setRiskMatrixOpen(false); }}>
+          <section
+            className="app-dialog expand-anchor fmeca-risk-matrix-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fmeca-risk-matrix-dialog-title"
+          >
+            <header>
+              <span className="app-dialog-kicker">Risk Matrix</span>
+              <h2 id="fmeca-risk-matrix-dialog-title">EN 50126 Risk Assessment Matrix</h2>
+            </header>
             <div className="fmeca-matrix-wrap">
               <table className="fmeca-matrix">
+                <colgroup>
+                  <col style={{ width: "30%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "20%" }} />
+                  <col style={{ width: "10%" }} />
+                </colgroup>
                 <thead>
-                  <tr><th>Sev</th>{FMECA_FREQUENCIES.map(frequency => <th key={frequency.value} title={`${frequency.label} - ${frequency.range}`} aria-label={frequency.label}>{FREQUENCY_ABBREVIATIONS[frequency.short] ?? frequency.short}</th>)}</tr>
+                  <tr>
+                    <th>Safety Severity</th>
+                    <th>Frequency</th>
+                    <th>Risk Level</th>
+                    <th>Description</th>
+                    <th>Action</th>
+                  </tr>
                 </thead>
                 <tbody>
-                  {FMECA_SEVERITIES.map(severity => (
-                    <tr key={severity.value} className={`sev-${severity.value}`}>
-                      <th title={severity.description}>{severity.value}</th>
-                      {FMECA_FREQUENCIES.map(frequency => {
-                        const level = en50126RiskLevel(severity.value, frequency.value);
-                        const count = analysis.matrix[severity.value][frequency.value];
-                        return <td key={frequency.value} className={`risk-${level} ${count > 0 ? "filled" : ""}`} title={`${severity.label} — ${frequency.label} — ${riskLabel(level)}`}>{count || ""}</td>;
-                      })}
-                    </tr>
-                  ))}
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Frequent</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Probable</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Occasional</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Remote</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Improbable</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S1">
+                    <td>S1 — Catastrophic</td>
+                    <td>Highly improbable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Frequent</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Probable</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Occasional</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Remote</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Improbable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S2">
+                    <td>S2 — Critical</td>
+                    <td>Highly improbable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Frequent</td>
+                    <td>Intolerable</td>
+                    <td>Immediate elimination required</td>
+                    <td>Eliminate hazard</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Probable</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Occasional</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Remote</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Improbable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S3">
+                    <td>S3 — Severe</td>
+                    <td>Highly improbable</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Frequent</td>
+                    <td>Undesirable</td>
+                    <td>Reduce where practicable</td>
+                    <td>Risk reduction</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Probable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Occasional</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Remote</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Improbable</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S4">
+                    <td>S4 — Minor</td>
+                    <td>Highly improbable</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Frequent</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Probable</td>
+                    <td>Tolerable</td>
+                    <td>Monitor and review</td>
+                    <td>ALARP</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Occasional</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Remote</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Improbable</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
+                  <tr className="sev-S5">
+                    <td>S5 — Negligible</td>
+                    <td>Highly improbable</td>
+                    <td>Negligible</td>
+                    <td>No further action</td>
+                    <td>Routine monitoring</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
-            <ul className="fmeca-risk-legend">
-              {EN50126_RISK_LEVELS.map(level => <li key={level.value} className={`risk-${level.value}`} title={level.description}><i/>{level.label}</li>)}
-            </ul>
+            <footer className="app-dialog-actions standalone">
+              <button type="button" className="app-dialog-cancel" onClick={() => setRiskMatrixOpen(false)}>Close</button>
+            </footer>
           </section>
-
-          <section className="fmeca-card">
-            <h3>Risk distribution</h3>
-            <table className="fmeca-mini-table">
-              <thead><tr><th>EN 50126 tier</th><th>Modes</th></tr></thead>
-              <tbody>
-                {EN50126_RISK_LEVELS.map(level => (
-                  <tr key={level.value} className={`risk-${level.value}`}><td>{level.label}</td><td>{analysis.riskCounts[level.value]}</td></tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="fmeca-card-note">Intolerable and Undesirable modes need reduction or a recorded, justified acceptance.</p>
-          </section>
-
-          <section className="fmeca-card">
-            <h3>Cr by severity</h3>
-            <table className="fmeca-mini-table">
-              <thead><tr><th>Severity</th><th>Cr</th></tr></thead>
-              <tbody>
-                {FMECA_SEVERITIES.map(severity => {
-                  const total = analysis.items.reduce((sum, item) => sum + item.cr[severity.value], 0);
-                  return <tr key={severity.value} className={`sev-${severity.value}`}><td>{severity.value} — {severity.short}</td><td>{formatCriticality(total)}</td></tr>;
-                })}
-              </tbody>
-            </table>
-          </section>
-
-          <section className="fmeca-card">
-            <h3>Priority risk items</h3>
-            {analysis.criticalItems.length ? (
-              <ul className="fmeca-critical-list">
-                {analysis.criticalItems.map((entry, index) => (
-                  <li key={`${entry.item}-${entry.mode}-${index}`} className={`risk-${entry.riskLevel}`}>
-                    <b>{entry.item}</b>
-                    <span>{entry.mode}</span>
-                    <em>{riskLabel(entry.riskLevel)} — {entry.severity} / {frequencyLabel(entry.frequency)} — Cm {formatCriticality(entry.cr)}</em>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="fmeca-card-note">No Intolerable or Undesirable failure modes recorded.</p>}
-          </section>
-
-          <details className="fmeca-method-note">
-            <summary>Method and formulas used</summary>
-            <p><b>EN 50126-1:2017 Annex C risk assessment.</b> Each failure mode is assigned a safety severity S1–S5 and a frequency class (Frequent to Highly improbable). The pair is read on the four-tier matrix to obtain Intolerable, Undesirable, Tolerable or Negligible risk. The railway RAMS basis is EN 50126, not the MIL-STD-1629A severity/probability classes.</p>
-            <p><b>MIL-STD-1629A Task 101 (FMEA).</b> Each failure mode is assessed for its local, next-higher and end effect, detection method and compensating provision.</p>
-            <p><b>Task 102 (Criticality Analysis).</b> The quantitative worksheet columns compute the mode criticality number Cm = β × α × λp × 10⁻⁶ × t and the item criticality Cr = Σ Cm within each EN 50126 severity class, with λp in failures per 10⁶ hours. They are shown in both the FMEA and FMECA views.</p>
-            <p>β is the conditional probability that the failure effect occurs given the failure mode, α is the failure-mode ratio (Σα = 1 per item), λp is the part failure rate and t is the operating time in the mission phase. Criticality numbers are relative ranking indicators, not absolute probabilities (MIL-STD-1629A §4.4.3).</p>
-          </details>
-
-          {analysis.warnings.length > 0 && (
-            <div className="fmeca-warnings" role="status">
-              <strong>Worksheet checks</strong>
-              <ul>{analysis.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}</ul>
-            </div>
-          )}
-        </aside>
-      </div>
-
+        </div>
+      )}
+    
       <SaveDialog
         open={saveOpen}
         kind="fmeca"

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { findEntry, isFolderEntry, parentPath, type FileEntry } from "@/components/files/file-types";
 import { notifyError } from "@/lib/notify";
+import { setSaveLocation } from "@/services/documents/save-locations";
 
 export type SaveDialogKind = "data" | "rbd" | "fta" | "weibull" | "mil217f" | "fmeca" | "lccpm" | "lcccm" | "spares";
 
@@ -176,11 +177,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
         body: JSON.stringify({ path, data }),
       });
       await readJson(response);
-      await fetch("/api/save-locations", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, path }),
-      }).catch(() => undefined);
+      await setSaveLocation(kind, path);
       onSaved(path);
       onClose();
     } catch (reason) {

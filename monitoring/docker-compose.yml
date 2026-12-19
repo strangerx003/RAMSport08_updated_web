@@ -53,6 +53,17 @@ services:
     container_name: ramsport-glitchtip-redis
     restart: unless-stopped
 
+  # Shared cache for the RAMSport application store (REDIS_URL).
+  ramsport-redis:
+    image: redis:7-alpine
+    container_name: ramsport-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - ramsport-redis-data:/data
+
   glitchtip:
     image: glitchtip/glitchtip:latest
     container_name: ramsport-glitchtip
@@ -76,3 +87,4 @@ volumes:
   prometheus-data:
   grafana-data:
   glitchtip-postgres-data:
+  ramsport-redis-data:

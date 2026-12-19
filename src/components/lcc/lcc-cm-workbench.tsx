@@ -15,6 +15,8 @@ import {
 } from "@/engine/lcc";
 import { isLccCmDocument, loadProjectRegister, readLccCm, saveLccCm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -90,10 +92,10 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
-        const response = await fetch("/api/save-locations?kind=lcccm", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { lcccm?: string | null } } : null;
-        const remembered = payload?.locations?.lcccm;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.lcccm;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isLccCmDocument(remote)) return;
         apply(remote);
@@ -127,14 +129,16 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
 
   const [analysis, setAnalysis] = useState<LccResult | null>(null);
   useEffect(() => {
-    let active = true;
-    setAnalysis(null);
-    void fetch("/api/calculate/lcc-cm", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ document: record, selectedKey: periodKey }) })
-      .then(async response => { if (!response.ok) throw new Error("LCC-CM analysis failed"); return response.json() as Promise<LccResult>; })
-      .then(result => { if (active) setAnalysis(result); })
-      .catch(() => { if (active) setNotice("Unable to calculate LCC-CM analysis."); });
-    return () => { active = false; };
-  }, [record, periodKey]);
+    if (!hydrated) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setAnalysis(null);
+      void postCalculation<LccResult>("/api/calculate/lcc-cm", { document: record, selectedKey: periodKey }, controller.signal)
+        .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
+        .catch(() => { if (!controller.signal.aborted) setNotice("Unable to calculate LCC-CM analysis."); });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record, periodKey, hydrated]);
 
   useEffect(() => {
     if (!hydrated) return;

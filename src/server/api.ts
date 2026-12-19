@@ -34,7 +34,7 @@ import { acceptInvitation, cloudStatus, createInvitation, ENGINEERING_MODULES, i
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
 import { mailConfigured, sendMail } from "./mail";
-import { mutateRecord, readRecord, removeRecord, storageDescription, StorageWriteError, usingPostgres, writeRecord } from "./store";
+import { mutateRecord, readRecord, removeRecord, storageDescription, StorageWriteError, usingPostgres, usingRedis, writeRecord } from "./store";
 import {
   findUserByAccountId,
   findUserByUsername,
@@ -201,13 +201,21 @@ function nonEmptyString(value: unknown, name: string, max = 500): string {
   return value;
 }
 
+/** Blank worksheet rows carry no component name or reference yet. */
+function optionalString(value: unknown, name: string, max = 500): string {
+  if (value === undefined) return "";
+  if (typeof value !== "string" || value.length > max) throw badRequest(`${name} is invalid.`);
+  return value;
+}
+
 function validateFmecaItems(value: unknown): FmecaItemRecord[] {
   const items = boundedArray(value, "items", 10_000);
   for (const item of items) {
     if (!isRecord(item)) throw badRequest("Each FMECA item must be an object.");
     nonEmptyString(item.id, "FMECA item id", 120);
-    nonEmptyString(item.reference, "FMECA item reference", 200);
-    nonEmptyString(item.item, "FMECA item name", 500);
+    optionalString(item.reference, "FMECA item reference", 200);
+    optionalString(item.item, "FMECA item name", 500);
+    if (item.quantity !== undefined) finiteNumber(item.quantity, "FMECA component quantity", 0, 1e9);
     boundedArray(item.modes, "FMECA modes", 200);
     for (const mode of item.modes as unknown[]) {
       if (!isRecord(mode)) throw badRequest("Each FMECA mode must be an object.");
@@ -963,6 +971,16 @@ async function logout(request: Request, user: StoredUser): Promise<Response> {
   return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(request) });
 }
 
+/**
+ * Modules an account may open. Accounts without a stored allow-list (the
+ * built-in development/test logins) keep the complete engineering set, which
+ * is also what `/api/auth/session` reports for them. An explicit empty list
+ * still denies every module.
+ */
+function allowedModules(user: StoredUser): readonly string[] {
+  return user.modules ?? ENGINEERING_MODULES;
+}
+
 function requiredModuleForPath(path: string) {
   const module = ({ "/rbd": "rbd", "/fta": "fta", "/weibull": "weibull", "/mil-std-217f": "mil-std-217f", "/fmeca": "fmeca", "/lcc-pm": "lcc-pm", "/lcc-cm": "lcc-cm", "/spare-parts": "spare-parts" } as Record<string, string>)[path];
   if (module) return module;
@@ -1469,7 +1487,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     // process before any user has signed in. It contains no account data.
     if (path === "/api/health" && method === "GET") {
       enforceRateLimit("probe-ip", ipKey);
-      return json({ ok: true, storage: usingPostgres() ? "postgresql" : "filesystem", time: nowIso() });
+      return json({ ok: true, storage: usingPostgres() ? "postgresql" : "filesystem", cache: usingRedis() ? "redis" : "disabled", time: nowIso() });
     }
     const administratorPath = path.startsWith("/api/admin/");
     const user = administratorPath ? await requireUser(request, true) : await requireUser(request);
@@ -1489,7 +1507,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     }
     if (method === "POST" && isCalculationPath(path)) enforceRateLimit("calculation-account", `account:${user.accountId}`);
     const requestedModule = requiredModuleForPath(new URL(request.url).pathname.replace(/^\/api/, ""));
-    if (requestedModule && user.role !== "admin" && !(user.modules ?? []).includes(requestedModule)) throw new ApiError(403, "This RAMSport module is not included in your access. Contact the administrator.");
+    if (requestedModule && user.role !== "admin" && !allowedModules(user).includes(requestedModule)) throw new ApiError(403, "This RAMSport module is not included in your access. Contact the administrator.");
 
     if (path === "/api/auth/logout" && method === "POST") return await logout(request, user);
     if (path === "/api/auth/session" && method === "GET") {
@@ -1532,11 +1550,11 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/calculate/lcc-cm" && method === "POST") return await calculateLcc(request, "cm");
     if (path === "/api/calculate/spares" && method === "POST") return await calculateSpares(request);
     if (path === "/api/calculate/weibull" && method === "POST") {
-      if (user.role !== "admin" && !(user.modules ?? []).includes("weibull")) throw new ApiError(403, "Weibull access is not included in your account.");
+      if (user.role !== "admin" && !allowedModules(user).includes("weibull")) throw new ApiError(403, "Weibull access is not included in your account.");
       return await calculateWeibull(request);
     }
     if (path === "/api/calculate/mil217f" && method === "POST") {
-      if (user.role !== "admin" && !(user.modules ?? []).includes("mil-std-217f")) throw new ApiError(403, "MIL-STD-217F access is not included in your account.");
+      if (user.role !== "admin" && !allowedModules(user).includes("mil-std-217f")) throw new ApiError(403, "MIL-STD-217F access is not included in your account.");
       return await calculateMil217f(request);
     }
 

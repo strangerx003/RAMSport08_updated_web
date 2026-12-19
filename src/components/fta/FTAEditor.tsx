@@ -9,6 +9,7 @@ import { Icons } from "@/lib/icons";
 import { Spinner } from "@/components/ui/spinner";
 import { Asset, DiagramEdge, DiagramNode, DiagramState, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, starterAssets } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import { useAppDialog } from "@/components/ui/app-dialog";
 import { notifyError } from "@/lib/notify";
@@ -180,10 +181,10 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         hydratedPath.current = "";
         setHydrated(true);
         // Resume the file this account saved into last from the server.
-        const response = await fetch("/api/save-locations?kind=fta", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { fta?: string | null } } : null;
-        const remembered = payload?.locations?.fta;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.fta;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isDiagramState(remote)) return;
         latest.current = remote;
@@ -692,7 +693,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       ariaLabel="Fault tree quantification results"
       metrics={[
         { symbol: "Q(t)", name: "Top event probability", value: analysis.probability.toExponential(4), primary: true },
-        { symbol: "λ", name: "Equivalent failure rate", value: Number.isFinite(analysis.failureRate) ? analysis.failureRate.toExponential(4) : "—", unit: "1/h" },
+        { symbol: "λ", name: "Equivalent failure rate", value: Number.isFinite(analysis.failureRate) ? analysis.failureRate.toExponential(4) : "—" },
         { symbol: "MTBF", name: "Mean time between failures", value: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", unit: "h" },
         { symbol: "A", name: "Steady-state availability", value: `${(analysis.availability * 100).toFixed(6)}%` },
         { symbol: "MCS", name: "Minimal cut sets", value: String(analysis.cutSets.length) },

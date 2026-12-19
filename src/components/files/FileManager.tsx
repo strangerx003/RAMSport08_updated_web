@@ -37,6 +37,7 @@ import { Icons } from "@/lib/icons";
 import { documentHref } from "@/lib/document-context";
 import { formatBytes, formatModified } from "@/lib/format";
 import { notifyError } from "@/lib/notify";
+import { clientStore } from "@/lib/client-store";
 import { isDiagramState, isFmecaDocument, isMil217fDocument, isWeibullDocument } from "@/data/workspace";
 import type { FmecaDocument, Mil217fDocument } from "@/data/workspace";
 import { DOCUMENT_KINDS, documentKindDef, type DocumentKind } from "@/lib/document-kinds";
@@ -59,6 +60,22 @@ type EditingState = { path: string; originalName: string; value: string; selectB
 type HistoryState = { stack: string[]; index: number };
 
 const EMPTY_STATS: StorageStats = { projects: 0, files: 0, bytes: 0 };
+
+type FilesStore = {
+  cached: { value: FilesPayload; at: number } | null;
+  pending: Promise<FilesPayload | null> | null;
+  generation: number;
+};
+const filesStore = clientStore<FilesStore>("files", () => ({ cached: null, pending: null, generation: 0 }));
+const FILES_CACHE_TTL_MS = 15_000;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ramsport-session-cleared", () => {
+    filesStore.cached = null;
+    filesStore.pending = null;
+    filesStore.generation += 1;
+  });
+}
 
 /** Preview pane sizing, matching a Windows Explorer-style reading pane. */
 const PREVIEW_MIN = 260;
@@ -288,26 +305,54 @@ export default function FileManager() {
     resetView();
   }, [resetView]);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal, force = false) => {
+    const cached = filesStore.cached;
+    if (!force && cached && Date.now() - cached.at < FILES_CACHE_TTL_MS) {
+      setEntries(cached.value.entries);
+      setRecent(cached.value.recent);
+      setStats(cached.value.stats);
+      setLoading(false);
+      return;
+    }
+    if (force) filesStore.generation += 1;
+    const generation = filesStore.generation;
     setLoading(true);
     try {
-      const response = await fetch("/api/files", { cache: "no-store", signal });
-      if (response.status === 401 || response.status === 403) {
-        router.replace("/login");
-        return;
+      let request = !force ? filesStore.pending : null;
+      if (!request) {
+        request = (async () => {
+          const response = await fetch("/api/files", { cache: "no-store" });
+          if (response.status === 401 || response.status === 403) {
+            router.replace("/login");
+            return null;
+          }
+          const data = await readPayload<Partial<FilesPayload>>(response);
+          const payload: FilesPayload = {
+            entries: Array.isArray(data.entries) ? data.entries : [],
+            recent: Array.isArray(data.recent) ? data.recent : [],
+            stats: data.stats ?? EMPTY_STATS,
+          };
+          if (filesStore.generation === generation) filesStore.cached = { value: payload, at: Date.now() };
+          return payload;
+        })();
+        filesStore.pending = request;
+        const clearPending = () => { if (filesStore.pending === request) filesStore.pending = null; };
+        void request.then(clearPending, clearPending);
       }
-      const data = await readPayload<Partial<FilesPayload>>(response);
-      setEntries(Array.isArray(data.entries) ? data.entries : []);
-      setRecent(Array.isArray(data.recent) ? data.recent : []);
-      setStats(data.stats ?? EMPTY_STATS);
+      const data = await request;
+      if (!data || signal?.aborted || filesStore.generation !== generation) return;
+      setEntries(data.entries);
+      setRecent(data.recent);
+      setStats(data.stats);
     } catch (reason) {
+      if (signal?.aborted || filesStore.generation !== generation) return;
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       notifyError(
         reason instanceof Error ? reason.message : "The project files could not be opened.",
         "Refresh the page or try again.",
       );
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [router]);
 
@@ -325,7 +370,7 @@ export default function FileManager() {
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       if (event.key === "F5") {
         event.preventDefault();
-        void load();
+        void load(undefined, true);
         return;
       }
       if (event.altKey && event.key.toLowerCase() === "p") {
@@ -463,7 +508,7 @@ export default function FileManager() {
     try {
       const result = await readPayload<MutationResult>(await request());
       setNotice(message);
-      await load();
+      await load(undefined, true);
       return result;
     } catch (reason) {
       notifyError(
@@ -595,7 +640,7 @@ export default function FileManager() {
       const nextPath = result.relativePath || current.path;
       setEditing(null);
       setNotice(`${current.originalName} renamed to ${name}.`);
-      await load();
+      await load(undefined, true);
       setHistory(previous => ({
         ...previous,
         stack: previous.stack.map(value => remapPath(value, current.path, nextPath)),
@@ -970,7 +1015,7 @@ export default function FileManager() {
           </Tooltip>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" onClick={() => void load()} aria-label="Refresh files" disabled={busy || loading}><RefreshCw/></Button>
+              <Button variant="ghost" size="icon" onClick={() => void load(undefined, true)} aria-label="Refresh files" disabled={busy || loading}><RefreshCw/></Button>
             </TooltipTrigger>
             <TooltipContent>Refresh (F5)</TooltipContent>
           </Tooltip>
@@ -1066,7 +1111,7 @@ export default function FileManager() {
             <TooltipContent>More actions</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="fb-menu">
-            <DropdownMenuItem onSelect={() => void load()} disabled={busy || loading}><RefreshCw/><span>Refresh</span></DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void load(undefined, true)} disabled={busy || loading}><RefreshCw/><span>Refresh</span></DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void copyPath()}><Copy/><span>Copy path</span></DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void shareSelected()}><Share2/><span>Share link</span></DropdownMenuItem>
             <DropdownMenuSeparator/>

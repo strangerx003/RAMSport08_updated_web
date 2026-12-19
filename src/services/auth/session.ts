@@ -9,8 +9,11 @@
  * the shell, and re-asking the server on each route change made navigation feel
  * slow: the shell showed its skeleton, waited for two round trips, then painted.
  * The cookie cannot change without a sign-in or sign-out, and both paths clear
- * this cache explicitly.
+ * this cache explicitly. State lives on the browser window (via clientStore)
+ * so separately loaded route bundles share it.
  */
+
+import { clientStore } from "@/lib/client-store";
 
 export type AccountRole = "admin" | "user";
 
@@ -22,8 +25,12 @@ export type AccountSession = {
   modules: string[];
 };
 
-let cached: AccountSession | null | undefined;
-let inflight: Promise<AccountSession | null> | null = null;
+type SessionStore = {
+  cached: AccountSession | null | undefined;
+  inflight: Promise<AccountSession | null> | null;
+};
+
+const store = clientStore<SessionStore>("session", () => ({ cached: undefined, inflight: null }));
 const TAB_SESSION_KEY = "ramsport-tab-session";
 const OAUTH_TAB_PARAMETER = "tab-session";
 
@@ -50,54 +57,57 @@ function hasActiveTabSession() {
 /** Synchronous snapshot for the first render, so a returning visit has no flash. */
 export function getCachedAccountSession(): AccountSession | null {
   if (!hasActiveTabSession()) return null;
-  return cached ?? null;
+  return store.cached ?? null;
 }
 
 export async function getAccountSession(): Promise<AccountSession | null> {
   if (!hasActiveTabSession()) {
-    cached = null;
-    inflight = null;
+    store.cached = null;
+    store.inflight = null;
     return null;
   }
-  if (cached !== undefined) return cached;
-  if (inflight) return inflight;
+  if (store.cached !== undefined) return store.cached;
+  if (store.inflight) return store.inflight;
 
-  inflight = (async () => {
+  store.inflight = (async () => {
     try {
       const response = await fetch("/api/auth/session", { cache: "no-store" });
       if (!response.ok) {
-        cached = null;
+        store.cached = null;
         return null;
       }
       const payload = await response.json() as { user?: { accountId?: string; username?: string; role?: string; modules?: string[] } };
       const user = payload.user;
       if (!user?.accountId || !user.username) {
-        cached = null;
+        store.cached = null;
         return null;
       }
-      cached = {
+      store.cached = {
         username: user.username,
         accountId: user.accountId,
         role: user.role === "admin" ? "admin" : "user",
         signedInAt: new Date().toISOString(),
         modules: Array.isArray(user.modules) ? user.modules : [],
       };
-      return cached;
+      return store.cached;
     } catch {
       // A transient network error must not be cached as a signed-out state.
       return null;
     } finally {
-      inflight = null;
+      store.inflight = null;
     }
   })();
 
-  return inflight;
+  return store.inflight;
 }
 
 export function clearAccountSessionCache() {
-  cached = undefined;
-  inflight = null;
-  if (typeof window !== "undefined") window.sessionStorage.removeItem(TAB_SESSION_KEY);
+  store.cached = undefined;
+  store.inflight = null;
+  if (typeof window !== "undefined") {
+    window.sessionStorage.removeItem(TAB_SESSION_KEY);
+    window.dispatchEvent(new Event("ramsport-session-cleared"));
+  }
 }
 
 /**
@@ -109,7 +119,8 @@ export function clearAccountSessionCache() {
  * bouncing straight back to `/login`.
  */
 export function primeAccountSession(session: AccountSession) {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("ramsport-session-cleared"));
   activateTabSession();
-  cached = session;
-  inflight = null;
+  store.cached = session;
+  store.inflight = null;
 }

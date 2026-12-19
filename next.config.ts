@@ -66,8 +66,8 @@ const nextConfig: NextConfig = {
   // lazily imported workbench modules) from that prefix. Local/public assets
   // resolve through `assetUrl()` in `src/lib/cdn.ts`.
   assetPrefix: cdnBaseUrl || undefined,
-  // The PostgreSQL driver is a Node package; keep it out of the bundler.
-  serverExternalPackages: ["pg"],
+  // The PostgreSQL and Redis drivers are Node packages; keep them out of the bundler.
+  serverExternalPackages: ["pg", "redis"],
   webpack(config, { isServer }) {
     if (!isServer) {
       config.resolve ??= {};

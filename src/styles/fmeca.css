@@ -112,7 +112,7 @@
 }
 
 /* ----------------------------------------------------------------- layout */
-.fmeca-layout{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
+.fmeca-layout{min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
 
 .fmeca-main{min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px;overflow:hidden}
 
@@ -134,59 +134,199 @@
 .fmeca-toolrow{display:flex;align-items:center;gap:8px;flex:none}
 .fmeca-toolrow-note{margin-left:auto;color:#7c8ea1;font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* ---------------------------------------------------------------- worksheet */
-.fmeca-sheet-scroll{flex:1;min-height:0;overflow:auto;border:1px solid #d6e0e9;border-radius:6px;background:#fff;scrollbar-width:thin}
-.fmeca-sheet{border-collapse:separate;border-spacing:0;table-layout:fixed;width:fit-content;min-width:100%}
+/* ---------------------------------------------------------------- worksheet
+   Matches the clean Weibull Analysis material-life table: crisp solid borders,
+   zebra striping, soft header tints for calculated & risk columns, and quiet
+   transparent inputs that reveal borders on hover/focus. */
+.fmeca-sheet-scroll{
+  flex:1;
+  min-height:0;
+  overflow:auto;
+  border:1px solid #c7d3df;
+  border-radius:7px;
+  background:#fff;
+  box-shadow:0 1px 3px rgba(18,42,66,.05);
+  scrollbar-width:thin;
+}
+.fmeca-sheet{
+  --fmeca-group-head-h:28px;
+  --fmeca-head-h:44px;
+  border-collapse:separate;
+  border-spacing:0;
+  table-layout:fixed;
+  width:fit-content;
+  min-width:100%;
+  font-size:10.5px;
+  /* Prevent layout shifts on sort/filter */
+  min-height:400px;
+  /* Fix flashing on dropdown - stabilize table container */
+  container-type: inline-size;
+}
+/* Two-row grouped header using the Weibull slate palette. */
 .fmeca-sheet thead th{
   position:sticky;
   top:0;
   z-index:3;
-  height:34px;
-  padding:0 6px;
-  border-bottom:1px solid #cfdae4;
-  border-right:1px solid #e4ebf1;
-  background:#eef3f7;
-  color:#5c7085;
-  font-size:8px;
+  height:var(--fmeca-head-h, 44px);
+  padding:6px 8px;
+  border-right:1px solid #d9e3ec;
+  border-bottom:1px solid #c2d1de;
+  background:#eef3f9;
+  color:#2b4a67;
+  font-size:9px;
+  font-weight:750;
+  letter-spacing:.02em;
+  line-height:1.2;
+  text-align:center;
+  vertical-align:middle;
+  white-space:normal;
+  overflow:visible;
+  overflow-wrap:break-word;
+  /* Professional heading styling with subtle background gradient */
+  background:linear-gradient(180deg, #f0f4f8 0%, #e5eaf1 100%);
+  border-radius:4px 4px 0 0;
+}
+.fmeca-sheet thead tr.fmeca-header-groups th:not([rowspan]){
+  height:var(--fmeca-group-head-h, 28px);
+  padding-top:0;
+  padding-bottom:0;
+  border-bottom:1px solid #c2d1de;
+  background:#e5eef6;
+  border-radius:0 0 4px 4px;
+}
+.fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-head{
+  background:#e5eef6;
+  color:#1d4e6b;
+  font-size:9.5px;
   font-weight:800;
   letter-spacing:.03em;
-  text-align:left;
-  white-space:nowrap;
-  overflow:visible;
+}
+.fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-riskLevel{
+  background:#f7f0de;
+  color:#7a5c16;
+}
+.fmeca-sheet thead tr.fmeca-header-sub th{
+  top:var(--fmeca-group-head-h, 28px);
+  height:var(--fmeca-head-h, 44px);
+}
+.fmeca-sheet thead th[rowspan="2"]{
+  top:0;
+  height:calc(var(--fmeca-group-head-h, 28px) + var(--fmeca-head-h, 44px));
+}
+.fmeca-sheet thead .sticky-col{z-index:6}
+
+/* Subtle Weibull-style column-family header tints (calculated vs risk). */
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-id,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-subsystem,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-component,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-mode,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-cause{
+  background:#eef3f9;
+  color:#2b4a67;
+  border-color:#d9e3ec;
+  border-bottom-color:#c2d1de;
+}
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-head-calc{
+  background:#e5eef6;
+  color:#1d5a75;
+}
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-subhead-riskLevel{
+  background:#f7f0de;
+  color:#7a5c16;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-id,
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-subsystem,
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-component,
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-mode,
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-cause{
+  background:#16283a;
+  color:#b9cbe0;
+  border-color:#24344a;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-head-calc{
+  background:#12293c;
+  color:#8fd0e2;
+}
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-group-riskLevel,
+html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-subhead-riskLevel{
+  background:#2a2518;
+  color:#e0c477;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:1px;
+  width:100%;
+  line-height:1.15;
+}
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-qualifier{
+  display:block;
+  font-size:7.5px;
+  font-weight:800;
+  letter-spacing:.06em;
+  line-height:1;
+  text-transform:uppercase;
+  opacity:.7;
+}
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-name{
+  display:block;
+  font-size:9px;
+  font-weight:750;
+  line-height:1.18;
+  text-align:center;
 }
 .fmeca-column-resizer{position:absolute;top:0;right:0;z-index:7;width:9px;height:100%;cursor:col-resize;touch-action:none;user-select:none}
-.fmeca-column-resizer::after{content:"";position:absolute;top:7px;bottom:7px;right:2px;width:1px;background:#c7d3dd;opacity:.55}
+.fmeca-column-resizer::after{content:"";position:absolute;top:6px;bottom:6px;right:2px;width:1px;background:#b8c8d5;opacity:.65}
 .fmeca-column-resizer:hover::after,.fmeca-column-resizer:focus-visible::after{width:2px;background:#0a98ad;opacity:1}
 .fmeca-column-resizer:focus-visible{outline:2px solid #0a98ad;outline-offset:-2px}
 .fmeca-sheet td{
-  padding:3px 4px;
-  border-bottom:1px solid #edf1f5;
-  border-right:1px solid #f1f5f8;
-  font-size:9px;
+  height:44px;
+  padding:6px 8px;
+  border-right:1px solid #edf1f5;
+  border-bottom:1px solid #e9eef4;
+  font-size:10.5px;
   vertical-align:middle;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  /* Consistent row height matching header */
+  min-height:44px;
 }
+.fmeca-sheet td:last-child{border-right:0}
 .fmeca-sheet td input,
 .fmeca-sheet td select{
   width:100%;
   min-width:0;
-  height:25px;
+  height:24px;
   padding:0 5px;
-  border:1px solid #dbe4ec;
-  border-radius:4px;
-  background:#fff;
-  color:#22384f;
-  font-size:9px;
+  border:1px solid transparent;
+  border-radius:3px;
+  background:transparent;
+  color:#1f344a;
+  font-size:10.5px;
   outline:0;
 }
+.fmeca-sheet td select{padding-left:2px}
+.fmeca-sheet td input[type="number"]{text-align:right;font-variant-numeric:tabular-nums}
+.fmeca-sheet td input:hover,
+.fmeca-sheet td select:hover{border-color:#d4e0e9;background:#fff}
 .fmeca-sheet td input:focus,
-.fmeca-sheet td select:focus{border-color:#0a98ad;box-shadow:0 0 0 2px rgba(10,152,173,.12)}
-.fmeca-sheet .sticky-col{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #e4ebf1}
-.fmeca-sheet thead .sticky-col{z-index:4;background:#eef3f7}
+.fmeca-sheet td select:focus{border-color:#0a98ad;background:#fff;box-shadow:0 0 0 2px rgba(10,152,173,.12)}
+.fmeca-sheet .sticky-col{position:sticky;left:0;z-index:2;background:#fff;box-shadow:1px 0 0 #d9e3ec}
+.fmeca-sheet thead .sticky-col{z-index:4;background:#eef3f9}
 
 .fmeca-item-row td{background:#f4f8fb;border-bottom:1px solid #dbe5ee}
 .fmeca-item-row .sticky-col{background:#f4f8fb;display:flex;flex-direction:column;gap:3px;padding:5px}
-.fmeca-sheet td input.fmeca-ref{font-weight:800;color:#164a6b;border-color:#c9dbe8}
-.fmeca-sheet td input.fmeca-item-name{color:#5d7288;font-size:8.5px}
+.fmeca-item-summary{min-width:0}
+.fmeca-item-summary strong{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#164a6b}
+.fmeca-item-summary .fmeca-mode-tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fmeca-row-actions{text-align:center}
+.fmeca-row-actions .fmeca-row-delete{margin:0 auto}
+.fmeca-sheet td input.fmeca-ref{font-weight:600;color:#1f344a}
+.fmeca-sheet td input.fmeca-item-name{color:#1f344a;font-size:10.5px}
 .fmeca-item-meta{white-space:nowrap}
 .fmeca-item-meta > span{display:inline-flex;align-items:center;gap:5px;margin-right:14px;color:#6a7f93;font-size:8.5px;vertical-align:middle}
 .fmeca-item-meta input{min-width:180px!important;height:24px!important;border-color:#d5e0e9!important}
@@ -207,8 +347,80 @@
 .fmeca-item-actions button:hover{border-color:#0a98ad;background:#eef9fa;color:#08758a}
 
 .fmeca-mode-row td{background:#fff}
-.fmeca-mode-row:hover td{background:#fafcfd}
-.fmeca-mode-cell{color:#7c8ea1}
+.fmeca-mode-row:nth-child(even) td{background:#fbfcfd}
+.fmeca-mode-row:hover td{background:#f2f8fb}
+.fmeca-mode-row td.fmeca-cell-risk{background:#fffdf6; color:#3a2a20; font-weight:700}
+.fmeca-mode-row:hover td.fmeca-cell-risk{background:#faf5e4; color:#3a2a20}
+.fmeca-mode-row.sev-S1 td.fmeca-cell-risk{color:#c02b2b}
+.fmeca-mode-row.sev-S2 td.fmeca-cell-risk{color:#d47a12}
+.fmeca-mode-row.sev-S3 td.fmeca-cell-risk{color:#b59a09}
+.fmeca-mode-row.sev-S4 td.fmeca-cell-risk{color:#3f8a5c}
+.fmeca-mode-row.sev-S5 td.fmeca-cell-risk{color:#4f7f9c}
+.fmeca-mode-cell{color:#1f344a}
+.fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-computed{
+  background:#f6f9fc;
+  color:#3c5a74;
+  font:600 10.5px/1 Consolas,"SF Mono",monospace;
+  text-align:right;
+  padding-right:10px;
+  font-variant-numeric:tabular-nums;
+}
+.fmeca-sheet tbody tr.fmeca-mode-row td input.fmeca-row-number{
+  text-align:left;
+  font-weight:600;
+  color:#1f344a;
+  font-family:Consolas,"SF Mono",monospace;
+}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td{
+  background:#111c2b;
+  border-color:#1d2a3c;
+  color:#d5e2ee;
+}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) td{background:#12202e}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row:hover td{background:#172a3a}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-cell-risk{background:#231f14}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row:hover td.fmeca-cell-risk{background:#2c2618}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-computed{
+  background:#13212f;
+  color:#a9c4da;
+}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td input,
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td select{
+  color:#e6eef7;
+  background:transparent;
+  border-color:transparent;
+}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td input:hover,
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td select:hover,
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td input:focus,
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td select:focus{
+  background:#0d1926;
+  border-color:#0a98ad;
+}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row td input.fmeca-row-number{color:#e6eef7}
+html[data-theme="dark"] .fmeca-sheet .sticky-col{background:#111c2b;box-shadow:1px 0 0 #24344a}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) .sticky-col{background:#12202e}
+html[data-theme="dark"] .fmeca-sheet tbody tr.fmeca-mode-row:hover .sticky-col{background:#172a3a}
+html[data-theme="dark"] .fmeca-sheet thead .sticky-col{background:#16283a}
+.fmeca-row-actions{text-align:center;white-space:nowrap}
+.fmeca-row-actions .fmeca-row-add,.fmeca-row-actions .fmeca-row-delete{
+  display:inline-grid;
+  place-items:center;
+  width:19px;
+  height:19px;
+  margin:0 1px;
+  padding:0;
+  border:1px solid transparent;
+  border-radius:4px;
+  background:transparent;
+  color:#8797a6;
+  vertical-align:middle;
+  opacity:.45;
+}
+.fmeca-row-actions .fmeca-row-add svg,.fmeca-row-actions .fmeca-row-delete svg{width:11px;height:11px}
+.fmeca-row-actions .fmeca-row-add:hover,.fmeca-row-actions .fmeca-row-delete:hover{opacity:1;border-color:#cfdae4;background:#eef9fa;color:#08758a}
+.fmeca-row-actions .fmeca-row-delete:hover{border-color:#f0c7c7;background:#fdeaea;color:#c33}
+.fmeca-mode-row:hover .fmeca-row-actions button,.fmeca-row-actions button:focus-visible{opacity:1}
 .fmeca-mode-tag{display:inline-block;padding:2px 6px;border-radius:3px;background:#eef3f7;color:#5c7288;font-family:"SFMono-Regular",Consolas,monospace;font-size:8px}
 .fmeca-computed{font-family:"SFMono-Regular",Consolas,monospace;color:#0a7186;text-align:right;padding-right:9px!important;background:#f6fbfc}
 .fmeca-row-delete{
@@ -353,8 +565,7 @@
 .fmeca-warnings ul{margin:0;padding-left:16px;font-size:8.5px;line-height:1.6}
 
 @media(max-width:1180px){
-  .fmeca-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .fmeca-layout{grid-template-columns:minmax(0,1fr) 260px}
+  .fmeca-layout{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:980px){
   .fmeca-layout{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
@@ -378,3 +589,92 @@ html[data-theme="dark"] .fmeca-result-card span,html[data-theme="dark"] .fmeca-r
 html[data-theme="dark"] .fmeca-mode-tag,html[data-theme="dark"] .fmeca-critical-list li{background:var(--ds-surface-muted);border-color:var(--ds-line);color:var(--ds-ink-soft)}
 .fmeca-statusbar.notice-only{background:var(--ds-surface-sunken);border-color:var(--ds-line)}
 html[data-theme="dark"] .fmeca-statusbar.notice-only{background:var(--ds-surface-muted);border-color:var(--ds-line)}
+
+/* Sync Register conflict options modal */
+.fmeca-sync-dialog{max-width:480px;width:calc(100% - 32px)}
+.fmeca-sync-options{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  padding:4px 20px 8px;
+}
+.fmeca-sync-option{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:4px;
+  width:100%;
+  padding:11px 13px;
+  border:1px solid #c9d6e1;
+  border-radius:7px;
+  background:#f8fbfd;
+  color:#1f3850;
+  text-align:left;
+  cursor:pointer;
+  transition:border-color .14s ease,background-color .14s ease,box-shadow .14s ease;
+}
+.fmeca-sync-option:hover{
+  border-color:#0789d0;
+  background:#eef7fc;
+  box-shadow:0 2px 8px rgba(7,137,208,.12);
+}
+.fmeca-sync-option.danger:hover{
+  border-color:#c93d3d;
+  background:#fdf2f2;
+  box-shadow:0 2px 8px rgba(201,61,61,.12);
+}
+.fmeca-sync-option strong{font-size:12px;font-weight:750;color:#123552}
+.fmeca-sync-option.danger strong{color:#a82a2a}
+.fmeca-sync-option span{font-size:11px;line-height:1.4;color:#5a7086}
+html[data-theme="dark"] .fmeca-sync-option{
+  background:var(--ds-surface-muted);
+  border-color:var(--ds-line-strong);
+  color:var(--ds-ink);
+}
+html[data-theme="dark"] .fmeca-sync-option strong{color:var(--ds-ink)}
+html[data-theme="dark"] .fmeca-sync-option.danger strong{color:#ff8f8f}
+html[data-theme="dark"] .fmeca-sync-option span{color:var(--ds-muted)}
+html[data-theme="dark"] .fmeca-sync-option:hover{
+  border-color:var(--ds-accent);
+  background:var(--ds-accent-soft);
+}
+html[data-theme="dark"] .fmeca-sync-option.danger:hover{
+  border-color:#d95353;
+  background:rgba(217,83,83,.14);
+}
+.fmeca-row-number::placeholder{color:#96a8b9;font-weight:400;opacity:.7}
+
+/* Failure rate unit toggle inside column header (λ ↔ FPMH) */
+.fmeca-rate-head{
+  display:inline-flex;
+  flex-direction:column;
+  align-items:center;
+  gap:2px;
+  line-height:1.1;
+}
+.fmeca-rate-unit-toggle{
+  height:18px;
+  padding:0 7px;
+  border:1px solid #0a98ad;
+  border-radius:999px;
+  background:#e6f6f9;
+  color:#086e7e;
+  font-size:9px;
+  font-weight:800;
+  line-height:1;
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease;
+}
+.fmeca-rate-unit-toggle:hover{
+  background:#0a98ad;
+  color:#fff;
+}
+html[data-theme="dark"] .fmeca-rate-unit-toggle{
+  background:#12303c;
+  border-color:#2a8ca0;
+  color:#7dd3e4;
+}
+html[data-theme="dark"] .fmeca-rate-unit-toggle:hover{
+  background:#0a98ad;
+  color:#fff;
+}

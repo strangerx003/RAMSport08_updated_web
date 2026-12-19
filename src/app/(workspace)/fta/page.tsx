@@ -12,7 +12,7 @@ const columns = [
   { key: "event", label: "Event", width: 29 },
   { key: "role", label: "Role", width: 17 },
   { key: "logic", label: "Logic / relationship", width: 25 },
-  { key: "lambda", label: "λ (1/h)", width: 15 },
+  { key: "lambda", label: "λ", width: 15 },
 ];
 const explanation = [
   { topic: "Basic event", description: "Lowest-level event quantified from its failure rate and mission time.", formula: "Q(t) = 1 - exp(-×t)" },

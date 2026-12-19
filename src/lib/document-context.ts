@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { documentKindForExtension, type DocumentKind } from "./document-kinds";
 
 export type { DocumentKind };
@@ -67,19 +67,48 @@ export function parseDocumentContext(search: string): DocumentContext | null {
   };
 }
 
+const noopSubscribe = () => () => undefined;
+function subscribeToLocation(onChange: () => void) {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener("popstate", onChange);
+  // The App Router updates the URL around the same commit that mounts a new
+  // page. Re-check once after mount so a render that raced the push still
+  // resolves the document immediately, without a second network load.
+  const timer = window.setTimeout(onChange, 0);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("popstate", onChange);
+  };
+}
+
+let lastSearch: string | null = null;
+let lastContext: DocumentContext | null = null;
+
+function readContextSnapshot(): DocumentContext | null {
+  if (typeof window === "undefined") return null;
+  const search = window.location.search;
+  if (search === lastSearch) return lastContext;
+  lastSearch = search;
+  lastContext = parseDocumentContext(search);
+  return lastContext;
+}
+
+function readServerSnapshot(): DocumentContext | null {
+  return null;
+}
+
 /**
- * Reads the open-document context from the address bar. Using `window.location`
- * instead of `useSearchParams` keeps every workspace page statically renderable
- * while still letting the file manager deep-link straight to a project document.
+ * Reads the open-document context from the address bar. Client-side module
+ * switches resolve it during the first render (instead of a second effect
+ * pass), so each workbench starts one data load with the correct document
+ * scope instead of loading the unscoped scratchpad first.
  */
 export function useDocumentContext(expected?: DocumentKind): DocumentContext | null {
-  const [context, setContext] = useState<DocumentContext | null>(null);
-  useEffect(() => {
-    const read = () => setContext(parseDocumentContext(window.location.search));
-    read();
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
-  }, []);
+  const context = useSyncExternalStore(
+    typeof window === "undefined" ? noopSubscribe : subscribeToLocation,
+    readContextSnapshot,
+    readServerSnapshot,
+  );
   if (!context) return null;
   if (expected && context.kind !== expected) return null;
   return context;

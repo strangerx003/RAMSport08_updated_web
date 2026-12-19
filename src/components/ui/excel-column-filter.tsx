@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 const FILTER_SEPARATOR = "\u0001";
@@ -63,6 +63,9 @@ function numericValue(value: string | number | null | undefined): number | null 
 
 type ExcelColumnFilterProps = {
   label: string;
+  /** Optional rich heading markup for grouped worksheet headers. The label
+   *  still names the column for sorting, filtering and accessibility. */
+  display?: ReactNode;
   values: Array<string | number | null | undefined>;
   value: string;
   onChange: (value: string) => void;
@@ -72,6 +75,7 @@ type ExcelColumnFilterProps = {
 
 export function ExcelColumnFilter({
   label,
+  display,
   values,
   value,
   onChange,
@@ -180,7 +184,7 @@ export function ExcelColumnFilter({
   return (
     <span className="excel-column-heading">
       <span className="excel-column-title" title={label}>
-        {label}
+        {display ?? label}
       </span>
       <span className={`excel-filter-control${value ? " active" : ""}`}>
         <button

@@ -10,7 +10,7 @@ import type { ExportRow } from "@/components/reporting/ExportDialog";
 const columns = [
   { key: "tag", label: "Tag", width: 24 },
   { key: "description", label: "Description", width: 30 },
-  { key: "lambda", label: "λ (1/h)", width: 16 },
+  { key: "lambda", label: "λ", width: 16 },
   { key: "mttr", label: "MTTR (h)", width: 16 },
   { key: "recommendedSpares", label: "Required stock", width: 24 },
   { key: "cycleServiceLevel", label: "Service level achieved", width: 18 },

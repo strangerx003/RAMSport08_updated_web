@@ -1,4 +1,7 @@
 export { loadProjectRegister } from "@/services/documents/project-register";
+import { clientStore } from "@/lib/client-store";
+import { REGISTER_UPDATED_EVENT } from "./events";
+export { REGISTER_UPDATED_EVENT };
 
 export type Asset = {
   id: string;
@@ -69,7 +72,6 @@ import type { LccCmAsset, LccCmDocument, LccInputs, LccPmAsset, LccPmDocument } 
 import type { SpareItem, SparesDocument, SparesInputs } from "@/engine/spares";
 
 export const REGISTER_KEY = "register";
-export const REGISTER_UPDATED_EVENT = "ramsport-register-updated";
 export const RBD_GROUPS_KEY = "rbd-groups";
 export const RBD_GROUPS_UPDATED_EVENT = "ramsport-rbd-groups-updated";
 
@@ -84,32 +86,82 @@ function workspaceKey(resource: string, scope?: string) {
   return scope ? `${resource}@${scope}` : resource;
 }
 
+const workbenchStore = clientStore("workspace", () => ({
+  cache: new Map<string, { value: unknown; at: number }>(),
+  requests: new Map<string, Promise<unknown>>(),
+  pendingDiagrams: new Map<string, { resource: string; scope?: string; value: unknown; timer: ReturnType<typeof setTimeout> }>(),
+}));
+const workbenchCache = workbenchStore.cache;
+const workbenchRequests = workbenchStore.requests;
+const WORKBENCH_CACHE_TTL_MS = 30_000;
+
+function clearWorkbenchCache() {
+  workbenchCache.clear();
+  workbenchRequests.clear();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ramsport-session-cleared", clearWorkbenchCache);
+}
+
+async function requestWorkspace(key: string): Promise<unknown> {
+  const response = await fetch(`/api/workspace?${new URLSearchParams({ key }).toString()}`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Workspace read failed (${response.status})`);
+  const payload = await response.json() as { value?: unknown };
+  return payload.value ?? null;
+}
+
 async function readWorkspace<T>(
   resource: string,
   scope: string | undefined,
   isValid: (value: unknown) => value is T,
 ): Promise<T | null> {
+  const key = workspaceKey(resource, scope);
+  const cached = workbenchCache.get(key);
+  if (cached && Date.now() - cached.at < WORKBENCH_CACHE_TTL_MS) {
+    return isValid(cached.value) ? cached.value : null;
+  }
   try {
-    const key = workspaceKey(resource, scope);
-    const response = await fetch(`/api/workspace?${new URLSearchParams({ key }).toString()}`, { cache: "no-store" });
-    if (!response.ok) return null;
-    const payload = await response.json() as { value?: unknown };
-    return isValid(payload.value) ? payload.value : null;
+    let pending = workbenchRequests.get(key);
+    if (!pending) {
+      pending = requestWorkspace(key)
+        .then(value => {
+          workbenchCache.set(key, { value, at: Date.now() });
+          return value;
+        })
+        .finally(() => { workbenchRequests.delete(key); });
+      workbenchRequests.set(key, pending);
+    }
+    const value = await pending;
+    return isValid(value) ? value : null;
   } catch {
     return null;
   }
 }
 
 async function writeWorkspace(resource: string, scope: string | undefined, value: unknown): Promise<void> {
+  const key = workspaceKey(resource, scope);
+  const cached = workbenchCache.get(key);
+  if (cached && Date.now() - cached.at < WORKBENCH_CACHE_TTL_MS) {
+    try {
+      // Mounting a workbench re-runs its save effect with the document it just
+      // hydrated. Skip the identical PUT so module switches do not rewrite the
+      // same scratchpad record on every visit.
+      if (JSON.stringify(cached.value) === JSON.stringify(value)) return;
+    } catch { /* fall through to a normal write */ }
+  }
   try {
-    await fetch("/api/workspace", {
+    const response = await fetch("/api/workspace", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ key: workspaceKey(resource, scope), value }),
+      body: JSON.stringify({ key, value }),
     });
+    if (response.ok) workbenchCache.set(key, { value, at: Date.now() });
+    else workbenchCache.delete(key);
   } catch {
     // The authoritative document is written through /api/files/content; a
     // failed scratchpad write must never block editing.
+    workbenchCache.delete(key);
   }
 }
 
@@ -352,7 +404,7 @@ export async function saveDiagram(mode: "rbd" | "fta", diagram: DiagramState, sc
 }
 
 const DIAGRAM_SAVE_DELAY_MS = 650;
-const pendingDiagramSaves = new Map<string, { resource: string; scope?: string; value: unknown; timer: ReturnType<typeof setTimeout> }>();
+const pendingDiagramSaves = workbenchStore.pendingDiagrams;
 
 /**
  * Debounced scratchpad write for the diagram editors.

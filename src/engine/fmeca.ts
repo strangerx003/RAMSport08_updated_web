@@ -48,24 +48,37 @@ export const FMECA_PROBABILITY_ORDER = EN50126_FREQUENCY_ORDER;
 
 export type FmecaModeRecord = {
   id: string;
+  /** Failure ID [No] shown on the worksheet row. */
+  failureId: string;
   failureMode: string;
   cause: string;
   missionPhase: string;
+  /** Failure effect — reliability — local. */
   localEffect: string;
+  /** Failure effect — reliability — train / service. */
   nextEffect: string;
+  /** Failure effect — safety — train safety. */
   endEffect: string;
+  /** Failure detection methods. */
   detection: string;
+  /** Failure prevention / compensating provision. */
   compensating: string;
-  /** EN 50126 safety severity S1 (worst) ? S5 (least). */
+  /** Failure management framework — maintenance actions. */
+  maintenance: string;
+  /** Failure management framework — corrective actions. */
+  correctiveAction: string;
+  /** Failure management framework — service category at train level. */
+  serviceCategory: string;
+  /** EN 50126 safety severity S1 (worst) — S5 (least). */
   severity: FmecaSeverity;
   remarks: string;
   /** EN 50126 frequency category (stored under the historical name `probability`). */
   probability: FmecaFrequency;
-  /** Failure effect probability ? (0?1). */
+  /** Failure effect probability β (0–1). */
   beta: number;
-  /** Failure mode ratio ? (0?1); Σα = 1 per item. */
+  /** Failure mode ratio α (0–1); Σα = 1 per item. */
   alpha: number;
-  /** Part failure rate λp in failures/10^6 h. */
+  /** Part failure rate λp in failures/10^6 h (FPMH). */
   lambdaP: number;
   /** Operating time in the mission phase, hours. */
   time: number;
@@ -75,11 +88,42 @@ export type FmecaItemRecord = {
   id: string;
   /** Data Register asset id when the item originates from the register. */
   assetId?: string;
+  /** Subsystem the component belongs to. */
+  subsystem: string;
+  /** Part number / reference. */
   reference: string;
+  /** Component name. */
   item: string;
+  /** Component quantity at system level. Optional only in legacy saved documents. */
+  quantity?: number;
   function: string;
   modes: FmecaModeRecord[];
 };
+
+/**
+ * True for an empty template row (all worksheet fields blank, no failure rate
+ * or mode ratio). Blank rows stay in the worksheet for data entry but are not
+ * counted as recorded failure modes.
+ */
+export function isBlankFmecaMode(mode: Partial<FmecaModeRecord>): boolean {
+  const empty = (value: unknown) => typeof value !== "string" || !value.trim();
+  return empty(mode.failureMode) &&
+    empty(mode.cause) &&
+    empty(mode.localEffect) &&
+    empty(mode.nextEffect) &&
+    empty(mode.endEffect) &&
+    empty(mode.detection) &&
+    empty(mode.compensating) &&
+    empty(mode.maintenance) &&
+    empty(mode.correctiveAction) &&
+    empty(mode.serviceCategory) &&
+    empty(mode.remarks) &&
+    !(Number.isFinite(mode.lambdaP) && Number(mode.lambdaP) > 0) &&
+    !(Number.isFinite(mode.alpha) && Number(mode.alpha) > 0) &&
+    !(Number.isFinite(mode.beta) && Number(mode.beta) > 0) &&
+    mode.severity === "S3" &&
+    mode.probability === "remote";
+}
 
 export type FmecaOptions = {
   mode: FmecaMode;
@@ -129,6 +173,8 @@ export type FmecaAssetSeed = {
   id: string;
   tag: string;
   description: string;
+  subsystem?: string;
+  quantity?: number;
   lambda: number;
   mission: number;
 };
@@ -157,6 +203,7 @@ export function normalizeFrequency(value: string): FmecaFrequency {
 export function defaultFmecaMode(index = 1): FmecaModeRecord {
   return {
     id: `mode-${index}`,
+    failureId: `FM-${String(index).padStart(3, "0")}`,
     failureMode: "Failure to operate",
     cause: "",
     missionPhase: "Mission",
@@ -165,6 +212,9 @@ export function defaultFmecaMode(index = 1): FmecaModeRecord {
     endEffect: "",
     detection: "Built-in test",
     compensating: "",
+    maintenance: "",
+    correctiveAction: "",
+    serviceCategory: "",
     severity: "S3",
     remarks: "",
     probability: "remote",
@@ -179,15 +229,35 @@ export function defaultFmecaItem(asset: FmecaAssetSeed, index = 1): FmecaItemRec
   return {
     id: `item-${asset.id}`,
     assetId: asset.id,
+    subsystem: asset.subsystem ?? "",
     reference: asset.tag,
     item: asset.description,
+    quantity: Number.isFinite(asset.quantity) && (asset.quantity ?? 0) > 0 ? Number(asset.quantity) : 1,
     function: "",
     modes: [{
       ...defaultFmecaMode(index),
       probability: en50126FrequencyFromRate(asset.lambda),
-      lambdaP: Number.isFinite(asset.lambda) && asset.lambda > 0 ? asset.lambda * 1e6 : 1,
+      lambdaP: Number.isFinite(asset.lambda) && asset.lambda > 0 ? Number((asset.lambda * 1e6).toPrecision(12)) : 1,
       time: Number.isFinite(asset.mission) && asset.mission > 0 ? asset.mission : 1,
     }],
+  };
+}
+
+/** Failure-rate columns shown on the worksheet row (FPMH / hours). */
+export function fmecaModeRates(quantity: number, mode: Pick<FmecaModeRecord, "lambdaP" | "alpha">) {
+  const qty = Number.isFinite(quantity) && quantity >= 0 ? quantity : 1;
+  const componentRate = Number.isFinite(mode.lambdaP) && mode.lambdaP >= 0 ? mode.lambdaP : 0;
+  const alpha = Number.isFinite(mode.alpha) ? Math.min(1, Math.max(0, mode.alpha)) : 0;
+  const totalFailureRate = componentRate * qty;
+  const failureModeRate = totalFailureRate * alpha;
+  const mtbf = totalFailureRate > 0 ? 1e6 / totalFailureRate : null;
+  return {
+    quantity: qty,
+    componentRate,
+    totalFailureRate,
+    mtbf,
+    failureModePercent: alpha * 100,
+    failureModeRate,
   };
 }
 
@@ -224,13 +294,14 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
     const modes: FmecaModeResult[] = item.modes.map(mode => {
       const severity = normalizeSeverity(mode.severity);
       const frequency = normalizeFrequency(mode.probability);
-      if (mode.beta > 1 || mode.alpha > 1) warnings.push(`${item.reference} — ${mode.failureMode}: α and β must be between 0 and 1; imported values were limited to that range.`);
+      const blankRow = isBlankFmecaMode(mode);
+      if (!blankRow && (mode.beta > 1 || mode.alpha > 1)) warnings.push(`${item.reference} — ${mode.failureMode}: α and β must be between 0 and 1; imported values were limited to that range.`);
       const beta = Number.isFinite(mode.beta) ? Math.min(1, Math.max(0, mode.beta)) : 0;
       const alpha = Number.isFinite(mode.alpha) ? Math.min(1, Math.max(0, mode.alpha)) : 0;
       const lambdaP = Number.isFinite(mode.lambdaP) && mode.lambdaP >= 0 ? mode.lambdaP : 0;
       const effectiveMissionTime = Number.isFinite(options.missionTime) && options.missionTime > 0 ? options.missionTime : 1;
       const validTime = Number.isFinite(mode.time) && mode.time > 0;
-      if (options.mode === "fmeca" && !validTime) {
+      if (!blankRow && options.mode === "fmeca" && !validTime) {
         warnings.push(`${item.reference} — ${mode.failureMode}: operating time must be greater than zero; using ${effectiveMissionTime} h.`);
       }
       const time = validTime ? mode.time : effectiveMissionTime;
@@ -238,24 +309,28 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
          views, so the mode criticality is always computed from the row cells. */
       const cm = beta * alpha * lambdaP * 1e-6 * time;
       const riskLevel = en50126RiskLevel(severity, frequency);
-      matrix[severity][frequency] += 1;
-      riskCounts[riskLevel] += 1;
+      if (!blankRow) {
+        matrix[severity][frequency] += 1;
+        riskCounts[riskLevel] += 1;
+      }
       return { ...mode, severity, probability: frequency, time, cm, riskLevel };
     });
+    const recordedModes = modes.filter(mode => !isBlankFmecaMode(mode));
 
     const cr = Object.fromEntries(EN50126_SEVERITY_ORDER.map(severity => [severity, 0])) as Record<FmecaSeverity, number>;
-    for (const mode of modes) cr[mode.severity] += mode.cm;
+    for (const mode of recordedModes) cr[mode.severity] += mode.cm;
     const totalCr = EN50126_SEVERITY_ORDER.reduce((sum, severity) => sum + cr[severity], 0);
-    const alphaSum = modes.reduce((sum, mode) => sum + (Number.isFinite(mode.alpha) ? mode.alpha : 0), 0);
-    const worstSeverity = worstSeverityOf(modes);
-    const worstRisk = en50126WorstRisk(modes.map(mode => mode.riskLevel)) ?? "negligible";
+    const alphaSum = recordedModes.reduce((sum, mode) => sum + (Number.isFinite(mode.alpha) ? mode.alpha : 0), 0);
+    const worstSeverity = worstSeverityOf(recordedModes);
+    const worstRisk = en50126WorstRisk(recordedModes.map(mode => mode.riskLevel)) ?? "negligible";
+    const hasRowContent = Boolean(item.reference.trim() || item.item.trim() || item.subsystem.trim() || item.function.trim());
 
-    if (!item.modes.length) warnings.push(`${item.reference}: no failure modes recorded.`);
+    if (!item.modes.length || (hasRowContent && !recordedModes.length)) warnings.push(`${item.reference || item.item || "Item"}: no failure modes recorded.`);
     // Only warn about alpha sum in quantitative FMECA mode, not in qualitative FMEA mode.
-    if (options.mode === "fmeca" && item.modes.length && Math.abs(alphaSum - 1) > 0.01) {
+    if (options.mode === "fmeca" && recordedModes.length && Math.abs(alphaSum - 1) > 0.01) {
       warnings.push(`${item.reference}: Σα = ${alphaSum.toFixed(3)}; failure-mode ratios should sum to 1.000.`);
     }
-    for (const mode of modes) {
+    for (const mode of recordedModes) {
       if (!mode.detection.trim()) warnings.push(`${item.reference} — ${mode.failureMode}: no failure detection method recorded.`);
       if (!mode.cause.trim()) warnings.push(`${item.reference} — ${mode.failureMode}: no failure cause recorded.`);
       if (mode.riskLevel === "intolerable") {
@@ -278,7 +353,7 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
   });
 
   const criticalItems = results.flatMap(result => result.modes
-    .filter(mode => en50126RiskRank(mode.riskLevel) >= en50126RiskRank("undesirable"))
+    .filter(mode => !isBlankFmecaMode(mode) && en50126RiskRank(mode.riskLevel) >= en50126RiskRank("undesirable"))
     .map(mode => ({
       item: result.item.reference,
       mode: mode.failureMode,
@@ -288,7 +363,9 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
       cr: mode.cm,
     })));
 
-  const worstRisk = en50126WorstRisk(results.flatMap(result => result.modes.map(mode => mode.riskLevel)));
+  const worstRisk = en50126WorstRisk(results.flatMap(result => result.modes
+    .filter(mode => !isBlankFmecaMode(mode))
+    .map(mode => mode.riskLevel)));
 
   if (!items.length) warnings.push("No FMECA items yet. Import the Data Register or add an item to start the worksheet.");
   if (options.mode === "fmeca") warnings.push("Criticality numbers are relative ranking indicators, not absolute probabilities (MIL-STD-1629A §4.4.3).");

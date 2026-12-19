@@ -89,8 +89,17 @@ assert.match(store, /export async function mutateRecord/, "Writes must go throug
 assert.match(store, /version/, "Records must carry a version for optimistic concurrency");
 assert.match(store, /rename\(/, "Filesystem writes must be atomic renames");
 assert.match(store, /getSessionSecret/, "The session secret must be persisted server-side");
-assert.match(nextConfig, /serverExternalPackages:\s*\["pg"\]/, "The PostgreSQL driver must stay out of the bundler");
+assert.match(nextConfig, /serverExternalPackages:\s*\["pg", "redis"\]/, "The PostgreSQL and Redis drivers must stay out of the bundler");
 assert.match(packageJson, /"pg":/, "The PostgreSQL driver must be a dependency");
+assert.match(packageJson, /"redis":/, "The Redis cache client must be a dependency");
+assert.match(store, /readCachedRecord/, "Record reads must consult the Redis cache when configured");
+assert.match(store, /storeCachedRecord/, "Record writes must update the Redis cache");
+assert.match(store, /dropCachedRecord/, "Record deletes must invalidate the Redis cache");
+const redisCache = read("src/server/redis-cache.ts");
+assert.match(redisCache, /REDIS_URL/, "The cache must be configured through REDIS_URL");
+assert.match(redisCache, /import\("redis"\)/, "The Redis client must be loaded lazily on the server");
+assert.match(redisCache, /condition: "NX"/, "Cache fills must not overwrite a concurrent fresh write");
+assert.match(api, /cache: usingRedis\(\) \? "redis" : "disabled"/, "The health endpoint must report the cache backend");
 assert.doesNotMatch(packageJson, /"mongodb":/, "MongoDB must not remain a runtime dependency");
 assert.doesNotMatch(packageJson, /dotnet|backend\/RAMSport\.Api/, "The build must not depend on the retired C# API");
 assert.doesNotMatch(nextConfig, /RAMSPORT_API_URL|destination:.*\/api\/:path\*/, "Next.js must not proxy /api/* to a backend");
@@ -206,9 +215,60 @@ const mil217fEngine = read("src/engine/mil217f.ts");
 const mil217fWorkbench = read("src/components/mil217f/Mil217fWorkbench.tsx");
 const fmecaEngine = read("src/engine/fmeca.ts");
 const fmecaWorkbench = read("src/components/fmeca/FmecaWorkbench.tsx");
-assert.match(fmecaWorkbench, /warning, index/, "FMECA warnings must use collision-safe list keys");
 assert.match(fmecaWorkbench, /fmeca-column-resizer/, "FMECA worksheet columns must remain user-resizable");
-assert.match(fmecaWorkbench, /const FMECA_COLUMN_WIDTHS = \[128, 118, 134, 124, 106, 114, 114, 130, 188, 112, 126, 138, 140, 170, 132, 118, 38\]/, "FMECA columns must be wide enough to show each title on one line");
+const fmecaHeadings = [
+  "Failure ID [No]",
+  "Subsystem",
+  "Component",
+  "Part Number",
+  "Component Quantity (system level)",
+  "Function",
+  "Failure Mode",
+  "Failure Cause",
+  "Failure Effect — Reliability — Local",
+  "Failure Effect — Reliability — Train - Service",
+  "Failure Effect — Safety — Train Safety",
+  "Component Failure Rate [FPMH]",
+  "Total Failure Rate [Component Failure Rate × Qty]",
+  "Mean Time Between Failures [h]",
+  "Percentage of the Failure Mode in reference to Total Failure Rate [%]",
+  "Total Failure Rate of Failure Mode",
+  "Risk Level — Safety Severity [S1–S5]",
+  "Risk Level — Frequency Index [1–6]",
+  "Risk Level — Risk",
+  "Failure Management Framework — Service Category (train level)",
+  "Failure Management Framework — Failure Prevention",
+  "Failure Management Framework — Maintenance Actions",
+  "Failure Management Framework — Failure Detection Methods",
+  "Failure Management Framework — Corrective Actions",
+  "Remarks",
+];
+for (const heading of fmecaHeadings) {
+  assert.ok(fmecaWorkbench.includes(`label: "${heading}"`), `The FMECA worksheet must show the heading "${heading}"`);
+}
+assert.match(fmecaWorkbench, /const FMECA_COLUMN_WIDTHS = \[\.\.\.FMECA_COLUMNS/, "FMECA columns must be sized from the worksheet column model");
+assert.match(fmecaWorkbench, /const FMECA_TOTAL_COLUMNS = FMECA_COLUMNS\.length \+ 1/, "FMECA must keep the full 25-column worksheet plus row actions");
+assert.match(fmecaWorkbench, /heading: "Local", qualifier: "Reliability", group: "failureEffect"/, "Failure Effect subheaders must show the reliability qualifier");
+assert.match(fmecaWorkbench, /heading: "Train Safety", qualifier: "Safety", group: "failureEffect"/, "Failure Effect subheaders must show the safety qualifier");
+for (const [group, label] of [["failureEffect", "Failure Effect"], ["riskLevel", "Risk Level"], ["management", "Failure Management Framework"]]) {
+  assert.ok(fmecaWorkbench.includes(`${group}: "${label}"`), `FMECA group band ${label} must be named`);
+}
+assert.match(fmecaWorkbench, /colSpan=\{entry\.span\}/, "FMECA group bands must span their sub-columns");
+assert.match(fmecaWorkbench, /rowSpan=\{2\}/, "Ungrouped FMECA headings must span both header rows");
+assert.match(fmecaWorkbench, /className="fmeca-header-groups"/, "FMECA must render the grouped top header row");
+assert.match(fmecaWorkbench, /className="fmeca-header-sub"/, "FMECA must render the grouped subheader row");
+assert.match(fmecaWorkbench, /fmeca-tone-\$\{column\.tone\}/, "FMECA column headings must carry the template column-family tones");
+assert.match(fmecaWorkbench, /function blankModeRecord\(/, "FMECA register rows must start from blank worksheet records");
+assert.match(fmecaWorkbench, /function blankItemRecord\(/, "FMECA register items must start from blank worksheet shells");
+assert.match(fmecaWorkbench, /function seedFromAsset\(asset: Asset, index: number\)/, "Data Register sync must seed one blank shell per asset");
+assert.match(fmecaWorkbench, /failureMode: "",\s*cause: "",/, "Blank worksheet rows must not prefill placeholder failure modes or causes");
+assert.match(fmecaEngine, /export function isBlankFmecaMode/, "The FMECA engine must recognise blank template rows");
+assert.match(fmecaEngine, /const recordedModes = modes\.filter\(mode => !isBlankFmecaMode\(mode\)\)/, "Blank template rows must not count as recorded failure modes");
+assert.match(fmecaWorkbench, /return blank \? "0\.00E\+00" : formatMetric\(rates\.totalFailureRate\)/, "Blank template rows must show the spreadsheet default total failure rate");
+assert.match(fmecaWorkbench, /return blank \? "0\.0" : formatMetric\(rates\.mtbf, 2\)/, "Blank template rows must show the spreadsheet default MTBF");
+assert.match(fmecaWorkbench, /className=\{`fmeca-mode-row \$\{blank \? "fmeca-blank-row"/, "Blank worksheet rows must carry the template blank-row class");
+assert.match(api, /optionalString\(item\.reference, "FMECA item reference"/, "The calculation API must accept blank worksheet references");
+assert.match(api, /optionalString\(item\.item, "FMECA item name"/, "The calculation API must accept blank worksheet item names");
 assert.match(weibullWorkbench, /weibull-column-resizer/, "Weibull input and material-analysis columns must remain user-resizable");
 const fmecaPage = read("src/app/(workspace)/fmeca/page.tsx");
 const en50126Engine = read("src/engine/en50126.ts");
@@ -262,7 +322,10 @@ assert.match(fmecaWorkbench, /"fmea"/, "The FMECA workbench must offer the FMEA 
 assert.match(fmecaWorkbench, /"fmeca"/, "The FMECA workbench must offer the FMECA view");
 assert.match(fmecaWorkbench, /await readFmeca\(\)/, "The FMECA workbench must hydrate from the server");
 assert.match(fmecaWorkbench, /fmeca-matrix/, "The FMECA workbench must show the EN 50126 risk matrix");
-assert.match(fmecaWorkbench, /const columnHeaders = \["Description \/ P\/N", "Failure scenario", "Contributing cause", "Operating phase", "Local impact", "System impact", "Service impact", "Detection method", "Preventive \/ recovery controls", "Initial severity", "Initial occurrence", "Effect likelihood \(β\)", "Mode rate share \(α\)", "Base failure rate λ \(FPMH\)", "Operating time \(h\)", "Mode criticality", ""\]/, "FMEA and FMECA must show every worksheet column in one row");
+assert.match(fmecaWorkbench, /FMECA_TOTAL_COLUMNS/, "FMEA and FMECA must render the full worksheet column set in both views");
+assert.match(fmecaWorkbench, /label: "Failure Effect — Reliability — Local"/, "Reliability effects must stay visible in the grouped Failure Effect header");
+assert.match(fmecaWorkbench, /label: "Failure Effect — Safety — Train Safety"/, "Safety effects must stay visible in the grouped Failure Effect header");
+assert.match(fmecaEngine, /export function fmecaModeRates/, "FMECA must derive total failure rate, MTBF, mode share and mode rate from each row");
 assert.match(fmecaEngine, /const cm = beta \* alpha \* lambdaP \* 1e-6 \* time;/, "Criticality must be computed in both FMEA and FMECA views");
 
 assert.match(workspaceData, /weibull-iec61649-v1/, "Saved Weibull documents must carry a formula version");
@@ -637,7 +700,19 @@ assert.match(workbenchCss, /\.workbench-node\{[^}]*z-index:1/, "Workbench blocks
 assert.match(workbenchCss, /\.edge-handle\{[^}]*position:absolute[^}]*z-index:2/, "Selected connector bend handles must be positioned above the canvas");
 assert.match(workbenchCss, /\.connections \.diagram-edge\{[^}]*pointer-events:stroke/, "Connector lines must be selectable on their stroke");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.connections \{ z-index: 0 !important; \}/, "Both editors must keep connections below their nodes");
-assert.match(enterpriseCss, /\.fmeca-sheet thead th \{[^}]*white-space: nowrap !important;/, "FMECA column titles must stay on a single Excel-style header row");
+assert.match(enterpriseCss, /\.app-layout \.main-area \.page-content \.fmeca-sheet thead tr\.fmeca-header-groups th:not\(\[rowspan\]\) \{[^}]*height: 28px !important;/, "FMECA group bands must occupy the first header row");
+assert.match(enterpriseCss, /\.app-layout \.main-area \.page-content \.fmeca-sheet thead tr\.fmeca-header-sub th \{[^}]*top: 28px !important;/, "FMECA grouped subheaders must stick below the group band row");
+assert.doesNotMatch(enterpriseCss, /\.fmeca-sheet thead th \{[^}]*white-space: nowrap !important;/, "FMECA headings must wrap inside the grouped header instead of forcing one line");
+assert.match(fmecaCss, /\.fmeca-sheet thead tr\.fmeca-header-sub th\{[^}]*top:var\(--fmeca-group-head-h\)/, "FMECA subheaders must offset their sticky position by the group band height");
+assert.match(fmecaCss, /\.fmeca-sheet thead th\[rowspan="2"\]\{[^}]*top:0/, "Ungrouped FMECA headings must stick from the top across both rows");
+for (const [tone, color] of [["id", "#caedfb"], ["subsystem", "#ffc000"], ["component", "#ffe599"], ["mode", "#daf2d0"], ["cause", "#f2ceef"]]) {
+  assert.match(fmecaCss, new RegExp(`\\.fmeca-sheet thead th\\.fmeca-tone-${tone}\\{background:${color}!important`), `FMECA worksheet header tone ${tone} must match the template colour ${color}`);
+  assert.match(fmecaCss, new RegExp(`html\\[data-theme="dark"\\] [^{]*\\.fmeca-tone-${tone}\\{background:#[0-9a-f]{6}!important`), `FMECA worksheet header tone ${tone} must have a dark-theme fill`);
+  assert.match(fmecaCss, new RegExp(`\\.fmeca-mode-row td\\.fmeca-tone-${tone}\\{background:${color}!important`), `FMECA worksheet body tone ${tone} must continue the template colour ${color}`);
+  assert.match(fmecaCss, new RegExp(`html\\[data-theme="dark"\\][^{]*\\.fmeca-mode-row td\\.fmeca-tone-${tone}\\{background:#[0-9a-f]{6}!important`), `FMECA worksheet body tone ${tone} must have a dark-theme fill`);
+}
+assert.match(fmecaCss, /tbody tr\.fmeca-mode-row td input,[\s\S]{0,400}background:transparent!important/, "Blank worksheet inputs must let the template cell tones show through");
+assert.match(fmecaCss, /tbody tr\.fmeca-mode-row td\{[^}]*border-bottom:1px dashed/, "Worksheet body rows must keep the template dashed row grid");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.edge-handle/, "Both editors must theme the connector bend handle");
 assert.match(diagramEditor, /className="koon-badge" title=\{`\$\{node\.r\} of \$\{node\.n\} channels required`\}>\{node\.r\}oo\{node\.n\}<\/span>/, "Redundant blocks must show their RooN configuration as a compact badge");
 assert.match(diagramEditor, /node\.n >= 3 \? \[14, 7\] : \[7\]/, "Redundancy stacks must show two layers for 1oo2 and three layers for N > 2");

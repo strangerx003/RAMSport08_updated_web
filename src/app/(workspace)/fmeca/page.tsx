@@ -8,19 +8,27 @@ import { useDocumentContext } from "@/lib/document-context";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 
 const columns = [
-  { key: "reference", label: "Part number / reference", width: 16 },
-  { key: "item", label: "Item description", width: 18 },
-  { key: "failureMode", label: "Failure scenario", width: 18 },
-  { key: "cause", label: "Contributing cause", width: 18 },
-  { key: "localEffect", label: "Local impact", width: 16 },
-  { key: "nextEffect", label: "System impact", width: 16 },
-  { key: "endEffect", label: "Service impact", width: 16 },
-  { key: "severity", label: "Initial severity", width: 16 },
-  { key: "frequency", label: "Initial occurrence", width: 16 },
-  { key: "risk", label: "Initial risk class", width: 12 },
-  { key: "detection", label: "Detection method", width: 14 },
-  { key: "cm", label: "Mode criticality", width: 12 },
-  { key: "cr", label: "Item criticality", width: 12 },
+  { key: "failureId", label: "FMECA ID", width: 14 },
+  { key: "component", label: "Component/LRU", width: 20 },
+  { key: "partNumber", label: "Part Number", width: 16 },
+  { key: "function", label: "Function", width: 20 },
+  { key: "failureMode", label: "Failure Mode", width: 20 },
+  { key: "cause", label: "Failure Cause", width: 20 },
+  { key: "localEffect", label: "Failure Effect — Local", width: 22 },
+  { key: "trainServiceEffect", label: "Failure Effect — Train - Service", width: 24 },
+  { key: "trainSafetyEffect", label: "Failure Effect — Train Safety", width: 24 },
+  { key: "componentRate", label: "Failure rate (λ)", width: 16 },
+  { key: "totalRate", label: "Total Failure Rate [λ × Qty]", width: 18 },
+  { key: "mtbf", label: "MTBF", width: 16 },
+  { key: "failureModePercent", label: "Failure mode ratio", width: 16 },
+  { key: "failureModeRate", label: "Failure mode failure rate", width: 18 },
+  { key: "severity", label: "Safety Severity", width: 16 },
+  { key: "frequency", label: "Frequency", width: 16 },
+  { key: "risk", label: "Risk", width: 14 },
+  { key: "serviceCategory", label: "Reliability Classification", width: 20 },
+  { key: "failurePrevention", label: "Preventive or Mitigation measures", width: 24 },
+  { key: "detection", label: "Failure Detection Methods", width: 22 },
+  { key: "remarks", label: "Remarks", width: 18 },
 ];
 const explanation = [
   { topic: "EN 50126 risk assessment", description: "Every failure mode is assigned an EN 50126 safety severity and frequency class, then read on the four-tier tolerability matrix.", formula: "Risk = f(severity S1–S5, frequency Frequent×Highly improbable)" },
@@ -37,6 +45,5 @@ const explanation = [
 export default function Fmeca() {
   const [rows, setRows] = useState<ExportRow[]>([]);
   const document = useDocumentContext("fmeca");
-  // FMEA and FMECA show the same full worksheet column set, including Cm/Cr.
-  return <AppShell title="FMEA / FMECA" document={document} documentName={document?.name ?? "Untitled FMECA"} eyebrow="EN 50126 — MIL-STD-1629A" actions={<ExportDialog title="Railway FMEA / FMECA — EN 50126 risk assessment" subtitle={document ? `${document.name} — Failure mode, effects and criticality analysis` : "Failure mode, effects and criticality analysis"} columns={columns} rows={rows} captureSelector=".fmeca-workbench .fmeca-summary" explanation={explanation}/>}><FmecaWorkbench documentPath={document?.path} onReportChange={setRows}/></AppShell>;
+  return <AppShell title="FMEA / FMECA" document={document} documentName={document?.name ?? "Untitled FMECA"} eyebrow="EN 50126 — MIL-STD-1629A" actions={<ExportDialog title="Railway FMEA / FMECA — EN 50126 risk assessment" subtitle={document ? `${document.name} — Failure mode, effects and criticality analysis` : "Failure mode, effects and criticality analysis"} columns={columns} rows={rows} captureSelector=".fmeca-workbench" explanation={explanation}/>}><FmecaWorkbench documentPath={document?.path} onReportChange={setRows}/></AppShell>;
 }

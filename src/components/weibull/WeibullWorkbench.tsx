@@ -18,6 +18,8 @@ import {
 } from "@/engine/weibull";
 import { isWeibullDocument, readWeibull, saveWeibull, type WeibullDocument } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
+import { readSaveLocations } from "@/services/documents/save-locations";
+import { postCalculation } from "@/services/calculations/client";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
@@ -238,10 +240,10 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
         hydratedPath.current = "";
         setHydrated(true);
         // Resume the file this account saved into last, the way RBD and FTA do.
-        const response = await fetch("/api/save-locations?kind=weibull", { cache: "no-store" }).catch(() => null);
-        const payload = response?.ok ? await response.json() as { locations?: { weibull?: string | null } } : null;
-        const remembered = payload?.locations?.weibull;
-        if (!active || typeof remembered !== "string" || !remembered) return;
+        const locations = await readSaveLocations();
+        if (!active) return;
+        const remembered = locations.weibull;
+        if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isWeibullDocument(remote)) return;
         apply(remote);
@@ -263,22 +265,17 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
   const missionTimes = useMemo(() => parseMissionTimes(missionInput), [missionInput]);
   const [analysis, setAnalysis] = useState<WeibullAnalysis>(EMPTY_ANALYSIS);
   useEffect(() => {
+    if (!hydrated) return;
     const controller = new AbortController();
-    void fetch("/api/calculate/weibull", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      cache: "no-store",
-      signal: controller.signal,
-      body: JSON.stringify({ points: record.points, options: record.options, missionTimes }),
-    }).then(async response => {
-      const payload = await response.json() as WeibullAnalysis & { error?: string };
-      if (!response.ok) throw new Error(payload.error || "Weibull analysis failed.");
-      setAnalysis(payload);
-    }).catch(error => {
-      if (!controller.signal.aborted) setAnalysis(current => ({ ...current, ok: false, error: error instanceof Error ? error.message : "Weibull analysis failed." }));
-    });
-    return () => controller.abort();
-  }, [record.points, record.options, missionTimes]);
+    const timer = window.setTimeout(() => {
+      void postCalculation<WeibullAnalysis>("/api/calculate/weibull", { points: record.points, options: record.options, missionTimes }, controller.signal)
+        .then(payload => { if (!controller.signal.aborted) setAnalysis(payload); })
+        .catch(error => {
+          if (!controller.signal.aborted) setAnalysis(current => ({ ...current, ok: false, error: error instanceof Error ? error.message : "Weibull analysis failed." }));
+        });
+    }, 60);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [record.points, record.options, missionTimes, hydrated]);
   const suspendedTimes = useMemo(() => suspendedTimesOf(record.points), [record.points]);
 
   function snapshot(): WeibullDocument {
