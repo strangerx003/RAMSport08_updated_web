@@ -1,4 +1,4 @@
-import { analyzeRbd, type RbdComponent, type RbdLink } from "@/lib/rbd-core";
+import { analyzeRbd, kOutOfNEquivalentMetrics, type RbdComponent, type RbdLink } from "@/lib/rbd-core";
 import { basicEventProbability, evaluateGate, gateFormula, type FtaGateType } from "@/engine/fta";
 import { componentAvailability } from "@/engine/reliability";
 
@@ -29,7 +29,28 @@ export function validateRbdPayload(payload: unknown): { components: RbdComponent
     finiteOptional(value.mttr, `Component ${index + 1} mttr`);
     if (value.failureRate !== undefined && (value.failureRate as number) < 0) throw new Error(`Component ${index + 1} failureRate cannot be negative.`);
     if (value.mttr !== undefined && (value.mttr as number) < 0) throw new Error(`Component ${index + 1} mttr cannot be negative.`);
-    return { id: value.id as number, x: value.x as number, availability: value.availability as number, failureRate: value.failureRate as number | undefined, mttr: value.mttr as number | undefined };
+    const base: RbdComponent = { id: value.id as number, x: value.x as number, availability: value.availability as number, failureRate: value.failureRate as number | undefined, mttr: value.mttr as number | undefined };
+    // Redundant blocks carry their installed/required channel counts and the
+    // K-out-of-N reduction is applied here so the formula never ships to clients.
+    if (value.n !== undefined || value.r !== undefined) {
+      const n = value.n;
+      const r = value.r;
+      if (!Number.isInteger(n) || !Number.isInteger(r) || (n as number) < 1 || (n as number) > 100 || (r as number) < 1 || (r as number) > (n as number)) {
+        throw new Error(`Component ${index + 1} redundancy configuration is invalid.`);
+      }
+      if ((n as number) > 1) {
+        const channels: RbdComponent[] = Array.from({ length: n as number }, (_, channel) => ({
+          id: channel,
+          x: channel,
+          availability: base.availability,
+          failureRate: base.failureRate,
+          mttr: base.mttr,
+        }));
+        const equivalent = kOutOfNEquivalentMetrics(channels, r as number);
+        return { ...base, availability: equivalent.availability, failureRate: equivalent.failureRate, mttr: equivalent.mttr };
+      }
+    }
+    return base;
   });
   const ids = new Set(components.map(item => item.id));
   if (ids.size !== components.length) throw new Error("Component ids must be unique.");

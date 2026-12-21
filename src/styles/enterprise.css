@@ -1519,6 +1519,39 @@ html[data-theme="dark"] .app-layout .page-content :is(tbody td, tbody tr) {
   color: var(--e-ink) !important;
 }
 
+/* Safety criticality bands read as a before/after pair: warm tint for the
+   existing risk, calm green tint once preventive measures are applied. */
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-safetyBefore {
+  background: var(--e-warn-soft) !important;
+  color: var(--e-warn) !important;
+  border-bottom-color: var(--e-warn-line) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-safetyAfter {
+  background: var(--e-ok-soft) !important;
+  color: var(--e-ok) !important;
+  border-bottom-color: var(--e-ok-line) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-safetyBefore {
+  background: color-mix(in srgb, var(--e-warn-soft) 48%, var(--e-surface-2)) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-safetyAfter {
+  background: color-mix(in srgb, var(--e-ok-soft) 48%, var(--e-surface-2)) !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  line-height: 1.2 !important;
+}
+
 .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th {
   top: 28px !important;
   height: 42px !important;
@@ -4053,6 +4086,21 @@ html[data-theme="light"] { color-scheme: light; }
 html[data-theme="dark"] .alerts-menu { background: var(--e-surface, #222) !important; border-color: var(--e-line-strong, #555) !important; box-shadow: 0 18px 44px rgba(0,0,0,.45) !important; }
 html[data-theme="dark"] .alerts-menu .alert-item:hover,
 html[data-theme="dark"] .alerts-menu .alert-item.unread { background: var(--e-surface-3, #282828) !important; border-color: var(--e-line, #444) !important; }
+/* Swipe / drag an alert sideways to slide it out of the bell list. Vertical
+   page scrolling inside the menu is preserved (touch-action: pan-y). */
+.alerts-menu .alert-item {
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+  will-change: transform, opacity;
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), opacity 180ms ease,
+    background-color 120ms ease, border-color 120ms ease;
+}
+.alerts-menu .alert-item.dragging { cursor: grabbing; transition: none; }
+.alerts-menu .alert-item.dismissing {
+  pointer-events: none;
+  transition: transform 180ms ease-in, opacity 180ms ease-in;
+}
 
 /* Files is a real Explorer surface: the body must be a three-column grid. The
    old flex fallback caused the right preview to drop below the file list. */
@@ -4096,4 +4144,554 @@ html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench,
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
+}
+
+/* ==========================================================================
+   2026-12-20 — Data Register, toast and RBD/FTA layout refinements
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Data Register — STRICT RULE: column resizing is independent.
+   Every data column keeps the exact pixel width of its own <col>; the trailing
+   filler column absorbs the spare pane width (or the table grows and scrolls
+   inside the pane when the columns are wider than it). Resizing one column
+   must never move, grow or shrink any other data column.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .register-table {
+  width: 100% !important;
+  min-width: 100% !important;
+  table-layout: fixed !important;
+}
+
+.app-layout .main-area .page-content .register-table th.filler,
+.app-layout .main-area .page-content .register-table td.filler {
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: var(--ds-surface, var(--e-surface, #fff)) !important;
+}
+
+/* --------------------------------------------------------------------------
+   Data Register — every cell is left aligned and vertically centred, for
+   text, numbers, computed values and wrapped multi-line text alike.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .register-table tbody td,
+.app-layout .main-area .page-content .register-table tbody td.num,
+.app-layout .main-area .page-content .register-table tbody td.computed {
+  height: auto !important;
+  min-height: 40px;
+  padding-top: 5px !important;
+  padding-bottom: 5px !important;
+  text-align: left !important;
+  vertical-align: middle !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.4;
+}
+
+.app-layout .main-area .page-content .register-table tbody td :is(input, select, textarea, span) {
+  text-align: left !important;
+  vertical-align: middle !important;
+}
+
+.app-layout .main-area .page-content .register-table tbody td input,
+.app-layout .main-area .page-content .register-table tbody td select {
+  display: inline-block;
+  vertical-align: middle !important;
+}
+
+/* Wrapped text: the textarea grows with its content so the second (and any
+   further) line is fully visible instead of being clipped at the cell edge. */
+.app-layout .main-area .page-content .register-table tbody td textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 30px !important;
+  max-height: none !important;
+  padding: 4px 6px !important;
+  line-height: 1.4 !important;
+  resize: none !important;
+  overflow: hidden !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+
+/* --------------------------------------------------------------------------
+   Toast close button (error and status messages): larger, on the right edge,
+   vertically centred inside the message box so it is easy to spot and click.
+   -------------------------------------------------------------------------- */
+.ramsport-toast[data-sonner-toast] {
+  min-height: 56px;
+  padding-right: 48px !important;
+  align-items: center;
+}
+
+.ramsport-toast[data-sonner-toast] [data-close-button] {
+  position: absolute !important;
+  left: auto !important;
+  right: 10px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 28px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: 1px solid var(--e-line-strong, #cececa) !important;
+  border-radius: 50% !important;
+  background: var(--e-surface, #fff) !important;
+  color: var(--e-ink-2, #3a424b) !important;
+  box-shadow: 0 1px 2px rgba(10, 16, 22, 0.08);
+  cursor: pointer;
+}
+
+.ramsport-toast[data-sonner-toast] [data-close-button] svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.ramsport-toast[data-sonner-toast] [data-close-button]:hover {
+  border-color: var(--e-ink-2, #3a424b) !important;
+  background: var(--e-surface-3, #f0f0ee) !important;
+  color: var(--e-ink, #14181d) !important;
+}
+
+/* The Toaster portals to <body>, outside .app-layout, so the close button's
+   palette needs explicit dark-theme values as well. */
+html[data-theme="dark"] .ramsport-toast[data-sonner-toast] [data-close-button] {
+  border-color: #5a5a5a !important;
+  background: #2e2e2e !important;
+  color: #d7dde3 !important;
+}
+html[data-theme="dark"] .ramsport-toast[data-sonner-toast] [data-close-button]:hover {
+  border-color: #8a8a8a !important;
+  background: #3c3c3c !important;
+  color: #ffffff !important;
+}
+
+/* --------------------------------------------------------------------------
+   RBD / FTA component library: shorter cards so more blocks fit in the left
+   pane at once. Everything remains readable and drag behaviour is unchanged.
+   Desktop only: the phone layout keeps its full-height horizontal card strip.
+   -------------------------------------------------------------------------- */
+@media (min-width: 761px) {
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll {
+    padding: 6px 8px 10px !important;
+  }
+
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card {
+    height: 66px !important;
+    min-height: 66px !important;
+    margin: 0 0 6px !important;
+    padding: 6px 9px 5px !important;
+    overflow: hidden !important;
+  }
+
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card strong {
+    max-width: calc(100% - 78px) !important;
+    margin: 0 0 2px !important;
+    font-size: 11.5px !important;
+    line-height: 13px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card small {
+    top: 6px !important;
+    right: 8px !important;
+    font-size: 8.5px !important;
+    line-height: 10px !important;
+  }
+
+  .app-layout .main-area .page-content :is(.rbd-workbench, .fta-workbench) .library-scroll .library-card span {
+    margin: 0 !important;
+    font-size: 9.5px !important;
+    line-height: 12px !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   RBD / FTA workbench: fill all space below the header band so the diagram
+   is never pushed down or limited to a fraction of the viewport, regardless
+   of whether the KPI strip is showing. Only applies on desktop widths; the
+   phone layout keeps its stacked scroll layout.
+   -------------------------------------------------------------------------- */
+@media (min-width: 761px) {
+  .app-layout .main-area:has(> .page-content > .workbench) {
+    height: 100dvh;
+    min-height: 0;
+    /* Keep the shell's horizontal scroll for narrow desktop windows so the
+       right-hand column is reachable instead of being cut off. */
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .app-layout .main-area:has(> .page-content > .workbench) > .page-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 12px !important;
+  }
+
+  .app-layout .main-area:has(> .page-content > .workbench) > .page-content > .workbench {
+    flex: 1 1 0;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+}
+
+/* ==========================================================================
+   Enquiry reply composer — Gmail-style floating window inside the admin page
+   ========================================================================== */
+.app-layout .admin-enquiry-thread {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.app-layout .admin-enquiry-reply {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--e-line);
+  border-left: 3px solid var(--e-accent, #155e4b);
+  border-radius: 0 6px 6px 0;
+  background: var(--e-surface-3, #f4f5f3);
+}
+.app-layout .admin-enquiry-reply-dot {
+  flex: none;
+  color: var(--e-accent, #155e4b);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.app-layout .admin-enquiry-reply-copy { min-width: 0; flex: 1; }
+.app-layout .admin-enquiry-reply-copy small {
+  display: block;
+  color: var(--e-muted, #5e6772) !important;
+  font-size: 10px;
+  margin-bottom: 2px;
+}
+.app-layout .admin-enquiry-reply-copy > span {
+  display: block;
+  color: var(--e-ink-2, #3a424b);
+  font-size: 11.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-layout .admin-users .admin-reply-button {
+  border-color: var(--e-accent-line, #bfd8ce);
+  background: var(--e-accent-soft, #eef5f2);
+  color: var(--e-accent, #155e4b);
+}
+.app-layout .admin-users .admin-reply-button:hover:not(:disabled) {
+  border-color: var(--e-accent, #155e4b);
+  background: var(--e-accent-soft, #e6efeb);
+  color: var(--e-accent, #155e4b);
+}
+
+.app-layout .enquiry-compose {
+  position: fixed;
+  right: 24px;
+  bottom: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: min(470px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  border: 1px solid var(--e-line-strong, #cbd5df);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--e-surface, #fff);
+  color: var(--e-ink, #14181d);
+  box-shadow: 0 16px 44px rgba(10, 20, 30, 0.24), 0 2px 8px rgba(10, 20, 30, 0.12);
+  font-family: var(--ui-font, Inter, "Segoe UI", sans-serif);
+  animation: enquiryComposeIn 160ms ease-out;
+}
+@keyframes enquiryComposeIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.app-layout .enquiry-compose-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 6px 0 8px;
+  background: var(--e-ink, #1f262e);
+  color: #fff;
+  flex: none;
+}
+.app-layout .enquiry-compose-head button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 17px;
+  line-height: 1;
+  box-shadow: none;
+}
+.app-layout .enquiry-compose-head button:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.app-layout .enquiry-compose-head button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.app-layout .enquiry-compose-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.app-layout .enquiry-compose-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.app-layout .enquiry-compose-field {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--e-line, #e3e6e9);
+  font-size: 12px;
+}
+.app-layout .enquiry-compose-field span {
+  color: var(--e-muted, #5e6772);
+  font-size: 11px;
+}
+.app-layout .enquiry-compose-field strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--e-ink, #14181d);
+  font-size: 12px;
+  font-weight: 500;
+}
+.app-layout .admin-users .enquiry-compose-input {
+  display: block;
+  width: 100%;
+  min-height: 168px;
+  max-height: 38vh;
+  margin: 0;
+  padding: 12px 14px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: var(--e-ink, #14181d) !important;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  resize: vertical;
+  box-shadow: none !important;
+  outline: none !important;
+}
+.app-layout .admin-users .enquiry-compose-input:focus-visible {
+  outline: none !important;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--e-accent, #155e4b) 32%, transparent) !important;
+}
+.app-layout .enquiry-compose-quote {
+  padding: 9px 14px 11px;
+  border-top: 1px solid var(--e-line, #e3e6e9);
+  background: var(--e-surface-3, #f5f6f4);
+  font-size: 11.5px;
+  color: var(--e-muted, #5e6772);
+}
+.app-layout .enquiry-compose-quote-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.app-layout .enquiry-compose-quote-head > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-layout .enquiry-compose-quote-toggle {
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--e-line-strong, #cbd5df);
+  border-radius: 4px;
+  background: var(--e-surface, #fff);
+  color: var(--e-muted, #5e6772);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1;
+  box-shadow: none;
+}
+.app-layout .enquiry-compose-quote-toggle:hover {
+  border-color: var(--e-accent, #155e4b);
+  color: var(--e-ink, #14181d);
+}
+.app-layout .enquiry-compose-quote blockquote {
+  margin: 8px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--e-line-strong, #cbd5df);
+  max-height: 130px;
+  overflow: auto;
+  color: var(--e-ink-2, #3a424b);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app-layout .enquiry-compose-error {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid #f0c9c9;
+  background: #fdf1f0;
+  color: #b3261e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.app-layout .enquiry-compose-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--e-line, #e3e6e9);
+  background: var(--e-surface, #fff);
+}
+.app-layout .admin-users .enquiry-compose-send {
+  flex: none;
+  min-height: 34px;
+  padding: 0 20px;
+  border-radius: 18px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.app-layout .admin-users .enquiry-compose-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.app-layout .enquiry-compose-hint {
+  min-width: 0;
+  color: var(--e-muted, #5e6772);
+  font-size: 10px;
+  line-height: 1.35;
+}
+html[data-theme="dark"] .app-layout .enquiry-compose {
+  background: var(--e-surface, #141417);
+  border-color: var(--e-line-strong, #3a3a42);
+}
+html[data-theme="dark"] .app-layout .enquiry-compose :is(.enquiry-compose-field, .enquiry-compose-quote, .enquiry-compose-footer) {
+  border-color: var(--e-line, #2a2a30);
+}
+html[data-theme="dark"] .app-layout .enquiry-compose-quote {
+  background: var(--e-sunken, #101013);
+}
+html[data-theme="dark"] .app-layout .enquiry-compose-error {
+  background: rgba(197, 65, 65, 0.14);
+  border-color: rgba(197, 65, 65, 0.32);
+  color: #f0a3a3;
+}
+@media (max-width: 640px) {
+  .app-layout .enquiry-compose {
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: 82dvh;
+  }
+  .app-layout .admin-users .enquiry-compose-input { min-height: 130px; }
+  .app-layout .enquiry-compose-hint { display: none; }
+}
+
+/* --------------------------------------------------------------------------
+   FMECA worksheet: compact, readable two-row grouped headers and table rows.
+   Group bands (Failure Effect, Risk Level, Failure Management Framework)
+   span their sub-columns; ungrouped columns span both header rows.
+   -------------------------------------------------------------------------- */
+.app-layout .main-area .page-content .fmeca-sheet thead th {
+  padding: 3px 6px !important;
+  font-size: 10px !important;
+  line-height: 1.15 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th:not([rowspan]) {
+  height: 24px !important;
+  padding: 0 6px !important;
+  font-size: 10.5px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th {
+  top: 24px !important;
+  height: 34px !important;
+  padding: 2px 6px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th[rowspan="2"] {
+  height: 58px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-heading {
+  padding: 0 15px 0 3px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-title {
+  line-height: 1.15 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title {
+  gap: 1px !important;
+  line-height: 1.15 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-name {
+  font-size: 10px !important;
+  line-height: 1.18 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-formula {
+  font-size: 10px !important;
+  line-height: 1.15 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet tbody td {
+  height: 28px !important;
+  min-height: 0 !important;
+  padding: 2px 6px !important;
+  line-height: 1.2 !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet tbody td input,
+.app-layout .main-area .page-content .fmeca-sheet tbody td select {
+  height: 22px !important;
+  padding: 0 4px !important;
+  font-size: 10.5px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet tbody td .fmeca-row-actions button {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+.app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-item-row td {
+  padding: 3px 6px !important;
 }

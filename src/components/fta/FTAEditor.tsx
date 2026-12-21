@@ -3,8 +3,7 @@
 import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
 import { ftaPortPoint as point, routeFtaConnection } from "@/engine/rbd-routing";
-import type { FtaGateType } from "@/engine/fta";
-import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
+import { componentAvailability, meanTimeBetweenFailures, type FtaGateType } from "@/lib/analysis-types";
 import { Icons } from "@/lib/icons";
 import { Spinner } from "@/components/ui/spinner";
 import { Asset, DiagramEdge, DiagramNode, DiagramState, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, starterAssets } from "@/data/workspace";
@@ -30,6 +29,20 @@ const GATE_HEIGHT = 60;
 
 function isGate(node?: DiagramNode) { return Boolean(node?.type.startsWith("gate ")); }
 function gateLabel(type: string) { return type.replace("gate ", "").toUpperCase(); }
+/**
+ * Every FTA item has one output: an event feeds one parent and a gate output
+ * feeds one block above it. Older saves or imports could carry two connectors
+ * from the same gate output; keep the first and drop the duplicates so the
+ * loaded tree, its rendering and the saved file all obey the single-output rule.
+ */
+function uniqueOutputEdges(edges: DiagramEdge[]): DiagramEdge[] {
+  const used = new Set<number>();
+  return edges.filter(edge => {
+    if (used.has(edge.from)) return false;
+    used.add(edge.from);
+    return true;
+  });
+}
 function formatProbability(value: number) { return value === 0 ? "0" : value >= 0.001 ? value.toFixed(6).replace(/0+$/, "").replace(/\.$/, "") : value.toExponential(3); }
 
 function GateGraphic({ type, id, probability, calculated = false }: { type: string; id: string; probability?: number; calculated?: boolean }) {
@@ -166,9 +179,10 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       const documentPromise = documentPath ? loadDocument(documentPath) : null;
       const saved = await readDiagram("fta", EMPTY, documentPath);
       if (!active) return;
-      latest.current = saved;
+      const savedEdges = uniqueOutputEdges(saved.edges);
+      latest.current = { nodes: saved.nodes, edges: savedEdges };
       setNodes(saved.nodes);
-      setEdges(saved.edges);
+      setEdges(savedEdges);
       setSelected(0);
 
       // The component library always originates from the project Data Register.
@@ -187,9 +201,10 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isDiagramState(remote)) return;
-        latest.current = remote;
+        const remoteEdges = uniqueOutputEdges(remote.edges);
+        latest.current = { nodes: remote.nodes, edges: remoteEdges };
         setNodes(remote.nodes);
-        setEdges(remote.edges);
+        setEdges(remoteEdges);
         setSelected(0);
         hydratedPath.current = remembered;
         setSaveTarget(remembered);
@@ -203,9 +218,10 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         const remote = await documentPromise;
         if (!active) return;
         if (isDiagramState(remote) && (remote.nodes.length || remote.edges.length)) {
-          latest.current = remote;
+          const remoteEdges = uniqueOutputEdges(remote.edges);
+          latest.current = { nodes: remote.nodes, edges: remoteEdges };
           setNodes(remote.nodes);
-          setEdges(remote.edges);
+          setEdges(remoteEdges);
           setSelected(0);
         }
         hydratedPath.current = documentPath;
@@ -281,7 +297,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     if (undoStack.current.length > 60) undoStack.current.shift();
     redoStack.current = [];
   }
-  function restore(state: DiagramState) { setNodes(state.nodes); setEdges(state.edges); setSelected(0); setSelectedEdge(null); setAnalysis(null); setResultVisible(false); }
+  function restore(state: DiagramState) { setNodes(state.nodes); setEdges(uniqueOutputEdges(state.edges)); setSelected(0); setSelectedEdge(null); setAnalysis(null); setResultVisible(false); }
   function undo() { const state = undoStack.current.pop(); if (!state) return; redoStack.current.push(structuredClone(latest.current)); restore(state); }
   function redo() { const state = redoStack.current.pop(); if (!state) return; undoStack.current.push(structuredClone(latest.current)); restore(state); }
   function invalidateAnalysis() { setAnalysis(null); setResultVisible(false); }
@@ -404,6 +420,16 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
 
   function addEdge(from: number, to: number) {
     if (edges.some(edge => edge.from === from && edge.to === to)) { notifyError("These items are already connected."); return; }
+    const existing = edges.find(edge => edge.from === from);
+    if (existing) {
+      const source = nodes.find(node => node.id === from), currentParent = nodes.find(node => node.id === existing.to), nextParent = nodes.find(node => node.id === to);
+      const kind = isGate(source) ? "A gate output" : `"${source?.title ?? "This item"}"`;
+      notifyError(
+        `${kind} can connect to only one block.`,
+        `It is already connected to "${currentParent?.title ?? existing.to}"${nextParent && nextParent.id !== existing.to ? `; remove that connection before connecting it to "${nextParent.title}"` : ""}.`,
+      );
+      return;
+    }
     remember(); setEdges(current => [...current, { from, to, style: "elbow" }]); setNotice(""); invalidateAnalysis();
   }
   function parentOf(id: number) { return edges.find(edge => edge.from === id)?.to; }
@@ -437,7 +463,15 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       notifyError("Connect the top dot of a cause to the bottom dot of the gate or event above it.");
       return;
     }
-    if (parentOf(child.id) !== undefined) { notifyError(`"${child.title}" already has a parent. In a fault tree every event or gate has exactly one parent; remove the existing connection first.`); return; }
+    if (parentOf(child.id) !== undefined) {
+      const existingParent = nodes.find(node => node.id === parentOf(child.id));
+      if (isGate(child)) {
+        notifyError("A gate output can connect to only one block.", `"${child.title}" already connects to "${existingParent?.title ?? parentOf(child.id)}"; remove that connection before connecting the gate output elsewhere.`);
+      } else {
+        notifyError(`"${child.title}" already has a parent. In a fault tree every event or gate has exactly one parent; remove the existing connection first.`);
+      }
+      return;
+    }
     if (isAncestor(child.id, parent.id)) { notifyError("Connection not created: it would close a loop in the fault tree."); return; }
     if (edges.some(edge => edge.from === child.id && edge.to === parent.id)) { notifyError("These items are already connected."); return; }
     if (!isGate(parent)) {

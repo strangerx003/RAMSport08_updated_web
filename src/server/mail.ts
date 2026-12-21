@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
 
@@ -74,11 +75,30 @@ export function mailConfigured(): boolean {
   return Boolean(oauthMail() || appPassword() || resendMail());
 }
 
-async function sendViaResend(auth: ResendMail, to: string, subject: string, text: string, replyTo?: string): Promise<void> {
+export type MailThreading = {
+  /** RFC 5322 Message-ID for this message, including angle brackets. */
+  messageId?: string;
+  /** Message-ID of the message this one replies to, including angle brackets. */
+  inReplyTo?: string;
+  /** Ordered Message-ID chain of the conversation, including angle brackets. */
+  references?: string[];
+};
+
+/** Builds a stable, RFC-shaped Message-ID using the configured sender domain. */
+export function newMessageId(): string {
+  const domain = (senderAddress().split("@")[1] ?? "ramsport.local").replace(/[^a-z0-9.-]/gi, "") || "ramsport.local";
+  return `<${randomBytes(12).toString("hex")}.${Date.now().toString(36)}@${domain}>`;
+}
+
+async function sendViaResend(auth: ResendMail, to: string, subject: string, text: string, replyTo?: string, threading?: MailThreading): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (threading?.messageId) headers["Message-ID"] = threading.messageId;
+  if (threading?.inReplyTo) headers["In-Reply-To"] = threading.inReplyTo;
+  if (threading?.references?.length) headers["References"] = threading.references.join(" ");
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${auth.apiKey}`, "content-type": "application/json" },
-    body: JSON.stringify({ from: auth.from, to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+    body: JSON.stringify({ from: auth.from, to: [to], subject, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(Object.keys(headers).length ? { headers } : {}) }),
     cache: "no-store",
   });
   if (!response.ok) {
@@ -120,7 +140,7 @@ async function accessToken(auth: OAuthMail): Promise<string> {
   return data.access_token;
 }
 
-async function sendViaGmailApi(auth: OAuthMail, to: string, subject: string, text: string, replyTo?: string): Promise<void> {
+async function sendViaGmailApi(auth: OAuthMail, to: string, subject: string, text: string, replyTo?: string, threading?: MailThreading): Promise<void> {
   const token = await accessToken(auth);
   const raw = await new MailComposer({
     from: auth.user,
@@ -128,6 +148,9 @@ async function sendViaGmailApi(auth: OAuthMail, to: string, subject: string, tex
     subject,
     text,
     ...(replyTo ? { replyTo } : {}),
+    ...(threading?.messageId ? { messageId: threading.messageId } : {}),
+    ...(threading?.inReplyTo ? { inReplyTo: threading.inReplyTo } : {}),
+    ...(threading?.references?.length ? { references: threading.references.join(" ") } : {}),
   }).compile().build();
 
   const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
@@ -146,21 +169,30 @@ async function sendViaGmailApi(auth: OAuthMail, to: string, subject: string, tex
 /* SMTP (app password fallback)                                                */
 /* -------------------------------------------------------------------------- */
 
-async function sendViaSmtp(password: string, to: string, subject: string, text: string, replyTo?: string): Promise<void> {
+async function sendViaSmtp(password: string, to: string, subject: string, text: string, replyTo?: string, threading?: MailThreading): Promise<void> {
   const transport = nodemailer.createTransport({
     host: "smtp.gmail.com",
     port: 465,
     secure: true,
     auth: { user: senderAddress(), pass: password },
   });
-  await transport.sendMail({ from: senderAddress(), to, subject, text, ...(replyTo ? { replyTo } : {}) });
+  await transport.sendMail({
+    from: senderAddress(),
+    to,
+    subject,
+    text,
+    ...(replyTo ? { replyTo } : {}),
+    ...(threading?.messageId ? { messageId: threading.messageId } : {}),
+    ...(threading?.inReplyTo ? { inReplyTo: threading.inReplyTo } : {}),
+    ...(threading?.references?.length ? { references: threading.references.join(" ") } : {}),
+  });
 }
 
 /* -------------------------------------------------------------------------- */
 /* Public API                                                                  */
 /* -------------------------------------------------------------------------- */
 
-export async function sendMail(to: string, subject: string, text: string, replyTo?: string): Promise<void> {
+export async function sendMail(to: string, subject: string, text: string, replyTo?: string, threading?: MailThreading): Promise<void> {
   const routed = routeInternalRecipient(to, subject);
   to = routed.to;
   subject = routed.subject;
@@ -168,13 +200,13 @@ export async function sendMail(to: string, subject: string, text: string, replyT
   // retained as the fallback so a stale Google refresh token cannot silently
   // block approval mail when Resend is configured.
   const resend = resendMail();
-  if (resend) return sendViaResend(resend, to, subject, text, replyTo);
+  if (resend) return sendViaResend(resend, to, subject, text, replyTo, threading);
 
   const auth = oauthMail();
-  if (auth) return sendViaGmailApi(auth, to, subject, text, replyTo);
+  if (auth) return sendViaGmailApi(auth, to, subject, text, replyTo, threading);
 
   const password = appPassword();
-  if (password) return sendViaSmtp(password, to, subject, text, replyTo);
+  if (password) return sendViaSmtp(password, to, subject, text, replyTo, threading);
 
   throw new Error("Email delivery is not configured.");
 }

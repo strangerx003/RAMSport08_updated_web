@@ -2,10 +2,10 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_LCC_INPUTS,
-  defaultPmTask,
-  emptyPmAsset,
-  pmAssetFromRegister,
+  emptyPmAssetClient,
+  makePmTask,
+  pmAssetFromRegisterClient,
+  type LccBootstrap,
   type LccInputs,
   type LccPeriodKey,
   type LccPmAsset,
@@ -13,11 +13,12 @@ import {
   type LccPmTask,
   type LccPmWorksheet,
   type LccResult,
-} from "@/engine/lcc";
+} from "@/lib/analysis-types";
 import { isLccPmDocument, loadProjectRegister, readLccPm, saveLccPm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { readSaveLocations } from "@/services/documents/save-locations";
 import { postCalculation } from "@/services/calculations/client";
+import { loadAnalysisBootstrap } from "@/services/calculations/bootstrap";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -37,8 +38,22 @@ const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "custom", label: "Custom" },
 ];
 
-function defaultDocument(): LccPmDocument {
-  return { formulaVersion: "lcc-pm-iec60300-3-3-v1", inputs: { ...DEFAULT_LCC_INPUTS }, assets: [] };
+const FALLBACK_LCC_INPUTS: LccInputs = {
+  currency: "USD",
+  discountRate: 0,
+  escalationRate: 0,
+  operatingHoursPerYear: 1,
+  horizonYears: 1,
+  customHorizonYears: 1,
+  includeAcquisition: true,
+  includeDisposal: true,
+  overheadRate: 0,
+  residualRiskPerYear: 0,
+  defaultDowntimeCostPerHour: 0,
+};
+
+function defaultDocument(inputs: LccInputs): LccPmDocument {
+  return { formulaVersion: "lcc-pm-iec60300-3-3-v1", inputs: { ...inputs }, assets: [] };
 }
 
 function numberValue(value: string, minimum = 0) {
@@ -71,7 +86,9 @@ function pmTaskSortValue(task: LccPmTask, key: string): string | number {
 }
 
 export default function LccPmWorkbench({ documentPath, onReportChange }: { documentPath?: string; onReportChange?: (rows: ExportRow[]) => void }) {
-  const [record, setRecord] = useState<LccPmDocument>(defaultDocument);
+  const [bootstrap, setBootstrap] = useState<LccBootstrap | null>(null);
+  const defaults = bootstrap?.defaults ?? null;
+  const [record, setRecord] = useState<LccPmDocument>(() => defaultDocument(FALLBACK_LCC_INPUTS));
   const [register, setRegister] = useState<Asset[]>([]);
   const [registerLoading, setRegisterLoading] = useState(true);
   const [saveTarget, setSaveTarget] = useState<string | null>(documentPath ?? null);
@@ -103,15 +120,24 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
     let active = true;
     setHydrated(false);
 
-    const apply = (next: LccPmDocument) => {
-      setRecord({ ...next, inputs: { ...DEFAULT_LCC_INPUTS, ...next.inputs } });
-    };
-
     void (async () => {
+      let metadata: LccBootstrap | null = null;
+      try {
+        metadata = await loadAnalysisBootstrap<LccBootstrap>("lcc-pm");
+        if (!active) return;
+        setBootstrap(metadata);
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Could not load LCC-PM metadata.");
+      }
+      const inputs = metadata?.defaults.inputs ?? FALLBACK_LCC_INPUTS;
+      const apply = (next: LccPmDocument) => {
+        setRecord({ ...next, inputs: { ...inputs, ...next.inputs } });
+      };
+
       if (!documentPath) {
         const saved = await readLccPm();
         if (!active) return;
-        apply(saved ?? defaultDocument());
+        apply(saved ?? defaultDocument(inputs));
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
@@ -172,12 +198,12 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
 
   // A brand-new, unsaved document starts from the project Data Register.
   useEffect(() => {
-    if (!hydrated || autoSeeded.current) return;
+    if (!hydrated || autoSeeded.current || !defaults) return;
     if (hydratedPath.current !== "" || record.assets.length || !register.length) return;
     autoSeeded.current = true;
-    setRecord(current => ({ ...current, assets: register.map(asset => pmAssetFromRegister(asset, current.inputs)) }));
+    setRecord(current => ({ ...current, assets: register.map(asset => pmAssetFromRegisterClient(asset, defaults, current.inputs)) }));
     setNotice(`Imported ${register.length} asset${register.length === 1 ? "" : "s"} from the Data Register.`);
-  }, [hydrated, register, record.assets.length]);
+  }, [hydrated, register, record.assets.length, defaults]);
 
   useEffect(() => {
     if (!analysis) return;
@@ -197,7 +223,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }, [analysis, record.assets, onReportChange]);
 
   function snapshot(): LccPmDocument {
-    return { ...record, inputs: { ...DEFAULT_LCC_INPUTS, ...record.inputs } };
+    return { ...record, inputs: { ...(defaults?.inputs ?? FALLBACK_LCC_INPUTS), ...record.inputs } };
   }
 
   function updateOptions(patch: Partial<LccInputs>) {
@@ -230,10 +256,11 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function addTask(assetId: string) {
+    if (!defaults) return;
     setRecord(current => ({
       ...current,
       assets: current.assets.map(asset => asset.id === assetId
-        ? { ...asset, pmTasks: [...asset.pmTasks, defaultPmTask(current.inputs)] }
+        ? { ...asset, pmTasks: [...asset.pmTasks, makePmTask(defaults.pmTask, current.inputs)] }
         : asset),
     }));
   }
@@ -248,8 +275,9 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function addAsset() {
+    if (!defaults) return;
     setRecord(current => {
-      const asset = emptyPmAsset(current.inputs);
+      const asset = emptyPmAssetClient(defaults, current.inputs);
       return { ...current, assets: [...current.assets, { ...asset, tag: `ASSET-${current.assets.length + 1}` }] };
     });
   }
@@ -259,6 +287,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function importRegister() {
+    if (!defaults) { notifyError("LCC metadata is still loading.", "Try again in a moment."); return; }
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
@@ -278,7 +307,7 @@ export default function LccPmWorkbench({ documentPath, onReportChange }: { docum
             criticality: asset.criticality,
           };
         }
-        return pmAssetFromRegister(asset, current.inputs);
+        return pmAssetFromRegisterClient(asset, defaults, current.inputs);
       });
       return { ...current, assets: [...fromRegister, ...manual] };
     });

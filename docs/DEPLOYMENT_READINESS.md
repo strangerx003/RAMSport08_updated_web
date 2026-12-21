@@ -1,77 +1,104 @@
 # RAMSport Deployment Readiness
 
-## Status: ? READY FOR DEPLOYMENT
+**Reviewed:** 20 December 2026
+**Version:** `package.json` → `2.0.0`
+**Build:** Next.js 16.4.6 (webpack), React 19.3.1, Node.js 20+ required
 
-### Build Verification
+## Status: Ready for deployment with one known test-script deviation
 
-| Check | Result |
-|-------|--------|
-| `next build` (production) | ? Passes ? no errors (Next.js 16.4.6) |
-| `node scripts/verify-workbench.mjs` | ? Passes (16/16 regression checks) |
-| `next dev` (Turbopack) | ? All 14 routes return 200, no parse errors |
-| `tsc --noEmit` (TypeScript) | ? Zero errors |
-| `npm audit` | ? **0 vulnerabilities** (was 5: 2 high, 3 moderate) |
-| UTF-8 encoding (87 TS/TSX files) | ? All valid |
-| UTF-8 encoding (10 CSS files) | ? All valid |
+The application typechecks, builds and passes the static security scan. The production
+configuration and storage model are in place. One pre-existing workbench assertion still
+fails; it does not block the build but must be tracked before claiming a fully green gate.
 
-### Security Fixes (2026-11-17)
+## Verification (20 December 2026)
 
-| Vulnerability | Severity | Fix |
-|---------------|----------|-----|
-| Next.js info disclosure (GHSA-mfr8-8qww-v76h) | moderate | Upgraded `next` 16.4.2 ? **16.4.6** |
-| image-size DoS ?2 (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr) | high | Override `image-size` ? **^2.1.0** (unused dep of pptxgenjs) |
-| uuid buffer bounds (GHSA-w5hq-g745-h8pq) | moderate | Override `uuid` ? **^11.1.1** (exceljs uses only `v4`) |
+| Check | Command | Result |
+|---|---|---|
+| TypeScript | `npm run typecheck` | Pass — zero errors |
+| Production build | `npm run build` | Pass — compiled and generated static pages |
+| Security scan | `npm run test:security` | Pass — "Security regression checks passed." |
+| Workbench regression | `npm run test:workbench` | Fail — pre-existing FMECA assertion expects heading `Failure ID [No]` (`scripts/verify-workbench.mjs:247`) |
+| Live API security | `npm run test:api` | Requires a running instance; not executed in this review |
 
-The `? Your version of Next.js is affected by a known security vulnerability` warning is now gone.
+`npm run check` chains typecheck, workbench, security and build; it currently stops at the
+workbench assertion.
 
-### Syntax Errors Fixed
+## Storage model
 
-1. **Duplicate `showNotice` function** in `data-register/page.tsx` ? removed the duplicate declaration (lines 182-185).
-2. **Missing `}` closing JSX expression** in `data-register/page.tsx` ? added closing brace before `</td>` (line 218).
+- **PostgreSQL** (`DATABASE_URL`, `POSTGRES_URL` or `POSTGRES_URL_NON_POOLING`) is the
+  production store for accounts, profiles, save locations, module snapshots, audit events,
+  cloud connections, invitations, subscribers and enquiries. Table: `ramsport_records`.
+- **Filesystem fallback** under `RAMSPORT_DATA_DIR` is used only when no PostgreSQL URL is
+  set. It is **ephemeral on serverless hosts**; the server logs a warning in production.
+- **Redis** (`REDIS_URL`) is an optional read-through cache. It can be flushed without data
+  loss and falls back to the direct store when unavailable.
+- **Project documents** live in the subscriber's connected Google Drive or Microsoft OneDrive.
+  The server stores encrypted delegated tokens (`RAMSPORT_TOKEN_ENCRYPTION_KEY`) and folder
+  metadata only.
 
-### Pre-existing Fixes (from earlier sessions)
+## Security status
 
-3. **Invalid UTF-8 byte** in `weibull.css` ? replaced mojibake byte 0xDF with `grade`.
-4. **`.workbench-toolbar` centering** ? changed `justify-content: center` to `flex-start` in `professional.css`.
-5. **Material table restyle** ? compact headers (`FPMH @ {t} yr`, `R(t)% @ {t} yr`, `MTBF (yr)`, `Replace at (yr)`), borderless inputs, hover/focus borders.
+The latest local audit is [decepticon.md](../decepticon.md) (16 December 2026):
 
-### Deployment Configuration
+| Finding | Status |
+|---|---|
+| `exceljs@4.4.0` transitive dependency advisories (`unzipper`, `archiver`, etc.) | **Mitigated by scope, not fixed upstream.** Browser-side workbook export uses the app-owned template and no server workbook upload path exists. Replace ExcelJS or adopt a patched release when available. `npm audit --omit=dev` still reports these advisories. |
+| Spoofable `X-Forwarded-For` / `X-Real-IP` rate-limit bypass | **Fixed.** Forwarded headers are trusted only when `RAMSPORT_TRUST_PROXY=true`; default is fail-closed. |
+| Public `/api/metrics` uptime disclosure | **Fixed.** Metrics now require an authenticated administrator session. |
 
-| File | Status |
-|------|--------|
-| `vercel.json` | ? Present ? framework: nextjs, `npm ci`, `npm run build` |
-| `next.config.ts` | ? Security headers, CSP, `serverExternalPackages: ["mongodb"]` |
-| `package.json` | ? `build` script ? `next build`, `start` ? `next start` |
-| `.env.local` | ? Contains Vercel OIDC token |
+Other controls: signed HttpOnly session cookie (eight-hour expiry, HMAC-SHA-256, SameSite=Lax),
+server-derived ownership (`resource:accountId`), same-origin checks on state changes, bounded
+rate limits, PBKDF2-SHA-256 password hashing, CSP/HSTS/security headers, AES-256-GCM encrypted
+cloud tokens. See [operations/SECURITY.md](operations/SECURITY.md) and
+[operations/THREAT_MODEL.md](operations/THREAT_MODEL.md).
 
-### Storage
+## Deployment configuration
 
-- **MongoDB**: Used when `MONGODB_URI` is set (recommended for production).
-- **Filesystem fallback**: Used when `MONGODB_URI` is not set ? **ephemeral on Vercel**, data lost on redeploy.
-- **Recommendation**: Set `MONGODB_URI` in Vercel project environment variables before deploying to production.
+| File | Purpose |
+|---|---|
+| `vercel.json` | Vercel framework preset and build/install commands |
+| `render.yaml` | Render web service, health check `/api/health`, Node version |
+| `Dockerfile` | Standalone Next.js image for Hugging Face Spaces (port 7860, UID 1000) |
+| `next.config.ts` | Security headers, CSP, `serverExternalPackages: ["pg", "redis"]`, `/robots.txt` rewrite |
+| `package.json` | `build` → `next build --webpack`, `start` → `next start` |
+| `scripts/deploy-hf.ps1` | Stages a clean copy and pushes a Docker Space commit |
 
-### How to Deploy (when ready)
+Required production environment:
 
-```bash
-# From the project root:
-cd C:\Users\SIVA\Desktop\RAMSport\RAMSport06_C#_nostorage
+- `DATABASE_URL` (or Vercel Supabase `POSTGRES_URL`)
+- `RAMSPORT_SESSION_SECRET` (at least 32 random characters)
+- `RAMSPORT_TOKEN_ENCRYPTION_KEY` before enabling Google/Microsoft cloud sign-in
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` and/or `MICROSOFT_CLIENT_ID` /
+  `MICROSOFT_CLIENT_SECRET` for cloud sign-in
+- `RAMSPORT_PUBLIC_HOST` for same-origin checks and email links
+- Optional: `REDIS_URL`, `RAMSPORT_GMAIL_*`, `RESEND_API_KEY`, `RAMSPORT_TRUST_PROXY=true`
+  (only behind a header-sanitising proxy)
 
-# Option A: Vercel CLI
-vercel deploy --prod
+See [operations/ENV.md](operations/ENV.md) and [operations/DEPLOY.md](operations/DEPLOY.md).
 
-# Option B: Vercel CLI with explicit project
-vercel deploy --prod --yes
+## Deployment steps
+
+Full host instructions are in [operations/DEPLOY.md](operations/DEPLOY.md). Minimal flow:
+
+```sh
+npm ci
+npm run build
+npm run start
 ```
 
-### Post-Deployment Checklist
+For Vercel, import the repository, keep framework **Next.js**, set `DATABASE_URL` and
+`RAMSPORT_SESSION_SECRET`, then deploy. For Hugging Face Spaces use
+`.\scripts\deploy-hf.ps1 -Space "Strangerx003/RAMSport"` with `HF_TOKEN` set.
 
-- [ ] Set `MONGODB_URI` in Vercel environment variables
-- [ ] Verify `https://ramsporttest.vercel.app` loads
-- [ ] Login with `test` / `test`
-- [ ] Check Data Register renders without errors
-- [ ] Check Weibull view renders with material table
-- [ ] Run `node scripts/verify-workbench.mjs` against deployed URL
+## Post-deployment checklist
 
----
-
-*Prepared: 2026-11-17*
+- [ ] `DATABASE_URL` and `RAMSPORT_SESSION_SECRET` are set.
+- [ ] `RAMSPORT_TOKEN_ENCRYPTION_KEY` and provider OAuth credentials are set if cloud sign-in is enabled.
+- [ ] `/api/health` returns healthy over HTTPS.
+- [ ] Sign-in works and the landing page, `/login`, `/dashboard`, `/data-register`, `/fmeca`,
+      `/rbd`, `/fta`, `/weibull`, `/mil-std-217f`, `/lcc-pm`, `/lcc-cm`, `/spare-parts`,
+      `/profile` and `/admin` load.
+- [ ] `/api/metrics` rejects unauthenticated requests and allows an administrator.
+- [ ] A cloud-connected subscriber can create, save and reopen a project document.
+- [ ] `npm run test:api` passes against the deployed URL.
+- [ ] Backups for PostgreSQL and the cloud drive are in place.

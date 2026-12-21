@@ -34,8 +34,7 @@ $excludeDirs = @(
   "Documents", "brand", "compliance", "docs", "supabase", "scripts"
 )
 $excludeFiles = @(
-  ".env*", "*.log", "*.rbd", "*.fta", "*.data", "tsconfig.tsbuildinfo",
-  "marketing-gates-verified.png"
+  ".env*", "*.log", "*.rbd", "*.fta", "*.data", "tsconfig.tsbuildinfo"
 )
 
 $robocopyArgs = @($root, $stage, "/E", "/NFL", "/NDL", "/NJH", "/NJS", "/NP", "/R:1", "/W:1")

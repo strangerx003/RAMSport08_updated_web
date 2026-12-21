@@ -18,9 +18,9 @@ For the current server-backed build, use:
 | [../operations/AUTH.md](../operations/AUTH.md) | Server authentication, signed sessions and authorization |
 | [../operations/SECURITY.md](../operations/SECURITY.md) | Trust boundary and implemented controls |
 | [../operations/RLS_POLICIES.md](../operations/RLS_POLICIES.md) | Account-scoped row rules |
-| [../operations/BACKEND_SCHEMA.md](../operations/BACKEND_SCHEMA.md) | Server storage model (MongoDB / filesystem) |
+| [../operations/BACKEND_SCHEMA.md](../operations/BACKEND_SCHEMA.md) | Server storage model (PostgreSQL / filesystem / Redis, cloud connections) |
 | [../operations/STRUCTURE.md](../operations/STRUCTURE.md) | Repository layout |
-| [../operations/DEPLOY.md](../operations/DEPLOY.md) | Vercel and Render hosting with MongoDB |
+| [../operations/DEPLOY.md](../operations/DEPLOY.md) | Vercel, Render and Hugging Face hosting with PostgreSQL |
 
 The UI/UX design document (`03_UI_UX_Design_Document.md`) remains broadly valid because the
 interface is unchanged; only the persistence and authorization notes are historical.

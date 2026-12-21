@@ -3,9 +3,12 @@
 Reliability, availability, maintainability and safety workbench for RBD, FTA, Weibull,
 MIL-HDBK-217F prediction, FMEA/FMECA and the project Data Register.
 
-This is the **server-backed build**. Accounts, projects, documents, profiles, remembered
-locations and module snapshots are stored on the server. The browser only holds a signed,
-HttpOnly session cookie; it writes nothing to localStorage, sessionStorage or IndexedDB.
+This is the **server-backed build**. Accounts, profiles, remembered locations, module
+snapshots and audit events are stored on the server. When a subscriber connects Google or
+Microsoft, engineering documents are stored in that account's own Google Drive or OneDrive
+folder; the server holds the encrypted delegated tokens, not the document bodies. The browser
+only holds a signed, HttpOnly session cookie and writes nothing to localStorage,
+sessionStorage or IndexedDB.
 
 ## Start
 
@@ -66,25 +69,39 @@ Browser
 The browser calls a same-origin `/api/*` contract:
 
 - `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`
+- `GET /api/auth/providers`, `GET /api/auth/google`, `GET /api/auth/microsoft` and their
+  `/callback` routes
+- `GET /api/cloud/status`, `GET /api/cloud/connect/google`, `GET /api/cloud/connect/microsoft`
 - `GET|POST|PATCH|DELETE /api/files`
 - `GET|PUT /api/files/content`
 - `GET|POST|DELETE /api/profile`, `GET /api/profile/image`
 - `GET|POST /api/save-locations`
 - `GET|PUT /api/workspace`
 - `POST /api/audit`
-- `GET|POST /api/admin/users`, `DELETE /api/admin/users/{id}`
-- `GET /api/health`
+- `POST /api/contact` (public enquiry form)
+- `POST /api/rbd/calculate`, `POST /api/fta/calculate`
+- `POST /api/calculate/fmeca`, `/lcc-pm`, `/lcc-cm`, `/spares`, `/weibull`, `/mil217f`
+- `GET /api/admin/users`, `POST /api/admin/users`, `PATCH|DELETE /api/admin/users/{id}`
+- `POST /api/admin/invitations`
+- `GET|POST|PATCH|DELETE /api/admin/subscribers`
+- `GET /api/admin/enquiries`, `POST /api/admin/enquiries/{id}`
+- `GET /api/admin/tracker`
+- `GET /api/health`, `GET /api/metrics` (administrator session required)
 
-Every record is keyed by the signed-in account (`resource:accountId`). The account id is
-always taken from the signed session cookie — never from a request body. Administrator
-endpoints re-check the role. Path validation, filename rules and document-size limits are
-enforced on the server.
+Every account-scoped record is keyed by the signed-in account (`resource:accountId`). The
+account id is always taken from the signed session cookie — never from a request body.
+Administrator endpoints re-check the role. Path validation, filename rules, rate limits and
+document-size limits are enforced on the server. See [docs/operations/INDEX.md](docs/operations/INDEX.md)
+for the full API and storage reference.
 
 ### Storage
 
-- **PostgreSQL** when `DATABASE_URL` is set. This is the production driver.
+- **PostgreSQL** when `DATABASE_URL`, `POSTGRES_URL` or `POSTGRES_URL_NON_POOLING` is set.
+  This is the production driver. Vercel's Supabase integration supplies `POSTGRES_URL`.
 - **Filesystem** otherwise: atomic JSON records under `RAMSPORT_DATA_DIR` (default
   `.ramsport-data/`, or a temp directory on Vercel). Not durable on serverless hosts.
+- **Redis** (optional): read-through cache for account, file-index and workspace records when
+  `REDIS_URL` is set; falls back to the direct store if unavailable.
 
 Writes use optimistic concurrency in PostgreSQL and a per-key queue plus atomic rename on the
 filesystem, so two simultaneous saves cannot silently overwrite each other.
@@ -94,15 +111,21 @@ filesystem, so two simultaneous saves cannot silently overwrite each other.
 | Module | Route | Standard |
 |---|---|---|
 | Data Register | `/data-register` | Project component source of truth |
+| FMEA / FMECA | `/fmeca` | EN 50126-1:2017 · MIL-STD-1629A |
 | Reliability Block Diagram | `/rbd` | IEC 61078 |
 | Fault Tree Analysis | `/fta` | IEC 61025 |
 | Weibull Analysis | `/weibull` | IEC 61649 |
 | RAM Prediction | `/mil-std-217f` | MIL-HDBK-217F (Notice 2) |
-| FMEA / FMECA | `/fmeca` | EN 50126-1:2017 · MIL-STD-1629A |
+| LCC — Preventive Maintenance | `/lcc-pm` | Life-cycle cost, preventive maintenance |
+| LCC — Corrective Maintenance | `/lcc-cm` | Life-cycle cost, corrective maintenance |
+| Spare Parts Analysis | `/spare-parts` | Demand, stock, repair and lead-time analysis |
+| RCIL / SCIL | `/rcil`, `/scil` | In development (under-development screens) |
+| Admin & Tracker | `/admin`, `/tracker` | Subscription approvals, invitations and activity |
 
 Every module originates its components from the project Data Register. Project files are
 plain folders, so documents can live wherever the user creates them; the resolver finds the
 project's `.data` register and falls back to a saved register snapshot only when none exists.
+Engineering files require a connected Google Drive or Microsoft OneDrive account.
 
 ## Deploy
 
@@ -175,37 +198,48 @@ avatars are mirrored so the character faces left; uploaded photos are never mirr
 
 - `src/app` — Next.js routes and the `/api/[...path]` handler
 - `src/server` — API endpoints, session cookies, accounts, password hashing, record store
-- `src/components` — React components: `marketing`, `auth`, `layout`, `files`, `documents`, `profile`, `rbd`, `fta`, `weibull`, `mil217f`, `fmeca`, `lcc`, `spares`, `reporting`, `ui`, `system`
-- `src/engine` — pure calculation and geometry, no React
-- `src/services` — document client, project-register bridge, auth clients
-- `src/data` — stored models and module document shapes
-- `src/lib` — base path, icons, document URL context, formatting and viewport hooks
-- `src/styles` — all CSS
-- `scripts/` — regression checks plus `scripts/diagnostics/` for CDP and DOM tooling
-- `docs/` — all project documentation:
-  - `docs/specifications/` — TRD, app flow, UI/UX, schema, plan and architecture
-  - `docs/operations/` — operations, security, deployment and product notes
+- `src/components` - React components: `auth`, `brand`, `documents`, `files`, `fta`, `fmeca`, `layout`, `lcc`, `mil217f`, `profile`, `rbd`, `reporting`, `spares`, `ui`, `weibull`
+- `src/engine` - pure calculation and geometry, no React
+- `src/services` - document client, project-register bridge, auth clients
+- `src/data` - stored models and module document shapes
+- `src/lib` - base path, CDN URLs, icons, document URL context, formatting
+- `src/styles` - all CSS
+- `scripts/` - regression checks, deployment helper and layout/capture utilities
+- `docs/` — all maintained project documentation:
+  - `docs/specifications/` — original TRD, app flow, UI/UX, schema, plan and architecture (historical design record)
+  - `docs/operations/` — maintained operations, security, deployment and product notes
   - `docs/status/` — historical build and UI status records (non-authoritative)
-  - `docs/archive/` — historical audits and design references
+  - `docs/OPEN_POINTS.md` — deferred work and decisions
 - `compliance/` — standards compliance matrix and evidence
 
 ## Verification
 
 ```sh
-npm run check
+npm run typecheck
+npm run test:security
+npm run test:api
+npm run build
 ```
+
+`npm run check` runs typecheck, the workbench regression script, the security scan and the
+production build. The workbench script currently fails one pre-existing FMECA assertion
+(`Failure ID [No]` heading); the application build and the other gates pass. See
+[docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) for the current results.
 
 ## Documentation
 
 | File | Contents |
 |---|---|
-| [docs/operations/MANUAL.md](docs/operations/MANUAL.md) | Step-by-step user manual |
 | [docs/operations/INDEX.md](docs/operations/INDEX.md) | Documentation map and ownership |
+| [docs/operations/MANUAL.md](docs/operations/MANUAL.md) | Step-by-step user manual |
 | [docs/operations/APP_FLOW.md](docs/operations/APP_FLOW.md) | User journeys and engineering workflow |
 | [docs/operations/STRUCTURE.md](docs/operations/STRUCTURE.md) | Folder map and where new files belong |
 | [docs/operations/DEPLOY.md](docs/operations/DEPLOY.md) | Hosting, environment and backups |
 | [docs/operations/SECURITY.md](docs/operations/SECURITY.md) | Security model and limits |
 | [docs/operations/CHECKLIST.md](docs/operations/CHECKLIST.md) | Release gates |
+| [docs/operations/N8N_WORKFLOW_FMECA.md](docs/operations/N8N_WORKFLOW_FMECA.md) | n8n workflow for the FMECA calculation endpoint |
+| [docs/OPEN_POINTS.md](docs/OPEN_POINTS.md) | Deferred work and open decisions |
 | [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) | Build, security audit and deployment status |
-| [docs/specifications/README.md](docs/specifications/README.md) | Technical requirements, app flow, UI/UX, schema, plan and architecture |
+| [decepticon.md](decepticon.md) | Latest local security audit (16 December 2026) |
+| [docs/specifications/README.md](docs/specifications/README.md) | Historical technical requirements and design record |
 | [compliance/compliance-matrix.md](compliance/compliance-matrix.md) | Standards compliance matrix and evidence |

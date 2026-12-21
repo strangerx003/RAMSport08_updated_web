@@ -2,19 +2,20 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_SPARES_INPUTS,
-  emptySpare,
-  spareFromRegister,
+  emptySpareClient,
+  spareFromRegisterClient,
   type SpareItem,
   type SpareItemResult,
+  type SparesBootstrap,
   type SparesDocument,
   type SparesInputs,
   type SparesResult,
-} from "@/engine/spares";
+} from "@/lib/analysis-types";
 import { isSparesDocument, loadProjectRegister, readSpares, saveSpares, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { readSaveLocations } from "@/services/documents/save-locations";
 import { postCalculation } from "@/services/calculations/client";
+import { loadAnalysisBootstrap } from "@/services/calculations/bootstrap";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -22,8 +23,19 @@ import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 
-function defaultDocument(): SparesDocument {
-  return { formulaVersion: "spares-en50126-3-v1", inputs: { ...DEFAULT_SPARES_INPUTS }, items: [] };
+const FALLBACK_SPARES_INPUTS: SparesInputs = {
+  currency: "USD",
+  discountRate: 0,
+  escalationRate: 0,
+  horizonYears: 1,
+  operatingHoursPerYear: 1,
+  defaultServiceLevel: 0.9,
+  defaultProtectionPeriodDays: 1,
+  downtimeCostPerHour: 0,
+};
+
+function defaultDocument(inputs: SparesInputs): SparesDocument {
+  return { formulaVersion: "spares-en50126-3-v1", inputs: { ...inputs }, items: [] };
 }
 
 function numberValue(value: string, minimum = 0) {
@@ -31,12 +43,14 @@ function numberValue(value: string, minimum = 0) {
   return Number.isFinite(parsed) ? Math.max(minimum, parsed) : minimum;
 }
 
-function itemFromRegister(asset: Asset, inputs: SparesInputs): SpareItem {
-  return spareFromRegister(asset, inputs);
+function itemFromRegister(asset: Asset, defaults: SparesBootstrap["defaults"], inputs: SparesInputs): SpareItem {
+  return spareFromRegisterClient(asset, defaults, inputs);
 }
 
 export default function SparesWorkbench({ documentPath, onReportChange }: { documentPath?: string; onReportChange?: (rows: ExportRow[]) => void }) {
-  const [record, setRecord] = useState<SparesDocument>(defaultDocument);
+  const [bootstrap, setBootstrap] = useState<SparesBootstrap | null>(null);
+  const defaults = bootstrap?.defaults ?? null;
+  const [record, setRecord] = useState<SparesDocument>(() => defaultDocument(FALLBACK_SPARES_INPUTS));
   const [register, setRegister] = useState<Asset[]>([]);
   const [registerLoading, setRegisterLoading] = useState(true);
   const [saveTarget, setSaveTarget] = useState<string | null>(documentPath ?? null);
@@ -68,15 +82,24 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
     let active = true;
     setHydrated(false);
 
-    const apply = (next: SparesDocument) => {
-      setRecord({ ...next, inputs: { ...DEFAULT_SPARES_INPUTS, ...next.inputs } });
-    };
-
     void (async () => {
+      let metadata: SparesBootstrap | null = null;
+      try {
+        metadata = await loadAnalysisBootstrap<SparesBootstrap>("spares");
+        if (!active) return;
+        setBootstrap(metadata);
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Could not load spares metadata.");
+      }
+      const inputs = metadata?.defaults.inputs ?? FALLBACK_SPARES_INPUTS;
+      const apply = (next: SparesDocument) => {
+        setRecord({ ...next, inputs: { ...inputs, ...next.inputs } });
+      };
+
       if (!documentPath) {
         const saved = await readSpares();
         if (!active) return;
-        apply(saved ?? defaultDocument());
+        apply(saved ?? defaultDocument(inputs));
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
@@ -138,12 +161,12 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
 
   // A brand-new, unsaved document starts from the project Data Register.
   useEffect(() => {
-    if (!hydrated || autoSeeded.current) return;
+    if (!hydrated || autoSeeded.current || !defaults) return;
     if (hydratedPath.current !== "" || record.items.length || !register.length) return;
     autoSeeded.current = true;
-    setRecord(current => ({ ...current, items: register.map(asset => itemFromRegister(asset, current.inputs)) }));
+    setRecord(current => ({ ...current, items: register.map(asset => itemFromRegister(asset, defaults, current.inputs)) }));
     setNotice(`Imported ${register.length} item${register.length === 1 ? "" : "s"} from the Data Register.`);
-  }, [hydrated, register, record.items.length]);
+  }, [hydrated, register, record.items.length, defaults]);
 
   useEffect(() => {
     if (!analysis) return;
@@ -161,7 +184,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   function snapshot(): SparesDocument {
     return {
       ...record,
-      inputs: { ...DEFAULT_SPARES_INPUTS, ...record.inputs },
+      inputs: { ...(defaults?.inputs ?? FALLBACK_SPARES_INPUTS), ...record.inputs },
       items: record.items.map(item => ({ ...item, operatingHoursPerYear: record.inputs.operatingHoursPerYear })),
     };
   }
@@ -178,8 +201,9 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   }
 
   function addItem() {
+    if (!defaults) return;
     setRecord(current => {
-      const item = emptySpare(current.inputs);
+      const item = emptySpareClient(defaults, current.inputs);
       return { ...current, items: [...current.items, { ...item, tag: `SPARE-${current.items.length + 1}` }] };
     });
   }
@@ -189,6 +213,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   }
 
   function importRegister() {
+    if (!defaults) { notifyError("Spares metadata is still loading.", "Try again in a moment."); return; }
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
@@ -208,7 +233,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
             mttr: asset.mttr || 2,
           };
         }
-        return itemFromRegister(asset, current.inputs);
+        return itemFromRegister(asset, defaults, current.inputs);
       });
       return { ...current, items: [...fromRegister, ...manual] };
     });

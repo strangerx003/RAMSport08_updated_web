@@ -10,16 +10,15 @@
 
 import { stockAvatarPath } from "@/lib/avatar-art";
 import { DOCUMENT_KINDS, withDocumentExtension, type DocumentKind } from "@/lib/document-kinds";
-import { DEFAULT_LCC_INPUTS } from "@/engine/lcc";
-import { DEFAULT_SPARES_INPUTS } from "@/engine/spares";
-import { analyzeWeibull, type WeibullDataPoint, type WeibullOptions } from "@/engine/weibull";
-import { analyzeMil217f, mil217fModel, type Mil217fOptions, type Mil217fPart } from "@/engine/mil217f";
-import { analyzeFmeca, type FmecaItemRecord, type FmecaMode } from "@/engine/fmeca";
-import { analyzeLcc, LCC_PERIODS, type LccDocument, type LccMode, type LccPeriodKey } from "@/engine/lcc";
-import { analyzeSpares, type SparesDocument } from "@/engine/spares";
+import { analyzeLcc, DEFAULT_LCC_INPUTS, defaultCmProfile, defaultPmTask, emptyCmAsset, emptyPmAsset, LCC_PERIODS, type LccDocument, type LccMode, type LccPeriodKey } from "@/engine/lcc";
+import { analyzeSpares, DEFAULT_SPARES_INPUTS, emptySpare, type SparesDocument } from "@/engine/spares";
+import { analyzeWeibull, DEFAULT_WEIBULL_OPTIONS, evaluateMaterialLife, materialByKey, WEIBULL_MATERIAL_LIBRARY, weibullExample, weibullMaterialExample, type WeibullDataPoint, type WeibullOptions } from "@/engine/weibull";
+import { analyzeMil217f, defaultMil217fInputs, mil217fModel, MIL217F_ENVIRONMENTS, MIL217F_METHODS, MIL217F_MODELS, type Mil217fModelDef, type Mil217fOptions, type Mil217fPart } from "@/engine/mil217f";
+import { analyzeFmeca, FMECA_FREQUENCIES, FMECA_SEVERITIES, type FmecaItemRecord, type FmecaMode } from "@/engine/fmeca";
+import { EN50126_RISK_LEVELS, EN50126_RISK_MATRIX } from "@/engine/en50126";
 import { createPassword, newAccountId, verifyHash } from "./crypto";
 import { createHash, randomBytes } from "node:crypto";
-import { ContactError, submitContact, type ContactEnquiry } from "./contact";
+import { ContactError, submitContact, type ContactEnquiry, type ContactEnquiryReply } from "./contact";
 import {
   clearSessionCookie,
   createSessionToken,
@@ -33,7 +32,7 @@ import { authoriseUrl, cloudAccountEmail, cloudIdentity, exchangeCode } from "./
 import { acceptInvitation, cloudStatus, createInvitation, ENGINEERING_MODULES, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, subscriberModules, updateSubscriberAccess, validateInvitation, type CloudProvider } from "./cloud-auth";
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
-import { mailConfigured, sendMail } from "./mail";
+import { mailConfigured, newMessageId, sendMail } from "./mail";
 import { mutateRecord, readRecord, removeRecord, storageDescription, StorageWriteError, usingPostgres, usingRedis, writeRecord } from "./store";
 import {
   findUserByAccountId,
@@ -59,15 +58,39 @@ class ApiError extends Error {
   }
 }
 
+const ROBOTS_HEADER = "noindex, nofollow, noarchive";
+
 function json(payload: unknown, status = 200, headers?: Record<string, string>): Response {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store, no-cache, must-revalidate",
+      "x-robots-tag": ROBOTS_HEADER,
       ...headers,
     },
   });
+}
+
+/** Docs, schema and debug probes deliberately answer like missing routes. */
+const HIDDEN_PROBE_PATHS = [
+  "/api/docs",
+  "/api/openapi",
+  "/api/openapi.json",
+  "/api/swagger",
+  "/api/swagger-ui",
+  "/api/api-docs",
+  "/api/redoc",
+  "/api/debug",
+  "/api/internal",
+  "/api/graphql",
+  "/api/source",
+  "/api/source-map",
+];
+
+function isHiddenProbePath(path: string) {
+  const lower = path.toLowerCase().replace(/\/+$/, "") || "/";
+  return HIDDEN_PROBE_PATHS.some(prefix => lower === prefix || lower.startsWith(`${prefix}/`));
 }
 
 function errorResponse(error: unknown): Response {
@@ -90,7 +113,7 @@ function enforceRateLimit(policy: RateLimitPolicyName, key: string) {
 }
 
 function isCalculationPath(path: string) {
-  return path === "/api/rbd/calculate" || path === "/api/fta/calculate" || path.startsWith("/api/calculate/");
+  return path === "/api/rbd/calculate" || path === "/api/fta/calculate" || path === "/api/weibull/material-life" || path.startsWith("/api/calculate/");
 }
 
 async function calculateRbdEndpoint(request: Request): Promise<Response> {
@@ -176,7 +199,7 @@ async function calculateMil217f(request: Request): Promise<Response> {
   if (options.method !== "stress" && options.method !== "count") badRequest("Invalid MIL-STD-217F method.");
   if (typeof options.environment !== "string" || options.environment.length > 100) badRequest("Invalid MIL-STD-217F environment.");
   const safeOptions: Mil217fOptions = { method: options.method, environment: options.environment, ambient: boundedNumber(options.ambient, "Ambient temperature", -273.15, 1e4), temperatureRise: boundedNumber(options.temperatureRise, "Temperature rise", 0, 1e4), missionTime: boundedNumber(options.missionTime, "Mission time", 0, 1e9) };
-  return calculationJson(analyzeMil217f(parts, safeOptions));
+  return calculationJson(publicMil217fAnalysis(analyzeMil217f(parts, safeOptions)));
 }
 
 const LCC_PERIOD_KEYS = new Set<LccPeriodKey>(LCC_PERIODS.map(period => period.key));
@@ -261,6 +284,140 @@ async function calculateSpares(request: Request): Promise<Response> {
   const result = analyzeSpares(document, selectedKey as LccPeriodKey);
   return json(result, 200, { "cache-control": "private, no-store" });
 }
+
+/* -------------------------------------------------------------------------- */
+/* Sanitised engine metadata and boundary-only helpers                         */
+/* -------------------------------------------------------------------------- */
+
+/** Public model metadata: never expose coefficients, exponents or compute functions. */
+function publicMil217fModel(model: Mil217fModelDef) {
+  return {
+    id: model.id,
+    category: model.category,
+    name: model.name,
+    section: model.section,
+    equation: model.equation,
+    description: model.description,
+    defaultInputs: defaultMil217fInputs(model),
+    factors: model.factors.map(factor => ({
+      key: factor.key,
+      label: factor.label,
+      kind: factor.kind,
+      default: factor.default,
+      ...(factor.unit ? { unit: factor.unit } : {}),
+      ...(factor.min !== undefined ? { min: factor.min } : {}),
+      ...(factor.max !== undefined ? { max: factor.max } : {}),
+      ...(factor.step !== undefined ? { step: factor.step } : {}),
+      ...(factor.scale !== undefined ? { scale: factor.scale } : {}),
+      ...(factor.hint ? { hint: factor.hint } : {}),
+      ...(factor.options ? { options: factor.options.map(option => ({ value: option.value, label: option.label })) } : {}),
+    })),
+  };
+}
+
+function publicMil217fAnalysis(result: ReturnType<typeof analyzeMil217f>) {
+  return {
+    method: result.method,
+    totalRate: result.totalRate,
+    totalFits: result.totalFits,
+    mtbf: result.mtbf,
+    categories: result.categories,
+    warnings: result.warnings,
+    results: result.results.map(item => ({
+      part: item.part,
+      model: publicMil217fModel(item.model),
+      temperature: item.temperature,
+      piT: item.piT,
+      lambdaB: item.lambdaB,
+      lambdaP: item.lambdaP,
+      quantity: item.quantity,
+      contribution: item.contribution,
+      factors: item.factors,
+    })),
+  };
+}
+
+const PUBLIC_MIL217F_MODELS = MIL217F_MODELS.map(publicMil217fModel);
+
+function bootstrapPayload(moduleName: string): unknown {
+  if (moduleName === "weibull") {
+    return {
+      defaults: DEFAULT_WEIBULL_OPTIONS,
+      examples: {
+        annexB: weibullExample("annexB"),
+        annexE: weibullExample("annexE"),
+        weibayes: weibullExample("weibayes"),
+      },
+      materialLibrary: WEIBULL_MATERIAL_LIBRARY,
+      materialExample: weibullMaterialExample(),
+    };
+  }
+  if (moduleName === "mil-std-217f") {
+    return {
+      environments: MIL217F_ENVIRONMENTS.map(option => ({ value: option.value, label: option.label })),
+      methods: MIL217F_METHODS,
+      models: PUBLIC_MIL217F_MODELS,
+      defaultOptions: { method: "stress", environment: "GB", ambient: 40, temperatureRise: 0, missionTime: 8760 },
+    };
+  }
+  if (moduleName === "fmeca") {
+    return {
+      severities: FMECA_SEVERITIES,
+      frequencies: FMECA_FREQUENCIES,
+      riskLevels: EN50126_RISK_LEVELS,
+      riskMatrix: EN50126_RISK_MATRIX,
+      defaultMissionTime: 1,
+      defaultMode: { severity: "S3", probability: "remote" },
+    };
+  }
+  if (moduleName === "lcc-pm" || moduleName === "lcc-cm") {
+    return {
+      defaults: {
+        inputs: DEFAULT_LCC_INPUTS,
+        pmTask: defaultPmTask(DEFAULT_LCC_INPUTS),
+        cmProfile: defaultCmProfile(DEFAULT_LCC_INPUTS),
+        pmAsset: emptyPmAsset(DEFAULT_LCC_INPUTS),
+        cmAsset: emptyCmAsset(DEFAULT_LCC_INPUTS),
+      },
+      periods: LCC_PERIODS,
+    };
+  }
+  if (moduleName === "spare-parts") {
+    return {
+      defaults: {
+        inputs: DEFAULT_SPARES_INPUTS,
+        spare: emptySpare(DEFAULT_SPARES_INPUTS),
+      },
+    };
+  }
+  return null;
+}
+
+async function calculateMaterialLife(request: Request): Promise<Response> {
+  const payload = await calculationBody(request);
+  if (!Array.isArray(payload.lrus) || payload.lrus.length > 500) badRequest("Material-life rows must be an array of at most 500 items.");
+  const horizonYears = boundedNumber(payload.horizonYears, "Analysis horizon", 0, 10_000);
+  const rows = payload.lrus.map((entry, index) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) badRequest(`Material-life row ${index + 1} is invalid.`);
+    const lru = entry as Record<string, unknown>;
+    if (typeof lru.id !== "string" || lru.id.length > 200) badRequest(`Material-life row ${index + 1} has an invalid id.`);
+    const materialKey = typeof lru.materialKey === "string" && lru.materialKey.length <= 200 ? lru.materialKey : "";
+    const eta = boundedNumber(lru.eta, `Material-life row ${index + 1} eta`, 0, 1e9);
+    const beta = boundedNumber(lru.beta, `Material-life row ${index + 1} beta`, 0, 1e6);
+    const replaceAt = boundedNumber(lru.replaceAt, `Material-life row ${index + 1} replacement age`, 0, 1e9);
+    return {
+      id: lru.id,
+      materialKey,
+      library: materialByKey(materialKey) ?? null,
+      life: evaluateMaterialLife(eta, beta, horizonYears, replaceAt),
+    };
+  });
+  return calculationJson({ horizonYears, rows });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Session and row-level ownership                                             */
+/* -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */
 /* Session and row-level ownership                                             */
@@ -585,6 +742,29 @@ function sortNodes(nodes: FileNode[]) {
   for (const node of nodes) if (node.children) sortNodes(node.children);
 }
 
+const MAX_FILE_TREE_NODES = 5_000;
+
+/** Bound one list response so a very large workspace cannot be exported in one call. */
+function limitFileTree(roots: FileNode[], budget = MAX_FILE_TREE_NODES): { nodes: FileNode[]; truncated: boolean } {
+  let remaining = budget;
+  let truncated = false;
+  const copy = (items: FileNode[]): FileNode[] => {
+    const kept: FileNode[] = [];
+    for (const item of items) {
+      if (remaining <= 0) { truncated = true; break; }
+      remaining -= 1;
+      if (item.children) {
+        const children = copy(item.children);
+        kept.push({ ...item, children });
+      } else {
+        kept.push(item);
+      }
+    }
+    return kept;
+  };
+  return { nodes: copy(roots), truncated };
+}
+
 function flattenFiles(nodes: FileNode[]): FileNode[] {
   const files: FileNode[] = [];
   const visit = (items: FileNode[]) => {
@@ -739,7 +919,7 @@ type OAuthPending = { state: string; verifier: string; invitation?: string; prov
 const OAUTH_COOKIE = "ramsport_oauth";
 
 function redirect(path: string, request: Request, cookie?: string) {
-  return new Response(null, { status: 302, headers: { location: new URL(path, request.url).toString(), ...(cookie ? { "set-cookie": cookie } : {}) } });
+  return new Response(null, { status: 302, headers: { location: new URL(path, request.url).toString(), "x-robots-tag": ROBOTS_HEADER, ...(cookie ? { "set-cookie": cookie } : {}) } });
 }
 
 async function startCloudLogin(request: Request, provider: CloudProvider, connectUser?: StoredUser): Promise<Response> {
@@ -750,7 +930,7 @@ async function startCloudLogin(request: Request, provider: CloudProvider, connec
   const state = randomBytes(24).toString("base64url"), verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const pending: OAuthPending = { state, verifier, ...(invitation ? { invitation: invitationToken! } : {}), ...(connectUser ? { connectAccountId: connectUser.accountId } : {}), provider };
-  return new Response(null, { status: 302, headers: { location: authoriseUrl(request, provider, state, challenge), "set-cookie": transientCookie(OAUTH_COOKIE, Buffer.from(JSON.stringify(pending)).toString("base64url"), request) } });
+  return new Response(null, { status: 302, headers: { location: authoriseUrl(request, provider, state, challenge), "x-robots-tag": ROBOTS_HEADER, "set-cookie": transientCookie(OAUTH_COOKIE, Buffer.from(JSON.stringify(pending)).toString("base64url"), request) } });
 }
 
 async function finishCloudLogin(request: Request, provider: CloudProvider): Promise<Response> {
@@ -780,7 +960,7 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
   if (pending.invitation && await validateInvitation(pending.invitation, connection.email)) await acceptInvitation(pending.invitation);
   await appendAudit(user, "auth.cloud-login", provider);
   const token = await createSessionToken({ accountId: user.accountId, username: user.username, role: user.role, signedInAt: nowIso() });
-  return new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "set-cookie": sessionCookie(token, request) } });
+  return new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "x-robots-tag": ROBOTS_HEADER, "set-cookie": sessionCookie(token, request) } });
 }
 
 /** Splits a comma/space separated list into validated, de-duplicated emails. */
@@ -919,6 +1099,60 @@ async function resendEnquiryInvites(request: Request, user: StoredUser, id: stri
   return json({ ok: true, results });
 }
 
+async function replyToEnquiry(request: Request, user: StoredUser, id: string): Promise<Response> {
+  const payload = await request.json().catch(() => null) as { message?: unknown } | null;
+  const body = String(payload?.message ?? "").replace(/\r\n/g, "\n").trim();
+  if (!body) throw badRequest("Write a reply before sending.");
+  if (body.length > 10_000) throw badRequest("Keep replies under 10,000 characters.");
+
+  const enquiries = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
+  let enquiry = enquiries.find(item => item.id === id);
+  if (!enquiry) {
+    const remote = (await listSupabaseAccessRequests()).find(item => item.id === id);
+    if (remote) enquiry = { id: remote.id, name: remote.name, organisation: remote.organisation, email: remote.email, query: remote.reason, createdAt: remote.created_at, status: remote.status === "pending" ? "new" : remote.status, approvedEmails: remote.status === "approved" ? [remote.email] : [] };
+  }
+  if (!enquiry) throw new ApiError(404, "That enquiry no longer exists.");
+  const target = enquiry;
+  if (!mailConfigured()) throw new ApiError(503, "Email delivery is not configured. Set up the shared mailbox before sending replies.");
+
+  const existingReplies = Array.isArray(target.replies) ? target.replies : [];
+  const referenceIds = [target.confirmationMessageId, ...existingReplies.map(reply => reply.messageId)].filter((value): value is string => Boolean(value));
+  const inReplyTo = referenceIds.at(-1);
+  const subject = "Re: Your RAMSport enquiry";
+  const sentAt = nowIso();
+  const messageId = newMessageId();
+  const originalDate = new Date(target.createdAt);
+  const quoted = target.query.split("\n").map(line => `> ${line}`).join("\n");
+  const dateLabel = Number.isNaN(originalDate.getTime()) ? target.createdAt : originalDate.toUTCString();
+  const text = `${body}\n\nOn ${dateLabel}, ${target.name} wrote:\n${quoted}`;
+
+  try {
+    await sendMail(target.email, subject, text, undefined, {
+      messageId,
+      ...(inReplyTo ? { inReplyTo } : {}),
+      ...(referenceIds.length ? { references: referenceIds } : {}),
+    });
+  } catch (issue) {
+    throw new ApiError(502, issue instanceof Error ? `The reply could not be sent: ${issue.message}` : "The reply could not be sent.");
+  }
+
+  const reply: ContactEnquiryReply = { id: randomBytes(12).toString("hex"), body, subject, messageId, sentAt, sentBy: user.username };
+  let saved: ContactEnquiry | null = null;
+  await mutateRecord<ContactEnquiry[]>("contact-enquiries", current => {
+    const list = Array.isArray(current) ? current as ContactEnquiry[] : [];
+    const existing = list.find(item => item.id === id);
+    if (existing) {
+      saved = { ...existing, replies: [...(Array.isArray(existing.replies) ? existing.replies : []), reply] };
+      return list.map(item => item.id === id ? saved! : item);
+    }
+    saved = { ...target, replies: [...existingReplies, reply] };
+    return [...list, saved].slice(-500);
+  });
+  const updated = saved ?? { ...target, replies: [...existingReplies, reply] };
+  await appendAudit(user, "enquiry.reply", id);
+  return json({ ok: true, enquiry: updated, reply }, 201);
+}
+
 async function sendInvitation(request: Request, user: StoredUser): Promise<Response> {
   const payload = await request.json().catch(() => null) as { email?: string; expiresAt?: string; modules?: unknown } | null;
   const email = String(payload?.email ?? "").trim();
@@ -990,21 +1224,30 @@ function requiredModuleForPath(path: string) {
   if (path === "/calculate/lcc-pm") return "lcc-pm";
   if (path === "/calculate/lcc-cm") return "lcc-cm";
   if (path === "/calculate/spares") return "spare-parts";
-  if (path === "/calculate/weibull") return "weibull";
+  if (path === "/calculate/weibull" || path === "/weibull/material-life") return "weibull";
   if (path === "/calculate/mil217f") return "mil-std-217f";
+  if (path === "/bootstrap/weibull") return "weibull";
+  if (path === "/bootstrap/mil217f" || path === "/bootstrap/mil-std-217f") return "mil-std-217f";
+  if (path === "/bootstrap/fmeca") return "fmeca";
+  if (path === "/bootstrap/lcc-pm") return "lcc-pm";
+  if (path === "/bootstrap/lcc-cm") return "lcc-cm";
+  if (path === "/bootstrap/spares" || path === "/bootstrap/spare-parts") return "spare-parts";
   return undefined;
 }
 
+const MAX_TRACKER_USERS = 200;
+const MAX_TRACKER_EVENTS = 200;
+
 async function tracker(request: Request, actor: StoredUser): Promise<Response> {
-  const users = await loadUsers();
+  const users = (await loadUsers()).slice(0, MAX_TRACKER_USERS);
   const activity: Array<AuditRecord & { username: string }> = [];
   for (const user of users) {
-    const records = await readRecord<AuditRecord[]>(rowKey("audit", user.accountId)) ?? [];
+    const records = (await readRecord<AuditRecord[]>(rowKey("audit", user.accountId)) ?? []).slice(-MAX_TRACKER_EVENTS);
     for (const record of records) activity.push({ ...record, username: user.username });
   }
   activity.sort((a, b) => b.at.localeCompare(a.at));
   const now = Date.now();
-  const events = activity.slice(0, 500);
+  const events = activity.slice(0, MAX_TRACKER_EVENTS);
   const fileEvents = events.filter(event => /^(project\.(create|document\.create|folder\.create|save|rename|delete))$/.test(event.action));
   const lastLogin = events.find(event => event.action === "auth.login");
   return json({
@@ -1022,9 +1265,11 @@ async function listFiles(user: StoredUser): Promise<Response> {
   const connection = await loadCloudConnection(user.accountId);
   if (!connection) return json({ storage: "unconnected", root: "project", entries: [], recent: [], stats: { projects: 0, files: 0, bytes: 0 } });
   const map = await listCloudFiles(connection);
-  const entries = buildTree(map);
-  const recent = flattenFiles(entries).slice(0, 12);
-  return json({ storage: connection.provider, root: "project", entries, recent, stats: storageStats(map) });
+  const fullTree = buildTree(map);
+  const recent = flattenFiles(fullTree).slice(0, 12);
+  const { nodes: entries, truncated } = limitFileTree(fullTree);
+  if (truncated) recent.splice(12);
+  return json({ storage: connection.provider, root: "project", entries, recent, stats: storageStats(map), ...(truncated ? { truncated: true } : {}) });
 }
 
 async function requireCloudStorage(accountId: string) {
@@ -1275,6 +1520,7 @@ async function profileImage(user: StoredUser): Promise<Response> {
       "content-type": match[1],
       "cache-control": "private, max-age=300",
       "x-content-type-options": "nosniff",
+      "x-robots-tag": ROBOTS_HEADER,
       "content-disposition": "inline",
     },
   });
@@ -1450,6 +1696,10 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     // token verifier or storage layer.
     enforceRateLimit("api-ip", ipKey);
 
+    // Internal docs, schema probes and debug endpoints are indistinguishable
+    // from missing routes, even for signed-in accounts.
+    if (isHiddenProbePath(path)) return json({ error: "Not found." }, 404, { "x-robots-tag": ROBOTS_HEADER });
+
     // Cap every state-changing request before it is buffered. Individual JSON
     // endpoints enforce tighter limits; this is the outer guard for multipart
     // profile uploads (5 MB image) and the module snapshot writer (5 MB).
@@ -1503,7 +1753,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
         "# TYPE ramsport_process_uptime_seconds gauge",
         `ramsport_process_uptime_seconds ${Math.round(process.uptime())}`,
       ].join("\n") + "\n";
-      return new Response(body, { status: 200, headers: { "content-type": "text/plain; version=0.0.4", "cache-control": "no-store" } });
+      return new Response(body, { status: 200, headers: { "content-type": "text/plain; version=0.0.4", "cache-control": "no-store", "x-robots-tag": ROBOTS_HEADER } });
     }
     if (method === "POST" && isCalculationPath(path)) enforceRateLimit("calculation-account", `account:${user.accountId}`);
     const requestedModule = requiredModuleForPath(new URL(request.url).pathname.replace(/^\/api/, ""));
@@ -1557,6 +1807,13 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       if (user.role !== "admin" && !allowedModules(user).includes("mil-std-217f")) throw new ApiError(403, "MIL-STD-217F access is not included in your account.");
       return await calculateMil217f(request);
     }
+    if (path === "/api/weibull/material-life" && method === "POST") return await calculateMaterialLife(request);
+
+    const bootstrapMatch = /^\/api\/bootstrap\/(weibull|mil217f|mil-std-217f|fmeca|lcc-pm|lcc-cm|spares|spare-parts)$/.exec(path);
+    if (bootstrapMatch && method === "GET") {
+      const moduleName = bootstrapMatch[1] === "mil217f" ? "mil-std-217f" : bootstrapMatch[1] === "spares" ? "spare-parts" : bootstrapMatch[1];
+      return calculationJson(bootstrapPayload(moduleName));
+    }
 
     if (path === "/api/audit" && method === "POST") return await recordAudit(request, user);
 
@@ -1573,14 +1830,16 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     }
     if (path === "/api/admin/subscribers" && method === "GET") {
       if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
-      return json({ subscribers: await listSubscribers() });
+      const subscribers = await listSubscribers();
+      return json({ subscribers: subscribers.slice(-500), ...(subscribers.length > 500 ? { truncated: true } : {}) });
     }
     if (path === "/api/admin/enquiries" && method === "GET") {
-      const local = await readRecord<ContactEnquiry[]>("contact-enquiries") ?? [];
-      const remote = await listSupabaseAccessRequests();
+      const local = (await readRecord<ContactEnquiry[]>("contact-enquiries") ?? []).slice(-500);
+      const remote = (await listSupabaseAccessRequests()).slice(0, 500);
       const localEmails = new Set(local.map(item => item.email.toLowerCase()));
       const synced = remote.filter(item => !localEmails.has(item.email.toLowerCase())).map(item => ({ id: item.id, name: item.name, organisation: item.organisation, email: item.email, query: item.reason, createdAt: item.created_at, status: item.status === "pending" ? "new" : item.status, approvedEmails: item.status === "approved" ? [item.email] : [] }));
-      return json({ enquiries: [...local, ...synced] });
+      const enquiries = [...local, ...synced];
+      return json({ enquiries: enquiries.slice(-500), ...(enquiries.length > 500 ? { truncated: true } : {}) });
     }
     if (path.startsWith("/api/admin/enquiries/") && method === "POST") {
       if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
@@ -1593,6 +1852,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       if (action === "approve") return await approveEnquiry(request, user, id);
       if (action === "reject") return await rejectEnquiry(request, user, id);
       if (action === "resend") return await resendEnquiryInvites(request, user, id);
+      if (action === "reply") return await replyToEnquiry(request, user, id);
       throw new ApiError(404, "Not found.");
     }
     if (path === "/api/admin/subscribers" && (method === "POST" || method === "PATCH" || method === "DELETE")) {

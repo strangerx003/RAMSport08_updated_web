@@ -54,6 +54,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   agentRules: false,
   poweredByHeader: false,
+  // Never publish readable source maps to browsers in production.
+  productionBrowserSourceMaps: false,
+  compiler: {
+    // Strip debug logging from production client bundles.
+    removeConsole: isDevelopment ? false : { exclude: ["error", "warn"] },
+  },
   // Set NEXT_STANDALONE=1 for container builds (Dockerfile). Vercel and Render
   // keep their normal build output.
   output: process.env.NEXT_STANDALONE === "1" ? "standalone" : undefined,
@@ -102,9 +108,21 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: securityHeaders },
       {
-        // API responses carry account data and must never be cached by a proxy.
+        // API responses carry account data and must never be cached or indexed.
         source: "/api/:path*",
-        headers: [{ key: "Cache-Control", value: "no-store, no-cache, must-revalidate" }],
+        headers: [
+          { key: "Cache-Control", value: "no-store, no-cache, must-revalidate" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+        ],
+      },
+      {
+        // Internal workspace surfaces must not be indexed by search engines.
+        source: "/(dashboard|admin|tracker|files|data-register|weibull|mil-std-217f|fmeca|lcc-pm|lcc-cm|spare-parts|rbd|fta|compliance|billing|settings|profile)/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
+      },
+      {
+        source: "/(dashboard|admin|tracker|files|data-register|weibull|mil-std-217f|fmeca|lcc-pm|lcc-cm|spare-parts|rbd|fta|compliance|billing|settings|profile)",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
       },
     ];
   },

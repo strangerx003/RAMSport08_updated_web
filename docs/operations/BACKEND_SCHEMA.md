@@ -7,25 +7,30 @@ localStorage, sessionStorage or IndexedDB.
 
 `src/server/store.ts` exposes one interface over two drivers:
 
-| Driver | Selected when | Notes |
+| Driver / layer | Selected when | Notes |
 |---|---|---|
-| PostgreSQL | `DATABASE_URL` is set | Production. Survives redeploys and works across instances. |
-| Filesystem | `DATABASE_URL` is unset | Development / single machine. Atomic JSON files under `RAMSPORT_DATA_DIR`. |
+| PostgreSQL | `DATABASE_URL`, `POSTGRES_URL` or `POSTGRES_URL_NON_POOLING` is set | Production. Table `ramsport_records`; survives redeploys and works across instances. |
+| Filesystem | No PostgreSQL URL is set | Development / single machine. Atomic JSON files under `RAMSPORT_DATA_DIR`. |
+| Redis cache | `REDIS_URL` is set and reachable | Optional read-through cache for account, file and workspace records; falls back to the direct store. |
 
-Both drivers store whole JSON documents keyed by a namespaced string. PostgreSQL uses
-version and revision fields for optimistic concurrency; the filesystem driver serialises writes per key
-and replaces files with an atomic rename.
+Both primary drivers store whole JSON documents keyed by a namespaced string. PostgreSQL uses
+version and revision fields for optimistic concurrency; the filesystem driver serialises
+writes per key and replaces files with an atomic rename.
 
 ## Records
 
 | Key | Type | Notes |
 |---|---|---|
 | `users` | `StoredUser[]` | Global account directory; never returned to standard users |
-| `files:<accountId>` | `Record<string, StoredFile>` | Account file tree |
+| `files:<accountId>` | `Record<string, StoredFile>` | Account file tree (legacy/server fallback; cloud-connected project files live in Drive/OneDrive) |
 | `profile:<accountId>` | `ProfileRecord` | Display name, avatar preset, photo data URL |
-| `save-locations:<accountId>` | `SaveLocations` | Last document per module (`rbd`, `fta`, `weibull`, `mil217f`, `fmeca`) |
+| `save-locations:<accountId>` | `SaveLocations` | Last document per module (`rbd`, `fta`, `weibull`, `mil217f`, `fmeca`, `lcc-pm`, `lcc-cm`, `spare-parts`) |
 | `audit:<accountId>` | `AuditRecord[]` | Last 200 events |
 | `workspace:<accountId>:<key>` | JSON | Module scratchpads (register snapshots, diagrams, analysis documents) |
+| `cloud-connection:<accountId>` | Cloud connection | Provider, email, root folder id and AES-256-GCM encrypted access/refresh tokens |
+| `cloud-invitations` | `Invitation[]` | One-time invitation tokens (hashed) and provider hints |
+| `cloud-subscribers` | `SubscriberAccess[]` | Approved subscriber emails/domains and module access |
+| `contact-enquiries` | `ContactEnquiry[]` | Public contact-form enquiries, bounded to the last 500 |
 | `system:session-secret` | `string` | Generated HMAC key when `RAMSPORT_SESSION_SECRET` is unset |
 
 ## Shapes

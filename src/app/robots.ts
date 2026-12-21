@@ -1,6 +1,28 @@
 import type { MetadataRoute } from "next";
 
+const PRIVATE_PATHS = [
+  "/api/",
+  "/dashboard",
+  "/admin",
+  "/tracker",
+  "/files",
+  "/data-register",
+  "/weibull",
+  "/mil-std-217f",
+  "/fmeca",
+  "/lcc-pm",
+  "/lcc-cm",
+  "/spare-parts",
+  "/rbd",
+  "/fta",
+  "/compliance",
+  "/billing",
+  "/settings",
+  "/profile",
+  "/login",
+];
+
 export default function robots(): MetadataRoute.Robots {
   const base = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  return { rules: [{ userAgent: "*", allow: "/", disallow: ["/api/", "/dashboard", "/admin", "/tracker"] }], sitemap: `${base}/sitemap.xml` };
+  return { rules: [{ userAgent: "*", allow: "/", disallow: PRIVATE_PATHS }], sitemap: `${base}/sitemap.xml` };
 }

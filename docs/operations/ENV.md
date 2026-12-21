@@ -8,25 +8,30 @@ filesystem store otherwise.
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `DATABASE_URL` or `POSTGRES_URL` | Production | Server-side PostgreSQL connection string. The Vercel Supabase integration provides `POSTGRES_URL`; the app also accepts `DATABASE_URL`. |
-| `RAMSPORT_DATA_DIR` | No | Filesystem store directory used when `DATABASE_URL` is unset. Defaults to `.ramsport-data/` (or a temp directory on Vercel). |
+| `DATABASE_URL`, `POSTGRES_URL` or `POSTGRES_URL_NON_POOLING` | Production | Server-side PostgreSQL connection string. The Vercel Supabase integration provides `POSTGRES_URL`; the app prefers `DATABASE_URL` when both exist. |
+| `RAMSPORT_DATA_DIR` | No | Filesystem store directory used when no PostgreSQL URL is set. Defaults to `.ramsport-data/` (or a temp directory on Vercel; `/data` in the Docker image). |
 | `REDIS_URL` | Recommended | Redis connection string for the read-through cache of account, file and workspace records (for example `redis://127.0.0.1:6379`). Falls back to the direct store if unset or unavailable. |
 | `RAMSPORT_REDIS_PREFIX` | No | Key prefix for the Redis cache. Defaults to `ramsport`. |
 | `RAMSPORT_CACHE_TTL_SECONDS` | No | Cache expiry for filled records, 5–86400 seconds. Defaults to `300`. Writes overwrite or invalidate keys immediately. |
 | `RAMSPORT_SESSION_SECRET` | Recommended | HMAC key for session cookies, at least 32 characters. When unset a random secret is generated once and stored in the database. |
 | `RAMSPORT_COOKIE_SECURE` | No | `true` or `false` to override the Secure cookie flag. By default it follows the request protocol / `X-Forwarded-Proto`. |
+| `RAMSPORT_TRUST_PROXY` | No | `true` only behind a proxy that overwrites `X-Forwarded-For` / `X-Real-IP`. The default is fail-closed. |
+| `RAMSPORT_PUBLIC_HOST` | Recommended | Canonical host used for same-origin checks and absolute links. |
 | `NEXT_PUBLIC_BASE_PATH` | No | Sub-path for a project-site deployment, for example `/RAMSport`. Leave unset for Vercel, Render or a root custom domain. |
+| `NEXT_PUBLIC_CDN_URL` | No | Optional CDN origin for public assets and Next.js chunks. Unset keeps the CSP self-only. |
+| `NEXT_PUBLIC_SHOW_TEST_ACCESS` | No | Set to `off` to hide the evaluation **Test access** hint on the sign-in card. |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | No | Optional Supabase access-control integration; keep the service-role key server-side only. |
 | `NODE_VERSION` | No | Hosting hint for Render. `20.18.0` is used by `render.yaml`. |
 | `RAMSPORT_GMAIL_USER` | Mail | Sending address, for example `rams.port905@gmail.com`. Defaults to that address. |
 | `RAMSPORT_GMAIL_CLIENT_ID`, `RAMSPORT_GMAIL_CLIENT_SECRET` | Mail (OAuth2) | Separate OAuth client used only for Gmail API sending; not shared with Google sign-in. |
 | `RAMSPORT_GMAIL_REFRESH_TOKEN` | Mail (OAuth2) | Refresh token with the `gmail.send` scope. When set, mail is sent through the Gmail API; no app password is needed. |
 | `RAMSPORT_GMAIL_APP_PASSWORD` | Mail (SMTP fallback) | Google App Password for SMTP. Used only when no OAuth2 refresh token is configured. |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Mail (optional fallback) | Resend provider used when Gmail OAuth/SMTP is not configured. |
 | `RAMSPORT_CONTACT_EMAIL` | No | Where public contact-form enquiries are delivered. Defaults to `rams.port905@gmail.com`. |
-| `RAMSPORT_PUBLIC_HOST` | Recommended | Canonical host (for example `ramsport08.vercel.app`) used for same-origin checks and absolute links in emails. |
-| `RAMSPORT_TOKEN_ENCRYPTION_KEY` | Cloud sign-in | Long random secret used to encrypt delegated Drive/OneDrive tokens. |
+| `RAMSPORT_TOKEN_ENCRYPTION_KEY` | Cloud sign-in | Long random secret used to encrypt delegated Drive/OneDrive tokens. Required in production when cloud sign-in is enabled. |
 | `ADMIN_EMAILS` | No | Comma-separated emails that are always allowed to sign in through Google/Microsoft, in addition to approved subscribers. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/google/callback`. |
-| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | Microsoft sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/microsoft/callback`. |
+| `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Microsoft sign-in | OAuth web application credentials; tenant defaults to `common`. Redirect URI: `https://ramsport08.vercel.app/api/auth/microsoft/callback`. |
 | `RAMSPORT_DEV_ACCOUNTS` | No | `true` or `false` to force development seed accounts on or off. Defaults to on outside production. |
 | `NODE_ENV` | Managed | Set by Next.js for production builds. Do not set it manually. |
 

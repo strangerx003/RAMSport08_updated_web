@@ -65,11 +65,11 @@ export type DiagramReportRow = {
   systemMtbf?: string; systemFailureRate?: string; systemMttr?: string; systemAvailability?: string; lambdaMttr?: string;
 };
 
-import type { WeibullDataPoint, WeibullLru, WeibullOptions } from "@/engine/weibull";
-import type { Mil217fOptions, Mil217fPart } from "@/engine/mil217f";
-import type { FmecaItemRecord, FmecaMode } from "@/engine/fmeca";
-import type { LccCmAsset, LccCmDocument, LccInputs, LccPmAsset, LccPmDocument } from "@/engine/lcc";
-import type { SpareItem, SparesDocument, SparesInputs } from "@/engine/spares";
+import type { WeibullDataPoint, WeibullLru, WeibullOptions } from "@/lib/analysis-types";
+import type { Mil217fOptions, Mil217fPart } from "@/lib/analysis-types";
+import type { FmecaItemRecord, FmecaMode } from "@/lib/analysis-types";
+import type { LccCmAsset, LccCmDocument, LccInputs, LccPmAsset, LccPmDocument } from "@/lib/analysis-types";
+import type { SpareItem, SparesDocument, SparesInputs } from "@/lib/analysis-types";
 
 export const REGISTER_KEY = "register";
 export const RBD_GROUPS_KEY = "rbd-groups";
@@ -285,8 +285,8 @@ export async function saveFmeca(record: FmecaDocument, scope?: string): Promise<
 /* Life Cycle Costing ? IEC 60300-3-3                                          */
 /* -------------------------------------------------------------------------- */
 
-export type { LccCmDocument, LccPmDocument } from "@/engine/lcc";
-export type { SparesDocument } from "@/engine/spares";
+export type { LccCmDocument, LccPmDocument } from "@/lib/analysis-types";
+export type { SparesDocument } from "@/lib/analysis-types";
 
 export type { LccCmAsset, LccInputs, LccPmAsset, SpareItem, SparesInputs };
 

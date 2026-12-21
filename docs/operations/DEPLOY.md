@@ -88,15 +88,19 @@ instead.
 
 ## Data and backups
 
-Workspace data is stored on the server:
+Server workspace data is stored in PostgreSQL (optionally cached in Redis) or the filesystem:
 
 - **PostgreSQL**: the `ramsport_records` table stores a namespaced key, JSON value,
   version, revision and update timestamp. Back up the database with your normal PostgreSQL tooling.
 - **Filesystem**: one JSON file per record under `RAMSPORT_DATA_DIR/records/`, written with
   an atomic rename. Back up that directory.
+- **Cloud documents**: project files live in each subscriber's Google Drive or Microsoft
+  OneDrive folder and are covered by that provider's backup/versioning.
+- **Redis**: cache only; it can be flushed without data loss.
 
-Profiles and uploaded photos are records too, so a database backup captures the whole
-workspace. Export important engineering documents from the workbench as an additional copy.
+Profiles, uploaded photos, save locations, module snapshots and audit events are records too,
+so a database backup captures them. Export important engineering documents as an additional
+copy.
 
 ## Updating
 

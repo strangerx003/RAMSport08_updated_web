@@ -21,11 +21,12 @@ What happens:
 
 1. npm installs the pinned dependencies.
 2. Next.js builds the interface and serves it on port 3000, including the `/api/*` handler.
-3. The server stores workspace data in MongoDB when `MONGODB_URI` is set, or in
+3. The server stores workspace records in PostgreSQL when `DATABASE_URL` is set, or in
    `.ramsport-data/` otherwise. The browser only holds a signed session cookie.
 
-Workspace files, accounts and profile settings live on the server, so they follow you to
-another browser or device that signs in with the same account.
+Accounts, profiles, save locations, module snapshots and audit events live on the server, so
+they follow you to another browser or device that signs in with the same account. Project
+documents live in your connected Google Drive or Microsoft OneDrive.
 
 ---
 
@@ -41,11 +42,11 @@ Accounts:
 | Account | How to get it |
 |---|---|
 | `siva905` | Built-in administrator. Opens the **Admin** tab directly. |
-| `test` | Built-in evaluation account (password `test`). |
-| `user` | Built-in standard account for shared workstations (password `user`). |
+| `test` | Built-in evaluation account outside production (password `test`). |
 | Any other user | Created for you by an administrator (see section 10). |
 
-Built-in accounts are seeded on first use. An account created by an administrator is stored
+The former `user` account has been removed. Built-in accounts are seeded on first use; the
+`test` account is not seeded in production. An account created by an administrator is stored
 in the server directory, so it can sign in from any browser or device.
 
 A failed login shows an error on the form and is rate-limited; wait a moment and try again.
@@ -351,14 +352,13 @@ in the audit log.
 
 | Data | Location |
 |---|---|
-| Projects, documents, photos | The server: MongoDB (`MONGODB_URI`) or `.ramsport-data/` in development. |
-| Accounts, profile metadata, save locations, audit events | The same server store. |
+| Projects and documents | The subscriber's connected Google Drive or Microsoft OneDrive, reached through delegated OAuth. |
+| Accounts, profiles, photos, save locations, audit events, module snapshots | The server store: PostgreSQL (`DATABASE_URL`) or the filesystem fallback. |
 | Session | Signed `ramsport_session` HttpOnly cookie in your browser. |
 
 Each account has its own isolated records; the server derives ownership from the session and
-ignores any ownership values sent by the page. Back up the MongoDB database or the data
-directory, and export important documents to your normal engineering document system as an
-additional copy.
+ignores any ownership values sent by the page. Back up the PostgreSQL database and export
+important documents to your normal engineering document system as an additional copy.
 
 ---
 
@@ -372,7 +372,7 @@ additional copy.
 | Login fails repeatedly | Wait a few seconds (login is rate-limited), then retry; administrators can reset access by re-creating the user. |
 | Photo will not upload | Must be PNG, JPEG or WebP and ? 5 MB. |
 | ?This workspace snapshot is too large? | Reduce the document or module data; scratchpads are capped at 5 MB. |
-| Data disappears after redeploy | Set `MONGODB_URI`; the filesystem fallback is ephemeral on serverless hosts. |
+| Data disappears after redeploy | Set `DATABASE_URL`; the filesystem fallback is ephemeral on serverless hosts. |
 | Build errors after editing code | Run `npx tsc --noEmit`, fix errors, then run `npm run build`. |
 | Want a clean rebuild | Stop the server, delete `.next`, then run `npm run build` again. |
 
@@ -391,6 +391,8 @@ additional copy.
 | Weibull analysis | `/weibull?project=?&file=?` |
 | MIL-HDBK-217F prediction | `/mil-std-217f?project=?&file=?` |
 | FMEA / FMECA | `/fmeca?project=?&file=?` |
+| LCC (PM / CM) | `/lcc`, `/lcc-pm?project=?&file=?`, `/lcc-cm?project=?&file=?` |
+| Spare Parts Analysis | `/spare-parts?project=?&file=?` |
 | Profile & photo | `/profile` |
 | Admin (administrators) | `/admin` |
 | Global search | `Ctrl+K` |

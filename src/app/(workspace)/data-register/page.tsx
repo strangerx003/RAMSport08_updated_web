@@ -3,7 +3,7 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import AppShell from "@/components/layout/AppShell";
 import ExportDialog from "@/components/reporting/ExportDialog";
-import { componentAvailabilityPercent, failuresInTime, meanTimeBetweenFailures } from "@/engine/reliability";
+import { componentAvailabilityPercent, failuresInTime, meanTimeBetweenFailures } from "@/lib/analysis-types";
 import { Icons } from "@/lib/icons";
 import { useDocumentContext } from "@/lib/document-context";
 import { loadDocument, queueDocumentSave } from "@/services/documents/client";
@@ -11,7 +11,7 @@ import { Asset, isAssetList, readAssets, saveAssets, starterAssets } from "@/dat
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches } from "@/components/ui/excel-column-filter";
 import { SheetFormatBar } from "@/components/ui/sheet-format-bar";
-import { formatNumberValue, rateStyle, useCellFormat, type CellFormat } from "@/lib/cell-format";
+import { formatNumberValue, useCellFormat, type CellFormat } from "@/lib/cell-format";
 
 type ColumnKey = keyof Asset | "mtbf" | "availability" | "fit" | "filler";
 type SortDirection = "asc" | "desc";
@@ -20,18 +20,21 @@ const NUMERIC_COLUMNS: ColumnKey[] = ["qty", "lambda", "mttr", "mission", "mtbf"
 
 /** Columns of the register grid. `width` is the default; every column can be
   *  resized by dragging the header edge (Excel-style) and double-clicking the
-  *  edge restores the default. The table ends after the final data column so
-  *  completed columns do not leave an empty filler area. */
+  *  edge restores the default. The trailing filler column has no fixed width:
+  *  it absorbs spare pane width so the data columns keep their own widths. */
 const tableColumns: { key: ColumnKey; label: string; width?: number; computed?: boolean }[] = [
   { key: "tag", label: "Component ID", width: 128 },
   { key: "description", label: "Description", width: 184 },
   { key: "system", label: "System", width: 104 },
   { key: "qty", label: "Qty", width: 60 },
-  { key: "lambda", label: "Failure rate λ", width: 116 },
+  { key: "lambda", label: "Failure rate (λ)", width: 116 },
   { key: "mttr", label: "MTTR (hr)", width: 82 },
   { key: "mission", label: "Mission (hr)", width: 92 },
   { key: "availability", label: "Availability", width: 102, computed: true },
   { key: "status", label: "Status", width: 112 },
+  // Trailing filler column absorbs spare pane width so every data column keeps
+  // its own exact width. STRICT RULE: resizing one column never moves another.
+  { key: "filler", label: "" },
 ];
 
 /** Every register field is exported, including the derived reliability figures. */
@@ -40,7 +43,7 @@ const exportColumns: { key: ColumnKey; label: string; width: number }[] = [
   { key: "description", label: "Description", width: 250 },
   { key: "system", label: "System", width: 150 },
   { key: "qty", label: "Quantity", width: 90 },
-  { key: "lambda", label: "Failure rate λ", width: 155 },
+  { key: "lambda", label: "Failure rate (λ)", width: 155 },
   { key: "mtbf", label: "MTBF (hr)", width: 135 },
   { key: "mttr", label: "MTTR (hr)", width: 110 },
   { key: "availability", label: "Availability", width: 135 },
@@ -73,18 +76,21 @@ const aliases: Record<string, keyof Asset> = {
   criticality: "criticality", status: "status",
 };
 
-/** Representation used for a numeric column. Failure rate is engineering
- *  notation, counts stay integers, everything else follows the toolbar. */
+/** Representation used for a numeric column. The failure-rate column follows
+ *  the selected worksheet format (General, Number, Scientific or Custom) so
+ *  the toolbar's Format control visibly changes it. Quantity is a plain whole
+ *  number, and MTTR and mission time are normal hour values. */
 function numberFormatFor(key: ColumnKey, format: CellFormat) {
-  if (key === "lambda") return { style: rateStyle(format), decimals: format.decimals };
-  if (key === "qty" || key === "mission") {
-    return { style: format.style === "general" ? "number" as const : format.style, decimals: format.style === "scientific" ? format.decimals : 0 };
-  }
-  return { style: format.style, decimals: format.decimals };
+  if (key === "lambda") return { style: format.style, decimals: format.decimals };
+  if (key === "qty") return { style: "number" as const, decimals: 0 };
+  if (key === "mission") return { style: "number" as const, decimals: 0 };
+  if (key === "mttr") return { style: "number" as const, decimals: 2 };
+  return { style: "number" as const, decimals: format.decimals };
 }
 
-/** Editable numeric cell: shows the formatted value, switches to the raw
- *  number while the analyst is typing, then reformats on blur. */
+/** Editable numeric cell: keeps the formatted display while the analyst is
+ *  editing (so scientific notation does not jump to a raw decimal on click)
+ *  and commits the parsed value on blur or Enter. Escape restores the cell. */
 function NumberCell({ value, format, style, decimals, onCommit }: {
   value: number;
   format: CellFormat;
@@ -93,30 +99,65 @@ function NumberCell({ value, format, style, decimals, onCommit }: {
   onCommit: (next: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const cancelEdit = useRef(false);
   const display = draft ?? formatNumberValue(value, format, { style, decimals });
+  function commitDraft() {
+    if (cancelEdit.current) { cancelEdit.current = false; setDraft(null); return; }
+    if (draft === null) return;
+    const text = draft.replace(/,/g, "").trim();
+    setDraft(null);
+    if (!text) return;
+    const parsed = Number(text);
+    if (Number.isFinite(parsed)) onCommit(parsed);
+  }
   return (
     <input
       value={display}
       inputMode="decimal"
       title={display}
-      onFocus={() => setDraft(String(value))}
-      onChange={(event) => {
-        setDraft(event.target.value);
-        const parsed = Number(event.target.value.replace(/,/g, "").trim());
-        if (event.target.value.trim() !== "" && Number.isFinite(parsed)) onCommit(parsed);
+      onFocus={() => { cancelEdit.current = false; }}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commitDraft}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+        else if (event.key === "Escape") { cancelEdit.current = true; setDraft(null); event.currentTarget.blur(); }
       }}
-      onBlur={() => setDraft(null)}
-      onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
     />
   );
 }
 
 /** Editable text cell. With wrap text on it becomes a self-sizing textarea,
- *  so long descriptions use a second line instead of being clipped. */
+ *  so long descriptions use a second (or third) line instead of being clipped.
+ *  The height is measured from scrollHeight and refreshed whenever the column
+ *  width changes, so resizing a column reflows wrapped text without cutting it. */
 function TextCell({ value, wrap, onCommit }: { value: string; wrap: boolean; onCommit: (next: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!wrap) return;
+    const element = ref.current;
+    if (!element) return;
+    const resize = () => {
+      element.style.setProperty("height", "auto", "important");
+      const borders = element.offsetHeight - element.clientHeight;
+      element.style.setProperty("height", `${element.scrollHeight + Math.max(0, borders)}px`, "important");
+    };
+    resize();
+    const cell = element.parentElement;
+    if (!cell || typeof ResizeObserver === "undefined") return;
+    let lastWidth = cell.getBoundingClientRect().width;
+    const observer = new ResizeObserver(entries => {
+      const width = entries[0]?.contentRect.width ?? lastWidth;
+      if (Math.abs(width - lastWidth) < 0.5) return;
+      lastWidth = width;
+      resize();
+    });
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, [value, wrap]);
   if (!wrap) return <input value={value} title={value} onChange={(event) => onCommit(event.target.value)} />;
   return (
     <textarea
+      ref={ref}
       rows={1}
       value={value}
       title={value}
@@ -236,8 +277,8 @@ export default function DataRegister() {
 
   function valueFor(row: Asset, key: ColumnKey) {
     if (key === "filler") return "";
-    if (key === "lambda") return formatNumberValue(row.lambda, format, { style: rateStyle(format), decimals: format.decimals });
-    if (key === "mtbf") return row.lambda ? formatNumberValue(meanTimeBetweenFailures(row.lambda), format, { style: format.style, decimals: format.decimals }) : "—";
+    if (key === "lambda") return formatNumberValue(row.lambda, format, numberFormatFor(key, format));
+    if (key === "mtbf") return row.lambda ? formatNumberValue(meanTimeBetweenFailures(row.lambda), format, { style: "number", decimals: 0 }) : "—";
     if (key === "availability") {
       const availability = componentAvailabilityPercent(row);
       const numeric = Number(availability.replace("%", ""));

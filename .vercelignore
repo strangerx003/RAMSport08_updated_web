@@ -12,4 +12,33 @@ out/
 .backups/
 user data/
 audit logs/
-docs/archive/
+docs/
+Documents/
+design-system/
+brand/
+compliance/
+supabase/
+scripts/
+tests/
+screenshots/
+.agents/
+.opencode/
+.claude/
+.github/
+.git/
+.vercel/
+coverage/
+*.md
+!README.md
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.ps1
+*.bak
+*.tmp
+!public/**/*.png
+!public/**/*.jpg
+!public/**/*.jpeg
+!public/**/*.webp
+!public/**/*.svg

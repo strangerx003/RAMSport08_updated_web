@@ -198,5 +198,5 @@ Administrators should regularly:
 
 - `RAMSport_Admin_Manual.md` — administrator setup and operations.
 - `RAMSport_User_Manual.md` — end-user sign-in and workspace instructions.
-- `src/app/(workspace)/tracker/README.md` — Tracker implementation and monitoring notes.
+- `docs/operations/TRACKER.md` - Tracker implementation and monitoring notes.
 

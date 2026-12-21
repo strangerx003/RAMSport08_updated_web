@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { stripBasePath } from "@/lib/base-path";
 import { clientStore } from "@/lib/client-store";
 import { Icons } from "@/lib/icons";
@@ -16,7 +16,18 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { BellIcon, CheckCheckIcon } from "lucide-react";
-import { loadAlerts, readAlertReadIds, writeAlertReadIds, type AppAlert } from "@/data/alerts";
+import {
+  clearAlertMarks,
+  dismissAlert,
+  loadAlerts,
+  markAlertsRead as markAlertIdsRead,
+  pruneAlertMarks,
+  readAlertMarks,
+  retainAlertMarks,
+  writeAlertMarks,
+  type AlertMarks,
+  type AppAlert,
+} from "@/data/alerts";
 import {
   FMECA_UPDATED_EVENT,
   LCC_CM_UPDATED_EVENT,
@@ -32,11 +43,11 @@ type NavigationItem = { href?: string; label: string; icon: typeof Icons.grid; p
 const nav: NavigationItem[] = [
   { href: "/dashboard", label: "Files", icon: Icons.grid },
   { href: "/data-register", label: "Data Register", icon: Icons.table },
+  { href: "/fmeca", label: "FMECA", icon: Icons.matrix },
   { href: "/rbd", label: "RBD", icon: Icons.rbd },
   { href: "/fta", label: "FTA", icon: Icons.fta },
   { href: "/weibull", label: "Weibull Analysis", icon: Icons.weibull },
   { href: "/mil-std-217f", label: "MIL-STD-217F", icon: Icons.chip },
-  { href: "/fmeca", label: "FMECA", icon: Icons.matrix },
   { href: "/lcc-pm", label: "LCC-PM", icon: Icons.grid },
   { href: "/lcc-cm", label: "LCC-CM", icon: Icons.grid },
   { href: "/spare-parts", label: "Spare Parts Analysis", icon: Icons.grid },
@@ -73,7 +84,106 @@ if (typeof window !== "undefined") {
     shellStore.profile = null;
     shellStore.alerts = null;
     shellStore.lastAudit = null;
+    // A new sign-in/sign-out starts with a clean alert slate so unresolved
+    // findings return on the next login instead of staying snoozed for ever.
+    clearAlertMarks();
   });
+}
+
+/** A bell entry that can be swiped (or dragged) sideways out of the list. */
+function AlertRow({ item, unread, onOpen, onDismiss }: {
+  item: AppAlert;
+  unread: boolean;
+  onOpen: (item: AppAlert) => void;
+  onDismiss: (id: string) => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const gesture = useRef<{ id: number; startX: number; startY: number; horizontal: boolean | null; moved: boolean; last: number } | null>(null);
+  const suppressClick = useRef(false);
+  const timer = useRef<number | null>(null);
+  const pendingDismiss = useRef<string | null>(null);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    // The menu may close in the middle of the slide-out animation; still record
+    // the dismissal so the alert does not flash back on the next open.
+    if (pendingDismiss.current) {
+      const id = pendingDismiss.current;
+      pendingDismiss.current = null;
+      onDismissRef.current(id);
+    }
+  }, []);
+  const ItemIcon = item.icon;
+
+  function pointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (leaving) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    gesture.current = { id: event.pointerId, startX: event.clientX, startY: event.clientY, horizontal: null, moved: false, last: 0 };
+  }
+  function pointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const active = gesture.current;
+    if (!active || active.id !== event.pointerId || leaving) return;
+    const dx = event.clientX - active.startX, dy = event.clientY - active.startY;
+    if (active.horizontal === null) {
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+      if (Math.abs(dy) > Math.abs(dx)) { active.horizontal = false; return; }
+      active.horizontal = true;
+      setDragging(true);
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* capture unavailable */ }
+    }
+    if (!active.horizontal) return;
+    active.moved = true;
+    active.last = dx;
+    setOffset(Math.max(-340, Math.min(340, dx)));
+  }
+  function release(event: ReactPointerEvent<HTMLButtonElement>, cancelled = false) {
+    const active = gesture.current;
+    gesture.current = null;
+    if (!active || active.id !== event.pointerId) return;
+    if (active.moved) {
+      suppressClick.current = true;
+      window.setTimeout(() => { suppressClick.current = false; }, 60);
+    }
+    if (!active.horizontal) return;
+    try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* capture unavailable */ }
+    setDragging(false);
+    const threshold = Math.min(96, (event.currentTarget.offsetWidth || 320) * 0.34);
+    if (!cancelled && Math.abs(active.last) >= threshold) {
+      const direction = active.last >= 0 ? 1 : -1;
+      setLeaving(true);
+      setOffset(direction * Math.max(360, event.currentTarget.offsetWidth || 0));
+      pendingDismiss.current = item.id;
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        pendingDismiss.current = null;
+        onDismissRef.current(item.id);
+      }, 190);
+    } else {
+      setOffset(0);
+    }
+  }
+
+  return <button
+    type="button"
+    className={`alert-item${unread ? " unread" : ""}${dragging ? " dragging" : ""}${leaving ? " dismissing" : ""}`}
+    style={offset ? { transform: `translateX(${offset}px)`, opacity: leaving ? 0 : Math.max(0.25, 1 - Math.abs(offset) / 280) } : undefined}
+    title="Swipe or drag sideways to remove this alert"
+    onPointerDown={pointerDown}
+    onPointerMove={pointerMove}
+    onPointerUp={event => release(event)}
+    onPointerCancel={event => release(event, true)}
+    onClick={event => {
+      if (suppressClick.current) { suppressClick.current = false; event.preventDefault(); event.stopPropagation(); return; }
+      onOpen(item);
+    }}
+    onKeyDown={event => { if (event.key === "Delete" || event.key === "Backspace") { event.preventDefault(); onDismiss(item.id); } }}
+  >
+    <span className={`alert-icon alert-${item.tone}`}><ItemIcon/></span>
+    <span className="alert-copy"><strong>{item.message}</strong><small>{item.category}</small></span>
+  </button>;
 }
 
 type AppShellProps = {
@@ -101,7 +211,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [notifications, setNotifications] = useState<AppAlert[]>(() => shellStore.alerts?.value ?? []);
-  const [readMessages, setReadMessages] = useState<string[]>([]);
+  const [alertMarks, setAlertMarks] = useState<AlertMarks>(() => readAlertMarks());
 
   useEffect(() => {
     let active = true;
@@ -129,7 +239,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
     const cached = shellStore.alerts && shellStore.alerts.scope === alertsScopeKey ? shellStore.alerts : null;
     if (!force && cached && Date.now() - cached.at < ALERTS_TTL_MS) {
       setNotifications(cached.value);
-      setReadMessages(current => current.filter(id => cached.value.some(item => item.id === id)));
+      setAlertMarks(current => retainAlertMarks(current, cached.value));
       return () => undefined;
     }
     let active = true;
@@ -137,18 +247,25 @@ export default function AppShell({ children, title, documentName, document, eyeb
       shellStore.alerts = { scope: alertsScopeKey, value: next, at: Date.now() };
       if (!active) return;
       setNotifications(next);
-      setReadMessages(current => current.filter(id => next.some(item => item.id === id)));
+      setAlertMarks(current => retainAlertMarks(current, next));
     }).catch(() => undefined);
     return () => { active = false; };
   }, [alertsScopeKey, session?.modules, session?.role]);
 
   useEffect(() => {
-    setReadMessages(readAlertReadIds());
+    setAlertMarks(readAlertMarks());
   }, []);
 
   useEffect(() => {
-    writeAlertReadIds(readMessages);
-  }, [readMessages]);
+    writeAlertMarks(alertMarks);
+  }, [alertMarks]);
+
+  // Dismissed/read alerts return after the snooze window even if the engineer
+  // never signs out; ticking once a minute refreshes the bell state.
+  useEffect(() => {
+    const timer = window.setInterval(() => setAlertMarks(current => pruneAlertMarks(current)), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!ready) return;
@@ -170,10 +287,10 @@ export default function AppShell({ children, title, documentName, document, eyeb
   }, [ready, refreshAlerts]);
 
   function markAlertsRead(ids: string[]) {
-    setReadMessages(current => {
-      const next = Array.from(new Set([...current, ...ids]));
-      return next.length === current.length ? current : next;
-    });
+    setAlertMarks(current => markAlertIdsRead(current, ids));
+  }
+  function dismissNotification(id: string) {
+    setAlertMarks(current => dismissAlert(current, id));
   }
 
   function toggleDarkMode(nextDark: boolean) {
@@ -242,7 +359,8 @@ export default function AppShell({ children, title, documentName, document, eyeb
 
   const user = profile?.displayName || session?.username || "RAMS User";
   const isAdmin = session?.role === "admin";
-  const unreadAlertCount = notifications.filter(item => !readMessages.includes(item.id)).length;
+  const visibleNotifications = notifications.filter(item => !alertMarks.dismissed[item.id]);
+  const unreadAlertCount = visibleNotifications.filter(item => !alertMarks.read[item.id]).length;
   const navigation = useMemo(() => {
     const allowed = new Set(session?.modules ?? []);
     const visible = nav.filter(item => !item.href || item.href === "/dashboard" || item.href === "/data-register" || isAdmin || allowed.has(item.href.slice(1)));
@@ -361,10 +479,10 @@ export default function AppShell({ children, title, documentName, document, eyeb
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="account-menu alerts-menu">
-              <div className="alerts-heading"><div><strong>Alerts</strong>{unreadAlertCount > 0 ? <span>{unreadAlertCount} new</span> : <span className="alerts-caught-up">All caught up</span>}</div>{unreadAlertCount > 0 && <Button variant="ghost" size="icon-sm" onClick={() => markAlertsRead(notifications.map(item => item.id))} aria-label="Mark all alerts as read" title="Mark all as read"><CheckCheckIcon/></Button>}</div>
-              {notifications.length
-                ? <div className="alerts-list">{notifications.map(item => { const ItemIcon = item.icon; const unread = !readMessages.includes(item.id); return <button key={item.id} type="button" className={`alert-item${unread ? " unread" : ""}`} onClick={() => { markAlertsRead([item.id]); setAlertsOpen(false); router.push(item.href); }}><span className={`alert-icon alert-${item.tone}`}><ItemIcon/></span><span className="alert-copy"><strong>{item.message}</strong><small>{item.category}</small></span></button>; })}</div>
-                : <p className="alerts-empty">Nothing needs attention right now.</p>}
+              <div className="alerts-heading"><div><strong>Alerts</strong>{unreadAlertCount > 0 ? <span>{unreadAlertCount} new</span> : <span className="alerts-caught-up">All caught up</span>}</div>{unreadAlertCount > 0 && <Button variant="ghost" size="icon-sm" onClick={() => markAlertsRead(visibleNotifications.map(item => item.id))} aria-label="Mark all alerts as read" title="Mark all as read"><CheckCheckIcon/></Button>}</div>
+              {visibleNotifications.length
+                ? <div className="alerts-list">{visibleNotifications.map(item => <AlertRow key={item.id} item={item} unread={!alertMarks.read[item.id]} onOpen={opened => { markAlertsRead([opened.id]); setAlertsOpen(false); router.push(opened.href); }} onDismiss={dismissNotification}/>)}</div>
+                : <p className="alerts-empty">{notifications.length ? "Alerts swiped away. Unresolved findings return after a while or on your next sign-in." : "Nothing needs attention right now."}</p>}
             </DropdownMenuContent>
           </DropdownMenu>
           <DropdownMenu><DropdownMenuTrigger asChild><button className="account-trigger" aria-label="Open account menu"><Avatar name={user} src={profile?.avatarUrl}/></button></DropdownMenuTrigger><DropdownMenuContent align="end" className="account-menu"><DropdownMenuGroup><DropdownMenuLabel><strong>{user}</strong><small>@{session.username}{isAdmin ? " — Administrator" : ""}</small></DropdownMenuLabel><DropdownMenuItem onSelect={() => router.push("/profile")}>Profile</DropdownMenuItem>{isAdmin && <DropdownMenuItem onSelect={() => router.push("/admin")}>User administration</DropdownMenuItem>}</DropdownMenuGroup><DropdownMenuSeparator/><div className="appearance-block"><span className="appearance-label">Appearance</span><div className="appearance-switch" role="group" aria-label="Colour theme"><button type="button" className="appearance-option" role="menuitemradio" aria-checked={!darkMode} aria-pressed={!darkMode} data-active={!darkMode} onClick={() => toggleDarkMode(false)} title="Use the light interface"><Icons.sun/><span>Light</span></button><button type="button" className="appearance-option" role="menuitemradio" aria-checked={darkMode} aria-pressed={darkMode} data-active={darkMode} onClick={() => toggleDarkMode(true)} title="Use the dark interface"><Icons.moon/><span>Dark</span></button></div></div><DropdownMenuSeparator/><DropdownMenuItem onSelect={logout}>Log out</DropdownMenuItem></DropdownMenuContent></DropdownMenu>

@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
-  DEFAULT_LCC_INPUTS,
-  emptyCmAsset,
-  cmAssetFromRegister,
+  cmAssetFromRegisterClient,
+  emptyCmAssetClient,
+  type LccBootstrap,
   type LccCmAsset,
   type LccCmDocument,
   type LccCmProfile,
@@ -12,11 +12,12 @@ import {
   type LccInputs,
   type LccPeriodKey,
   type LccResult,
-} from "@/engine/lcc";
+} from "@/lib/analysis-types";
 import { isLccCmDocument, loadProjectRegister, readLccCm, saveLccCm, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { readSaveLocations } from "@/services/documents/save-locations";
 import { postCalculation } from "@/services/calculations/client";
+import { loadAnalysisBootstrap } from "@/services/calculations/bootstrap";
 import { Icons } from "@/lib/icons";
 import { ModuleKpis } from "@/components/layout/header-kpis";
 import SaveDialog from "@/components/documents/SaveDialog";
@@ -36,8 +37,22 @@ const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "custom", label: "Custom" },
 ];
 
-function defaultDocument(): LccCmDocument {
-  return { formulaVersion: "lcc-cm-iec60300-3-3-v1", inputs: { ...DEFAULT_LCC_INPUTS }, assets: [] };
+const FALLBACK_LCC_INPUTS: LccInputs = {
+  currency: "USD",
+  discountRate: 0,
+  escalationRate: 0,
+  operatingHoursPerYear: 1,
+  horizonYears: 1,
+  customHorizonYears: 1,
+  includeAcquisition: true,
+  includeDisposal: true,
+  overheadRate: 0,
+  residualRiskPerYear: 0,
+  defaultDowntimeCostPerHour: 0,
+};
+
+function defaultDocument(inputs: LccInputs): LccCmDocument {
+  return { formulaVersion: "lcc-cm-iec60300-3-3-v1", inputs: { ...inputs }, assets: [] };
 }
 
 function numberValue(value: string, minimum = 0) {
@@ -57,7 +72,9 @@ const DEFAULT_CM_WORKSHEET: LccCmWorksheet = {
 };
 
 export default function LccCmWorkbench({ documentPath, onReportChange }: { documentPath?: string; onReportChange?: (rows: ExportRow[]) => void }) {
-  const [record, setRecord] = useState<LccCmDocument>(defaultDocument);
+  const [bootstrap, setBootstrap] = useState<LccBootstrap | null>(null);
+  const defaults = bootstrap?.defaults ?? null;
+  const [record, setRecord] = useState<LccCmDocument>(() => defaultDocument(FALLBACK_LCC_INPUTS));
   const [register, setRegister] = useState<Asset[]>([]);
   const [registerLoading, setRegisterLoading] = useState(true);
   const [saveTarget, setSaveTarget] = useState<string | null>(documentPath ?? null);
@@ -80,15 +97,24 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
     let active = true;
     setHydrated(false);
 
-    const apply = (next: LccCmDocument) => {
-      setRecord({ ...next, inputs: { ...DEFAULT_LCC_INPUTS, ...next.inputs } });
-    };
-
     void (async () => {
+      let metadata: LccBootstrap | null = null;
+      try {
+        metadata = await loadAnalysisBootstrap<LccBootstrap>("lcc-cm");
+        if (!active) return;
+        setBootstrap(metadata);
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Could not load LCC-CM metadata.");
+      }
+      const inputs = metadata?.defaults.inputs ?? FALLBACK_LCC_INPUTS;
+      const apply = (next: LccCmDocument) => {
+        setRecord({ ...next, inputs: { ...inputs, ...next.inputs } });
+      };
+
       if (!documentPath) {
         const saved = await readLccCm();
         if (!active) return;
-        apply(saved ?? defaultDocument());
+        apply(saved ?? defaultDocument(inputs));
         hydratedPath.current = "";
         setHydrated(true);
         // Resume from the last location used by this module.
@@ -149,12 +175,12 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
 
   // A brand-new, unsaved document starts from the project Data Register.
   useEffect(() => {
-    if (!hydrated || autoSeeded.current) return;
+    if (!hydrated || autoSeeded.current || !defaults) return;
     if (hydratedPath.current !== "" || record.assets.length || !register.length) return;
     autoSeeded.current = true;
-    setRecord(current => ({ ...current, assets: register.map(asset => cmAssetFromRegister(asset, current.inputs)) }));
+    setRecord(current => ({ ...current, assets: register.map(asset => cmAssetFromRegisterClient(asset, defaults, current.inputs)) }));
     setNotice(`Imported ${register.length} asset${register.length === 1 ? "" : "s"} from the Data Register.`);
-  }, [hydrated, register, record.assets.length]);
+  }, [hydrated, register, record.assets.length, defaults]);
 
   useEffect(() => {
     if (!analysis) return;
@@ -174,7 +200,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   }, [analysis, record.assets, onReportChange]);
 
   function snapshot(): LccCmDocument {
-    return { ...record, inputs: { ...DEFAULT_LCC_INPUTS, ...record.inputs } };
+    return { ...record, inputs: { ...(defaults?.inputs ?? FALLBACK_LCC_INPUTS), ...record.inputs } };
   }
 
   function updateOptions(patch: Partial<LccInputs>) {
@@ -203,8 +229,9 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function addAsset() {
+    if (!defaults) return;
     setRecord(current => {
-      const asset = emptyCmAsset(current.inputs);
+      const asset = emptyCmAssetClient(defaults, current.inputs);
       return { ...current, assets: [...current.assets, { ...asset, tag: `ASSET-${current.assets.length + 1}` }] };
     });
   }
@@ -214,6 +241,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   }
 
   function importRegister() {
+    if (!defaults) { notifyError("LCC metadata is still loading.", "Try again in a moment."); return; }
     if (registerLoading) { notifyError("The Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
@@ -233,7 +261,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
             criticality: asset.criticality,
           };
         }
-        return cmAssetFromRegister(asset, current.inputs);
+        return cmAssetFromRegisterClient(asset, defaults, current.inputs);
       });
       return { ...current, assets: [...fromRegister, ...manual] };
     });

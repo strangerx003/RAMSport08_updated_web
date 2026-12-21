@@ -56,7 +56,7 @@ const LABEL_HEIGHT = 28;
 /** Connectors stay orthogonal beyond this drafting cone; inside it a direct
  *  line reads more clearly than two L-shaped jogs. */
 const STRAIGHT_RBD_OFFSET = 18;
-const STRAIGHT_FTA_OFFSET = 18;
+const STRAIGHT_FTA_OFFSET = 12;
 /** Distance from the destination port to the shared vertical trunk of an RBD
  *  elbow. Measuring from the target keeps every connector entering the same
  *  port on one neatly aligned trunk, like a presentation connector. */
@@ -73,16 +73,39 @@ function outsidePort(point: Point, side: PortSide): Point {
   return { x: point.x, y: point.y + ROUTE_CLEARANCE };
 }
 
-function obstaclesForNode(node: DiagramNode): Rectangle[] {
+function blockBoundsForNode(node: DiagramNode): Rectangle {
   const size = nodeSize(node);
   const margin = 10;
-  const hasLabel = !node.type.startsWith("gate ");
-  const obstacles: Rectangle[] = [{
+  return {
     left: node.x - margin,
     right: node.x + size.width + margin,
     top: node.y - margin,
     bottom: node.y + size.height + margin,
-  }];
+  };
+}
+
+/**
+ * Bounds for the two blocks an FTA connector starts and ends on. The routing
+ * stubs sit farther out than this margin, so the stubs and the whole orthogonal
+ * route stay outside the endpoint glyphs instead of collapsing the grid search
+ * into the perimeter fallback. The margin also equals the visual gate-glyph
+ * overhang plus the connector stroke, so a route beside a gate never grazes it.
+ */
+function endpointBoundsForNode(node: DiagramNode): Rectangle {
+  const size = nodeSize(node);
+  const margin = 10;
+  return {
+    left: node.x - margin,
+    right: node.x + size.width + margin,
+    top: node.y - margin,
+    bottom: node.y + size.height + margin,
+  };
+}
+
+function obstaclesForNode(node: DiagramNode): Rectangle[] {
+  const size = nodeSize(node);
+  const hasLabel = !node.type.startsWith("gate ");
+  const obstacles: Rectangle[] = [blockBoundsForNode(node)];
   // Keep the label as a separate obstacle. If it is merged with the block
   // rectangle, the horizontal label overhang can swallow a valid side port
   // and make the router return no path at all.
@@ -327,18 +350,36 @@ export function routeFtaConnection(nodes: DiagramNode[], edge: DiagramEdge) {
   const from = nodes.find(node => node.id === edge.from), to = nodes.find(node => node.id === edge.to);
   if (!from || !to) return { path: "", points: [] as Point[] };
   const start = ftaPortPoint(from, "top"), end = ftaPortPoint(to, "bottom");
+  const dx = end.x - start.x;
   const others = nodes.filter(node => node.id !== from.id && node.id !== to.id).flatMap(obstaclesForNode);
-  const dx = end.x - start.x, dy = end.y - start.y;
-  if (Math.abs(dx) < 1) return { path: pathFor([start, end]), points: [start, end] };
-  if (Math.abs(dx) <= STRAIGHT_FTA_OFFSET && pathClear([start, end], others)) {
+  // A cause directly beneath its parent keeps one clean vertical connector.
+  if (Math.abs(dx) < 1 && end.y < start.y && pathClear([start, end], others)) {
     return { path: pathFor([start, end]), points: [start, end] };
   }
-  const middleY = (start.y + end.y) / 2;
-  const elbow = [start, { x: start.x, y: middleY }, { x: end.x, y: middleY }, end];
-  if (pathClear(elbow, others)) return { path: pathFor(elbow), points: elbow };
-  const nudgedStart = { x: start.x, y: start.y - ROUTE_CLEARANCE };
-  const nudgedEnd = { x: end.x, y: end.y + ROUTE_CLEARANCE };
-  const middle = orthogonalRoute(nudgedStart, nudgedEnd, others);
-  const points = middle.length ? simplify([start, ...middle, end]) : elbow;
-  return { path: pathFor(points), points };
+  // Leave the cause from the top dot and approach the parent's bottom dot from
+  // below its glyph. Both endpoint blocks join the obstacle set: the old elbow
+  // was tested only against the *other* nodes, so a sideways parent made the
+  // path drop through the cause block and run under/through the gate glyph to
+  // reach the bottom dot from the side. The connector must stay outside both
+  // symbols and enter the output/input dots along their own vertical axis.
+  const FTA_STUB_CLEARANCE = 22;
+  const startStub = { x: start.x, y: start.y - FTA_STUB_CLEARANCE };
+  const endStub = { x: end.x, y: end.y + FTA_STUB_CLEARANCE };
+  // Both endpoint glyphs join the obstacle set using tight bounds so the stubs
+  // are strictly outside them. The description label under an event is not an
+  // obstacle for an endpoint: it sits beside the bottom-port approach.
+  const obstacles = [
+    ...nodes.filter(node => node.id !== from.id && node.id !== to.id).flatMap(obstaclesForNode),
+    endpointBoundsForNode(from),
+    endpointBoundsForNode(to),
+  ];
+  const middle = orthogonalRoute(startStub, endStub, obstacles, edge.waypoint);
+  if (middle.length) {
+    const points = simplify([start, ...middle, end]);
+    return { path: pathFor(points), points };
+  }
+  // Keep the connector attached even if no obstacle-free grid route exists.
+  const middleY = (startStub.y + endStub.y) / 2;
+  const fallback = simplify([start, startStub, { x: startStub.x, y: middleY }, { x: endStub.x, y: middleY }, endStub, end]);
+  return { path: pathFor(fallback), points: fallback };
 }

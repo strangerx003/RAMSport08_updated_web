@@ -2,6 +2,8 @@
 
 This guide explains how the RAMSport administrator or organisation head configures Google sign-in, approves users, manages access, handles operational mail routing, and uses the Tracker. User-facing instructions are in `RAMSport_User_Manual.md`.
 
+The full maintained guide is [docs/operations/MANUAL.md](docs/operations/MANUAL.md).
+
 ## Tracker and monitoring
 
 Administrators can open `/tracker` or select **Tracker** in the administrator navigation. It shows application uptime, storage status, user activity totals, login/logout events, file saves and file operations, plus best-effort device and IP information from login requests.
@@ -12,13 +14,13 @@ For deeper operational metrics, the recommended optional stack is **Uptime Kuma 
 
 ## 1. How RAMSport access works
 
-RAMSport uses Google OAuth for sign-in and Google Drive for user-owned project storage.
+RAMSport uses Google OAuth and/or Microsoft OAuth for sign-in, with the matching Google Drive or Microsoft OneDrive for user-owned project storage.
 
-- A Google account alone does not grant access.
-- The administrator must approve the user’s exact Google email address first.
-- Users sign in with Google and grant RAMSport permission to create and use a private `RAMSport` folder in their own Google Drive.
+- A Google or Microsoft account alone does not grant access.
+- The administrator must approve the user’s exact email address first.
+- Users sign in with Google or Microsoft and grant RAMSport permission to create and use a private `RAMSport` folder in their own Drive or OneDrive.
 - Each user’s files are associated with that user’s RAMSport account.
-- Google OAuth tokens are stored server-side and encrypted when cloud storage is configured.
+- Google and Microsoft OAuth tokens are stored server-side, encrypted with `RAMSPORT_TOKEN_ENCRYPTION_KEY`.
 
 ## 2. Administrator deployment checklist
 
@@ -31,7 +33,13 @@ Required for Google sign-in and Drive storage:
 - `RAMSPORT_TOKEN_ENCRYPTION_KEY`
 - PostgreSQL connection settings used by the deployment
 
-The Google client secret must never be committed to Git, placed in frontend code, or shared with users.
+Optional for Microsoft sign-in and OneDrive storage:
+
+- `MICROSOFT_CLIENT_ID`
+- `MICROSOFT_CLIENT_SECRET`
+- `MICROSOFT_TENANT_ID` (defaults to `common`)
+
+The client secrets must never be committed to Git, placed in frontend code, or shared with users.
 
 ## 3. Configure Google OAuth
 
@@ -75,21 +83,21 @@ For organisation-wide access, approve an organisation domain where supported. Do
 ## 5. User sign-in process
 
 1. Open the RAMSport application URL.
-2. Select **Continue with Google**.
-3. Choose the Google account whose email was approved.
-4. Review and accept the requested Google Drive permissions.
+2. Select **Continue with Google** or **Continue with Microsoft**.
+3. Choose the account whose email was approved.
+4. Review and accept the requested Drive or OneDrive permissions.
 5. Return to RAMSport.
-6. RAMSport creates or opens the user’s private `RAMSport` folder in Google Drive.
+6. RAMSport creates or opens the user’s private `RAMSport` folder in that drive.
 
-The Google email used at sign-in must match the email approved by the administrator. A different Google account will be rejected.
+The email used at sign-in must match the email approved by the administrator. A different account will be rejected.
 
 ## 6. Working with project files
 
 - Create or open projects from the RAMSport workspace.
 - Save documents through the normal RAMSport save controls.
-- RAMSport stores cloud-backed documents inside the user’s `RAMSport` Drive folder.
+- RAMSport stores cloud-backed documents inside the user’s `RAMSport` Drive or OneDrive folder.
 - Users should not rename or delete the `RAMSport` folder while projects are active.
-- If a folder is deleted or access is revoked, reconnect Google Drive from RAMSport and allow the folder to be recreated if prompted.
+- If a folder is deleted or access is revoked, reconnect Google Drive or OneDrive from RAMSport and allow the folder to be recreated if prompted.
 
 ## 7. Administrator user management
 
@@ -102,7 +110,7 @@ Administrators can:
 - review users and enquiry requests;
 - create password-based user accounts when that feature is enabled.
 
-Remove access from RAMSport and revoke the application from the user’s Google account when an employee leaves the organisation.
+Remove access from RAMSport and revoke the application from the user’s Google or Microsoft account when an employee leaves the organisation.
 
 ## 8. Troubleshooting
 
@@ -110,17 +118,20 @@ Remove access from RAMSport and revoke the application from the user’s Google 
 
 The callback URL is missing or does not exactly match Google Cloud configuration. Add the correct URL under **Authorized redirect URIs**.
 
-### Google sign-in is unavailable
+### Cloud sign-in is unavailable
 
-Check that `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, PostgreSQL, and `RAMSPORT_TOKEN_ENCRYPTION_KEY` are configured in the server environment. Restart or redeploy after changing environment variables.
+Check that the provider credentials (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` or
+`MICROSOFT_CLIENT_ID`/`MICROSOFT_CLIENT_SECRET`), PostgreSQL, and
+`RAMSPORT_TOKEN_ENCRYPTION_KEY` are configured in the server environment. Restart or redeploy
+after changing environment variables.
 
 ### User is redirected to an unauthorized page
 
-The Google account is not approved, or the user selected a different Google account. Approve the exact email address and retry.
+The account is not approved, or the user selected a different account. Approve the exact email address and retry.
 
-### Drive permission or folder error
+### Drive / OneDrive permission or folder error
 
-The user may have denied access, deleted the RAMSport folder, or revoked Google permissions. Reconnect Google Drive and approve the requested permissions again.
+The user may have denied access, deleted the RAMSport folder, or revoked permissions. Reconnect the provider and approve the requested permissions again.
 
 ### Local testing does not work
 
@@ -140,9 +151,10 @@ Use the local callback URL in Google Cloud and run RAMSport at `http://localhost
 ## 10. Moving RAMSport to a new domain
 
 1. Deploy RAMSport to the new domain.
-2. Add `https://NEW-DOMAIN/api/auth/google/callback` to Google Cloud **Authorized redirect URIs**.
+2. Add `https://NEW-DOMAIN/api/auth/google/callback` and
+   `https://NEW-DOMAIN/api/auth/microsoft/callback` to the provider redirect URIs.
 3. Set the production public-host configuration to the new domain if used by the deployment.
-4. Confirm the Google environment variables are present in the new deployment.
-5. Test with an approved Google account.
-6. Keep the old callback URL only while the old deployment remains in use.
+4. Confirm the Google and Microsoft environment variables are present in the new deployment.
+5. Test with an approved account.
+6. Keep the old callback URLs only while the old deployment remains in use.
 

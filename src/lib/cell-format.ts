@@ -23,7 +23,9 @@ export type CellFormat = {
 export const CELL_FORMAT_KEY = "ramsport-cell-format";
 
 export const DEFAULT_CELL_FORMAT: CellFormat = {
-  style: "number",
+  // Failure-rate cells are the main numbers in the worksheet and are most
+  // readable in engineering notation until the analyst picks another style.
+  style: "scientific",
   decimals: 4,
   custom: "#,##0.0000",
   wrap: true,
@@ -54,12 +56,12 @@ function toPlainNumber(value: number, decimals: number) {
   });
 }
 
-/** General keeps the shortest readable form and falls back to scientific for
- *  very small or very large magnitudes, exactly like a spreadsheet cell. */
+/** General keeps the shortest readable form and falls back to scientific only
+ *  for extreme magnitudes, exactly like a spreadsheet cell. */
 function toGeneral(value: number, decimals: number) {
   if (value === 0) return "0";
   const magnitude = Math.abs(value);
-  if (magnitude < 1e-4 || magnitude >= 1e12) return toScientific(value, Math.max(2, Math.min(clampDecimals(decimals), 6)));
+  if (magnitude < 1e-9 || magnitude >= 1e12) return toScientific(value, Math.max(2, Math.min(clampDecimals(decimals), 6)));
   return String(Number(value.toPrecision(12)));
 }
 
@@ -94,13 +96,10 @@ export function formatNumberValue(
   return toGeneral(numeric, decimals);
 }
 
-/** Failure rates are always shown in engineering notation unless the analyst
- *  explicitly asks for another style. */
+/** Failure rates follow the format selected in the worksheet toolbar, just
+ *  like ordinary numbers. */
 export function rateStyle(format: CellFormat): NumberStyle {
-  // Failure-rate fields span several orders of magnitude. Keep them in
-  // engineering notation even when the worksheet's ordinary numbers are set
-  // to Number; only an explicit Custom pattern may override that convention.
-  return format.style === "custom" ? "custom" : "scientific";
+  return format.style;
 }
 
 /* -------------------------------------------------------------------------

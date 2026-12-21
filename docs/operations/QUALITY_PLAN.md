@@ -14,8 +14,8 @@ These records do not establish certification or full conformity with any standar
 - `docs/operations/` is the current operational baseline.
 - `docs/operations/TRD.md` defines current product requirements.
 - `compliance/compliance-matrix.md` maps implemented engineering methods and known gaps.
-- `docs/specifications/`, `docs/status/` and `docs/archive/` are historical unless a
-  maintained document explicitly adopts their content.
+- `docs/specifications/` and `docs/status/` are historical unless a maintained document
+  explicitly adopts their content.
 
 ## Change control
 
@@ -26,10 +26,12 @@ storage and schema changes require migration, rollback and backup/restore consid
 
 ## Verification gates
 
-`npm run check` is the minimum automated gate. It performs strict TypeScript checking, the
-repository conformance scan and a production build. This scan is structural evidence only;
-manual and integration checks in `CHECKLIST.md` remain required until executable tests
-replace them.
+`npm run check` is the intended automated gate. It runs strict TypeScript checking, the
+workbench regression script, the static security scan and a production build. The individual
+commands are `npm run typecheck`, `npm run test:workbench`, `npm run test:security` and
+`npm run build`. As of 20 December 2026 the workbench script has one pre-existing FMECA
+heading assertion failure; the other gates pass. Structural scans are evidence only; manual
+and integration checks in `CHECKLIST.md` remain required until executable tests replace them.
 
 A release record must capture source revision, package version, UTC execution time,
 environment, commands, results, tester, reviewer, deviations and approval. Test results in

@@ -2,8 +2,7 @@
 
 import { DragEvent as ReactDragEvent, Fragment, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
-import { componentAvailability, meanTimeBetweenFailures } from "@/engine/reliability";
-import { analyzeRbd, kOutOfNEquivalentMetrics, type RbdAnalysis } from "@/engine/rbd";
+import { componentAvailability, meanTimeBetweenFailures, type RbdAnalysis, type RbdComponentPayload } from "@/lib/analysis-types";
 import { lockRbdConnectionPorts, lockedPortPoint, routeRbdConnection, type PortSide } from "@/engine/rbd-routing";
 import { Icons } from "@/lib/icons";
 import { Asset, DiagramEdge, DiagramNode, DiagramReportRow, DiagramState, RbdGroup, RBD_GROUPS_UPDATED_EVENT, REGISTER_UPDATED_EVENT, flushDiagramSaves, isDiagramState, queueDiagramSave, readAssets, readDiagram, readRbdGroups, saveRbdGroups, starterAssets } from "@/data/workspace";
@@ -64,6 +63,16 @@ export function createDiagramReportRows(mode: Mode, nodes: DiagramNode[], assets
 
 function isGate(node?: DiagramNode) { return Boolean(node?.type.startsWith("gate ")); }
 function gateLabel(type: string) { return type.replace("gate ", "").toUpperCase(); }
+/** A logic gate has a single output: keep only the first connector leaving it. */
+function uniqueGateOutputs(nodes: DiagramNode[], edges: DiagramEdge[]) {
+  const used = new Set<number>();
+  return edges.filter(edge => {
+    if (!isGate(nodes.find(node => node.id === edge.from))) return true;
+    if (used.has(edge.from)) return false;
+    used.add(edge.from);
+    return true;
+  });
+}
 /** Redundant blocks are drawn as a stack of up to three cards. */
 function redundancyStackOffsets(node: DiagramNode) {
   if (!node.n || !node.r || node.n < 2) return [];
@@ -183,7 +192,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       const documentPromise = documentPath ? loadDocument(documentPath) : null;
       const saved = await readDiagram(mode, blankDiagram, documentPath);
       if (!active) return;
-      const normalizedEdges = mode === "rbd" ? lockRbdConnectionPorts(saved.nodes, saved.edges) : saved.edges;
+      const normalizedEdges = uniqueGateOutputs(saved.nodes, mode === "rbd" ? lockRbdConnectionPorts(saved.nodes, saved.edges) : saved.edges);
       latest.current = { nodes: saved.nodes, edges: normalizedEdges };
       setNodes(saved.nodes); setEdges(normalizedEdges); setSelected(0); setSelectedNodes([]);
 
@@ -204,7 +213,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         if (typeof remembered !== "string" || !remembered) return;
         const remote = await loadDocument(remembered);
         if (!active || !isDiagramState(remote)) return;
-        const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
+        const remoteEdges = uniqueGateOutputs(remote.nodes, mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges);
         latest.current = { nodes: remote.nodes, edges: remoteEdges };
         setNodes(remote.nodes); setEdges(remoteEdges); setSelected(0); setSelectedNodes([]);
         hydratedPath.current = remembered;
@@ -219,7 +228,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         const remote = await documentPromise;
         if (!active) return;
         if (isDiagramState(remote) && (remote.nodes.length || remote.edges.length)) {
-          const remoteEdges = mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges;
+          const remoteEdges = uniqueGateOutputs(remote.nodes, mode === "rbd" ? lockRbdConnectionPorts(remote.nodes, remote.edges) : remote.edges);
           latest.current = { nodes: remote.nodes, edges: remoteEdges };
           setNodes(remote.nodes); setEdges(remoteEdges); setSelected(0); setSelectedNodes([]);
         }
@@ -268,7 +277,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   const filteredGroups = groups.filter(group => `${group.tag} ${group.name} ${group.configuration}`.toLowerCase().includes(search.toLowerCase()));
 
   function remember() { undoStack.current.push(structuredClone(latest.current)); if (undoStack.current.length > 60) undoStack.current.shift(); redoStack.current = []; }
-  function restore(state: DiagramState) { setNodes(state.nodes); setEdges(mode === "rbd" ? lockRbdConnectionPorts(state.nodes, state.edges) : state.edges); setSelected(0); setSelectedNodes([]); setSelectedEdge(null); setAnalysis(null); setResultVisible(false); }
+  function restore(state: DiagramState) { setNodes(state.nodes); setEdges(uniqueGateOutputs(state.nodes, mode === "rbd" ? lockRbdConnectionPorts(state.nodes, state.edges) : state.edges)); setSelected(0); setSelectedNodes([]); setSelectedEdge(null); setAnalysis(null); setResultVisible(false); }
   function undo() { const state = undoStack.current.pop(); if (!state) return; redoStack.current.push(structuredClone(latest.current)); restore(state); }
   function redo() { const state = redoStack.current.pop(); if (!state) return; undoStack.current.push(structuredClone(latest.current)); restore(state); }
 
@@ -276,7 +285,6 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     const asset = node.assetId ? assets.find(item => item.id === node.assetId) : undefined;
     const failureRate = asset?.lambda ?? node.failureRate ?? 0;
     const mttr = asset?.mttr ?? node.mttr ?? 0;
-    if (node.n && node.r && node.n > 1) return kOutOfNEquivalentMetrics(Array.from({ length: node.n }, (_, index) => ({ id: index, x: index, failureRate, mttr, availability: componentAvailability({ lambda: failureRate, mttr }) })), node.r);
     return { failureRate, mttr, availability: componentAvailability({ lambda: failureRate, mttr }) };
   }
 
@@ -306,8 +314,20 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     remember(); setNodes(current => current.map(item => item.id === node.id ? { ...item, r: minimum, n: total } : item)); setGroupMenu(null); invalidateAnalysis();
   }
 
-  function rbdComponents(sourceNodes = nodes) {
-    return sourceNodes.filter(node => node.assetId || node.groupId).map(node => ({ id: node.id, x: node.x, ...nodeMetrics(node) }));
+  function rbdComponents(sourceNodes = nodes): RbdComponentPayload[] {
+    return sourceNodes.filter(node => node.assetId || node.groupId).map(node => ({
+      id: node.id,
+      x: node.x,
+      ...nodeMetrics(node),
+      ...(node.n && node.r && node.n > 1 ? { n: node.n, r: node.r } : {}),
+    }));
+  }
+
+  async function calculateRbdRemote(components: RbdComponentPayload[], links: { from: number; to: number }[]): Promise<RbdAnalysis> {
+    const response = await fetch("/api/rbd/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ components, links }), cache: "no-store" });
+    const payload = await response.json().catch(() => null) as RbdAnalysis | { error?: string } | null;
+    if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "RBD calculation failed.");
+    return payload as RbdAnalysis;
   }
 
   async function runAnalysis() {
@@ -315,10 +335,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     if (!components.length) { setAnalysis(null); setResultVisible(false); notifyError("Add at least one component before calculating the RBD."); return; }
     setCalculating(true);
     try {
-      const response = await fetch("/api/rbd/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ components, links: edges.map(edge => ({ from: edge.from, to: edge.to })) }), cache: "no-store" });
-      const payload = await response.json().catch(() => null) as RbdAnalysis | { error?: string } | null;
-      if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "RBD calculation failed.");
-      const result = payload as RbdAnalysis;
+      const result = await calculateRbdRemote(components, edges.map(edge => ({ from: edge.from, to: edge.to })));
       setAnalysis(result);
       setResultVisible(result.configuration !== "Open");
       setPaneOpen(result.configuration !== "Open");
@@ -455,6 +472,8 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     remember();
     setEdges(current => {
       if (current.some(edge => (edge.from === from && edge.to === to) || (edge.from === to && edge.to === from))) { notifyError("These two blocks are already connected."); return current; }
+      const sourceNode = nodes.find(node => node.id === from);
+      if (isGate(sourceNode) && current.some(edge => edge.from === from)) { notifyError("A gate output can connect to only one block.", "Remove the gate's existing outgoing connection before connecting it to another block."); return current; }
       const candidate: DiagramEdge = { from, to, style: "elbow", fromSide, toSide };
       const fixed = mode === "rbd" ? lockRbdConnectionPorts(nodes, [candidate])[0] : candidate;
       return [...current, fixed];
@@ -517,7 +536,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     setGroupMenu(null); setNotice(""); setGroupName(""); setGroupDialog(true);
   }
 
-  function createGroup() {
+  async function createGroup() {
     const name = groupName.trim();
     const ids = new Set(selectedNodes);
     const members = nodes.filter(node => ids.has(node.id) && !isGate(node));
@@ -525,9 +544,16 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     if (members.length < 2) { notifyError("Select at least two RBD blocks."); return; }
     const internalEdges = edges.filter(edge => ids.has(edge.from) && ids.has(edge.to));
     const orderedMembers = [...members].sort((first, second) => first.x - second.x || first.y - second.y);
-    const functionalSeriesEdges = orderedMembers.slice(1).map((member, index) => ({ from: orderedMembers[index].id, to: member.id, style: "straight" as const }));
-    const connectedResult = analyzeRbd(rbdComponents(members), internalEdges);
-    const result = connectedResult.configuration === "Open" ? analyzeRbd(rbdComponents(members), functionalSeriesEdges) : connectedResult;
+    const functionalSeriesEdges = orderedMembers.slice(1).map((member, index) => ({ from: orderedMembers[index].id, to: member.id }));
+    let result: RbdAnalysis;
+    try {
+      const memberComponents = rbdComponents(members);
+      const connectedResult = await calculateRbdRemote(memberComponents, internalEdges.map(edge => ({ from: edge.from, to: edge.to })));
+      result = connectedResult.configuration === "Open" ? await calculateRbdRemote(memberComponents, functionalSeriesEdges) : connectedResult;
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : "Group calculation failed.");
+      return;
+    }
 
     const nextNumber = groups.reduce((highest, group) => Math.max(highest, Number(group.tag.match(/\d+/)?.[0] ?? 0)), 0) + 1;
     const memberLeft = Math.min(...members.map(node => node.x));

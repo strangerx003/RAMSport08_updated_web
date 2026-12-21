@@ -1,0 +1,16 @@
+import { readFileSync } from "node:fs";
+const s = readFileSync("src/components/fmeca/FmecaWorkbench.tsx", "utf8");
+const r1 = s.includes('riskLevel: "Risk Level"');
+const r2 = s.includes('management: "Failure Management Framework"');
+const r3 = s.includes('failureEffect: "Failure Effect"');
+const r4 = s.includes('label: "Component Failure Rate [FPMH]"');
+const r5 = s.includes('label: "Failure Management Framework — Failure Detection Methods"');
+const r6 = s.includes('label: "Component Quantity (system level)"');
+const r7 = s.includes('label: "Failure Management Framework — Corrective Actions"');
+console.log("riskLevel: Risk Level present:", r1);
+console.log("management: Failure Management Framework present:", r2);
+console.log("failureEffect: Failure Effect present:", r3);
+console.log("label: Component Failure Rate [FPMH] present:", r4);
+console.log("label: Failure Management Framework — Failure Detection Methods present:", r5);
+console.log("label: Component Quantity (system level) present:", r6);
+console.log("label: Failure Management Framework — Corrective Actions present:", r7);

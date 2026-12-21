@@ -1,28 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
 import {
-  defaultMil217fInputs,
-  formatMil217fRate,
-  mil217fFactorResults,
-  mil217fModel,
-  MIL217F_ENVIRONMENTS,
-  MIL217F_METHODS,
-  MIL217F_MODELS,
+  formatMilRate,
+  guessMilModelId,
+  newClientId,
+  type Mil217fAnalysis,
+  type Mil217fBootstrap,
   type Mil217fMethod,
   type Mil217fModelDef,
   type Mil217fOptions,
   type Mil217fPart,
-  type Mil217fValues,
-  type Mil217fAnalysis,
-} from "@/engine/mil217f";
+} from "@/lib/analysis-types";
 import { isMil217fDocument, readMil217f, saveMil217f, type Mil217fDocument, type Asset } from "@/data/workspace";
 import { loadDocument, queueDocumentSave, saveDocument } from "@/services/documents/client";
 import { readSaveLocations } from "@/services/documents/save-locations";
 import { postCalculation } from "@/services/calculations/client";
+import { loadAnalysisBootstrap } from "@/services/calculations/bootstrap";
 import { loadProjectRegister } from "@/services/documents/project-register";
 import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
@@ -35,62 +32,29 @@ function defaultDocument(): Mil217fDocument {
   return { formulaVersion: "mil217f-notice2-v1", parts: [], options: { ...DEFAULT_OPTIONS } };
 }
 
-/** Best-effort map from a Data Register description to a handbook part family. */
-function guessModelId(description: string, system = ""): string {
-  const text = `${description} ${system}`.toLowerCase();
-  if (/microprocessor|microcontroller|controller|\bcpu\b|\bdsp\b/.test(text)) return "microcircuit-processor";
-  if (/memory|\bram\b|\brom\b|eeprom|flash/.test(text)) return "microcircuit-memory";
-  if (/hybrid/.test(text)) return "hybrid";
-  if (/microcircuit|\bic\b|integrated circuit|\bgate\b|logic|op-?amp/.test(text)) return "microcircuit-logic";
-  if (/tantalum/.test(text)) return "capacitor-tantalum";
-  if (/alumin(i)?um/.test(text)) return "capacitor-aluminum";
-  if (/mica/.test(text)) return "capacitor-mica";
-  if (/film|polyester|polypropylene/.test(text)) return "capacitor-film";
-  if (/glass/.test(text)) return "capacitor-glass";
-  if (/capacitor|\bcap\b/.test(text)) return "capacitor-ceramic";
-  if (/resistor|\bres\b/.test(text)) return /variable|potentiometer|trimmer/.test(text) ? "resistor-variable" : "resistor-film";
-  if (/thermistor/.test(text)) return "resistor-thermistor";
-  if (/transformer/.test(text)) return "transformer";
-  if (/inductor|choke|coil/.test(text)) return "inductor";
-  if (/\bled\b|light.?emitting/.test(text)) return "led";
-  if (/zener|reference diode/.test(text)) return "diode-zener";
-  if (/diode|rectifier/.test(text)) return /high.?frequency|schottky|fast/.test(text) ? "diode-hf" : "diode-lf";
-  if (/mosfet|\bfet\b|field.?effect/.test(text)) return "fet";
-  if (/thyristor|\bscr\b|triac/.test(text)) return "thyristor";
-  if (/transistor/.test(text)) return /power/.test(text) ? "transistor-power" : /high.?frequency|\brf\b/.test(text) ? "transistor-hf" : "transistor-lf";
-  if (/relay/.test(text)) return "relay";
-  if (/switch/.test(text)) return "switch";
-  if (/connector|terminal|plug/.test(text)) return "connector";
-  if (/pcb|printed circuit|board/.test(text)) return "pcb";
-  if (/crystal|oscillator/.test(text)) return "crystal";
-  if (/fuse/.test(text)) return "fuse";
-  if (/lamp|indicator/.test(text)) return "lamp";
-  return "generic";
-}
-
-function createPart(asset: Asset): Mil217fPart {
-  const modelId = guessModelId(asset.description, asset.system);
-  const model = mil217fModel(modelId) ?? MIL217F_MODELS[0];
+function createPart(asset: Asset, models: Mil217fModelDef[]): Mil217fPart {
+  const modelId = guessMilModelId(asset.description, asset.system);
+  const model = models.find(entry => entry.id === modelId) ?? models[0];
   return {
-    id: crypto.randomUUID(),
+    id: newClientId("part"),
     assetId: asset.id,
     reference: asset.tag,
     description: asset.description,
     modelId: model.id,
     quantity: Number.isFinite(asset.qty) && asset.qty > 0 ? asset.qty : 1,
-    inputs: defaultMil217fInputs(model),
+    inputs: { ...model.defaultInputs },
   };
 }
 
-function newManualPart(): Mil217fPart {
-  const model = mil217fModel("resistor-film") ?? MIL217F_MODELS[0];
+function newManualPart(models: Mil217fModelDef[]): Mil217fPart {
+  const model = models.find(entry => entry.id === "resistor-film") ?? models[0];
   return {
-    id: crypto.randomUUID(),
+    id: newClientId("part"),
     reference: "NEW-PART",
     description: "New electronic part",
     modelId: model.id,
     quantity: 1,
-    inputs: defaultMil217fInputs(model),
+    inputs: { ...model.defaultInputs },
   };
 }
 
@@ -116,7 +80,12 @@ type Props = {
 };
 
 export default function Mil217fWorkbench({ documentPath, onReportChange }: Props) {
+  const [bootstrap, setBootstrap] = useState<Mil217fBootstrap | null>(null);
   const [record, setRecord] = useState<Mil217fDocument>(() => defaultDocument());
+  const models = bootstrap?.models ?? [];
+  const environments = bootstrap?.environments ?? [];
+  const methods = bootstrap?.methods ?? [];
+  const modelById = (id: string) => models.find(model => model.id === id);
   const [register, setRegister] = useState<Asset[]>([]);
   const [registerSource, setRegisterSource] = useState("Loading Data Register…");
   const [registerLoading, setRegisterLoading] = useState(true);
@@ -142,15 +111,24 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
     let active = true;
     setHydrated(false);
 
-    const apply = (next: Mil217fDocument) => {
-      setRecord({ ...next, options: { ...DEFAULT_OPTIONS, ...next.options } });
-    };
-
     void (async () => {
+      let metadata: Mil217fBootstrap | null = null;
+      try {
+        metadata = await loadAnalysisBootstrap<Mil217fBootstrap>("mil217f");
+        if (!active) return;
+        setBootstrap(metadata);
+      } catch (error) {
+        if (active) setNotice(error instanceof Error ? error.message : "Could not load MIL-STD-217F metadata.");
+      }
+      const options = { ...DEFAULT_OPTIONS, ...(metadata?.defaultOptions ?? {}) };
+      const apply = (next: Mil217fDocument) => {
+        setRecord({ ...next, options: { ...options, ...next.options } });
+      };
+
       if (!documentPath) {
         const saved = await readMil217f();
         if (!active) return;
-        apply(saved ?? defaultDocument());
+        apply(saved ?? { formulaVersion: "mil217f-notice2-v1", parts: [], options });
         hydratedPath.current = "";
         setHydrated(true);
         const locations = await readSaveLocations();
@@ -203,12 +181,9 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [record.parts, record.options, hydrated]);
   const selected = record.parts.find(part => part.id === selectedId) ?? record.parts[0] ?? null;
-  const selectedModel = selected ? mil217fModel(selected.modelId) : undefined;
+  const selectedModel = selected ? modelById(selected.modelId) : undefined;
   const selectedResult = selected ? analysis.results.find(result => result.part.id === selected.id) : undefined;
-  const selectedFactors = useMemo(
-    () => (selected && selectedModel ? mil217fFactorResults(selectedModel, { ...defaultMil217fInputs(selectedModel), ...selected.inputs }) : []),
-    [selected, selectedModel],
-  );
+  const selectedFactors = selectedResult?.factors ?? [];
 
   useEffect(() => {
     if (!record.parts.length) { if (selectedId) setSelectedId(""); return; }
@@ -229,14 +204,14 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   useEffect(() => {
     const rows: ExportRow[] = [
       { parameter: "Analysis method", value: record.options.method === "count" ? "Parts Count" : "Parts Stress", detail: "MIL-HDBK-217F Notice 2" },
-      { parameter: "Environment", value: record.options.environment, detail: MIL217F_ENVIRONMENTS.find(entry => entry.value === record.options.environment)?.label ?? "" },
+      { parameter: "Environment", value: record.options.environment, detail: environments.find(entry => entry.value === record.options.environment)?.label ?? "" },
       { parameter: "Ambient temperature", value: `${record.options.ambient} °C`, detail: `Junction rise ${record.options.temperatureRise} °C — junction ${record.options.ambient + record.options.temperatureRise} °C` },
-      { parameter: "Total failure rate λ", value: `${formatMil217fRate(analysis.totalRate)} /h`, detail: "Σ(nᵢ × λpᵢ)" },
+      { parameter: "Total failure rate λ", value: `${formatMilRate(analysis.totalRate)} /h`, detail: "Σ(nᵢ × λpᵢ)" },
       { parameter: "Total FIT", value: formatFit(analysis.totalFits), detail: "failures per 10⁹ hours" },
       { parameter: "MTBF", value: formatMtbf(analysis.mtbf), detail: "1 / λ" },
       ...analysis.results.map(result => ({
         parameter: `${result.part.reference} — ${result.model.name}`,
-        value: `${formatMil217fRate(result.lambdaP * 1e-6)} /h`,
+        value: `${formatMilRate(result.lambdaP * 1e-6)} /h`,
         detail: `λp = ${result.lambdaP.toExponential(4)} ×10⁻⁶/h · n = ${result.quantity} · contribution ${formatFit(result.contribution * 1e3)} FIT`,
       })),
     ];
@@ -252,9 +227,9 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function updateModel(id: string, modelId: string) {
-    const model = mil217fModel(modelId);
+    const model = modelById(modelId);
     if (!model) return;
-    updatePart(id, { modelId, inputs: defaultMil217fInputs(model) });
+    updatePart(id, { modelId, inputs: { ...model.defaultInputs } });
   }
 
   function updateFactor(id: string, key: string, value: string | number) {
@@ -265,7 +240,8 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function addPart() {
-    const part = newManualPart();
+    if (!models.length) return;
+    const part = newManualPart(models);
     setRecord(current => ({ ...current, parts: [...current.parts, part] }));
     setSelectedId(part.id);
   }
@@ -275,6 +251,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function importRegister() {
+    if (!models.length) { notifyError("MIL-STD-217F models are still loading.", "Try again in a moment."); return; }
     if (registerLoading) { notifyError("The project Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The project Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
@@ -283,7 +260,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
       const fromRegister = register.map(asset => {
         const existing = linked.get(asset.id);
         if (existing) return { ...existing, reference: asset.tag, description: asset.description, quantity: Number.isFinite(asset.qty) && asset.qty > 0 ? asset.qty : 1 };
-        return createPart(asset);
+        return createPart(asset, models);
       });
       return { ...current, parts: [...fromRegister, ...manual] };
     });
@@ -291,6 +268,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
   }
 
   function syncRegister() {
+    if (!models.length) { notifyError("MIL-STD-217F models are still loading.", "Try again in a moment."); return; }
     if (registerLoading) { notifyError("The project Data Register is still loading.", "Try again in a moment."); return; }
     if (!register.length) { notifyError("The project Data Register is empty.", "Add components there first."); return; }
     setRecord(current => {
@@ -299,7 +277,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
       const fromRegister = register.map(asset => {
         const existing = linked.get(asset.id);
         if (existing) return { ...existing, reference: asset.tag, description: asset.description, quantity: Number.isFinite(asset.qty) && asset.qty > 0 ? asset.qty : 1 };
-        return createPart(asset);
+        return createPart(asset, models);
       });
       return { ...current, parts: [...fromRegister, ...manual] };
     });
@@ -354,7 +332,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
     <section className="mil217f-workbench">
       <header className="mil217f-toolbar">
         <div className="mil217f-method-group" role="group" aria-label="Analysis method">
-          {MIL217F_METHODS.map(method => (
+          {methods.map(method => (
             <button key={method.value} type="button" className={record.options.method === method.value ? "active" : ""} onClick={() => updateOptions({ method: method.value as Mil217fMethod })} title={method.hint}>
               {method.value === "stress" ? "Parts stress" : "Parts count"}
             </button>
@@ -363,7 +341,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
 
         <label className="mil217f-inline-field">Environment
           <select value={record.options.environment} onChange={event => updateOptions({ environment: event.target.value })}>
-            {MIL217F_ENVIRONMENTS.map(environment => <option key={environment.value} value={environment.value}>{environment.label}</option>)}
+            {environments.map(environment => <option key={environment.value} value={environment.value}>{environment.label}</option>)}
           </select>
         </label>
 
@@ -419,7 +397,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                       <td><input value={part.reference} onChange={event => updatePart(part.id, { reference: event.target.value })} aria-label="Reference" onClick={event => event.stopPropagation()}/></td>
                       <td>
                         <select value={part.modelId} onChange={event => updateModel(part.id, event.target.value)} aria-label="Part model" onClick={event => event.stopPropagation()}>
-                          {MIL217F_MODELS.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+                          {models.map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
                         </select>
                       </td>
                       <td><input type="number" min="1" step="1" value={part.quantity} onChange={event => updatePart(part.id, { quantity: Math.max(1, Math.round(Number(event.target.value) || 1)) })} aria-label="Quantity" onClick={event => event.stopPropagation()}/></td>
@@ -443,7 +421,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
           <section className="mil217f-summary">
             <article className="mil217f-result-card primary">
               <span>Total failure rate λ</span>
-              <strong>{formatMil217fRate(analysis.totalRate)}</strong>
+              <strong>{formatMilRate(analysis.totalRate)}</strong>
               <small>failures per hour</small>
             </article>
             <article className="mil217f-result-card primary">
@@ -502,7 +480,6 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
 
                   <div className="mil217f-model-facts">
                     <span>{record.options.method === "count" ? "λg" : "λb"} <b>{selectedResult.lambdaB.toExponential(3)} ×10⁻⁶/h</b></span>
-                    <span>Ea <b>{selectedModel.activationEnergy.toFixed(2)} eV</b></span>
                     <span>Tj <b>{selectedResult.temperature.toFixed(0)} πC</b></span>
                     <span>πT <b>{selectedResult.piT.toFixed(4)}</b></span>
                     <span>λp <b>{selectedResult.lambdaP.toExponential(4)} ×10⁻⁶/h</b></span>

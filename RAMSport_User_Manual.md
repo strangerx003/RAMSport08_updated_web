@@ -1,6 +1,10 @@
 # RAMSport User Manual
 
-## Sign in with Google
+The full maintained guide is [docs/operations/MANUAL.md](docs/operations/MANUAL.md).
+
+## Sign in with Google or Microsoft
+
+For Google:
 
 1. Open the RAMSport website.
 2. Select **Continue with Google**.
@@ -8,15 +12,22 @@
 4. Grant the requested Google Drive permissions.
 5. Return to RAMSport.
 
-Your Google email must match the email approved by the administrator. A different Google account will be rejected.
+For Microsoft:
 
-## Google Drive storage
+1. Select **Continue with Microsoft**.
+2. Choose the approved Microsoft work, personal or school account.
+3. Grant the requested OneDrive permissions.
+4. Return to RAMSport.
 
-RAMSport creates or uses a private `RAMSport` folder in your own Google Drive. Your project documents are stored there when cloud storage is enabled.
+Your email must match the address approved by the administrator. A different account will be rejected.
+
+## Cloud storage (Google Drive or OneDrive)
+
+RAMSport creates or uses a private `RAMSport` folder in your own Google Drive or Microsoft OneDrive. Your project documents are stored there once the provider is connected. A standard password account must connect a provider before creating or saving project files.
 
 - Do not delete or rename the `RAMSport` folder while projects are active.
 - Do not share the folder unless your organisation permits it.
-- If access was revoked or the folder was deleted, reconnect Google Drive and approve the permissions again.
+- If access was revoked or the folder was deleted, reconnect Google Drive or OneDrive and approve the permissions again.
 
 ## Working with projects
 
@@ -29,15 +40,15 @@ RAMSport creates or uses a private `RAMSport` folder in your own Google Drive. Y
 
 ### “Unauthorized” message
 
-Ask the RAMSport administrator to approve the exact Google email address you used.
+Ask the RAMSport administrator to approve the exact email address you used (Google or Microsoft).
 
-### Google redirect error
+### Cloud sign-in redirect error
 
-Contact the administrator. The deployment’s Google OAuth callback URL may not be configured correctly.
+Contact the administrator. The deployment’s Google or Microsoft OAuth callback URL may not be configured correctly.
 
-### Drive permission error
+### Drive / OneDrive permission error
 
-Reconnect Google Drive and accept the requested permissions. Contact the administrator if the problem continues.
+Reconnect Google Drive or Microsoft OneDrive and accept the requested permissions. Contact the administrator if the problem continues.
 
 ## Security responsibilities
 

@@ -9,8 +9,8 @@ Trust boundaries:
 
 1. **Browser ? Next.js `/api/*`** ? the browser is untrusted; every request is authenticated
    from the signed HttpOnly cookie and authorized by the server.
-2. **Next.js ? MongoDB / filesystem** ? credentials and the data directory are server-side
-   secrets that the browser never receives.
+1. **Next.js -> PostgreSQL / filesystem** — credentials, the data directory and the token
+   encryption key are server-side secrets that the browser never receives.
 
 | Threat | Control | Residual risk |
 |---|---|---|
@@ -27,7 +27,10 @@ Trust boundaries:
 | Supply-chain script | CSP restricts scripts to self; production CSP omits `unsafe-eval` | Inline scripts are allowed for Next.js hydration |
 | Framing / clickjacking | `frame-ancestors 'none'` and `X-Frame-Options: DENY` | Host must forward the headers |
 | Transport interception | HSTS and HTTPS hosting | Host configuration |
-| Data loss | MongoDB or persistent disk on the server | A misconfigured serverless filesystem is ephemeral; the server warns |
+| Data loss | PostgreSQL or persistent disk on the server; cloud documents live in the subscriber's Drive/OneDrive | A misconfigured serverless filesystem is ephemeral; the server warns |
+| Cloud token theft | Delegated tokens encrypted with AES-256-GCM using `RAMSPORT_TOKEN_ENCRYPTION_KEY`; production requires the key and PostgreSQL | A leaked encryption key and database export would expose tokens |
+| Spoofed client IP | Forwarded headers trusted only when `RAMSPORT_TRUST_PROXY=true` | A misconfigured trusted proxy can still be bypassed |
+| Reconnaissance via metrics | `/api/metrics` requires an administrator session | None known |
 | DoS through record growth | Bounded audit trail, login limiter and document/scratchpad sizes | There is no per-account storage quota |
 
 ## Out of scope

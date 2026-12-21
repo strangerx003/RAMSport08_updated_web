@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { weibullCdf, type WeibullAnalysis } from "@/engine/weibull";
+import { weibullCdfDisplay, type WeibullAnalysis } from "@/lib/analysis-types";
+
+const weibullCdf = weibullCdfDisplay;
 
 const WIDTH = 940;
 const HEIGHT = 490;

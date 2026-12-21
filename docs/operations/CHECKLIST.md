@@ -5,7 +5,11 @@ Use this checklist before publishing a build. It applies to the server-backed va
 ## Build
 
 - [ ] `npm ci` completes with no errors.
-- [ ] `npm run check` passes (type check, conformance scan and production build).
+- [ ] `npm run test:security` passes.
+- [ ] `npm run test:api` passes against a running instance.
+- [ ] `npm run build` succeeds.
+- [ ] The known workbench assertion failure (`Failure ID [No]` heading) is fixed or the
+  checklist deviation is recorded.
 - [ ] `npm run start` serves `/`, `/login`, `/dashboard`, `/data-register`, `/rbd`, `/fta`, `/weibull`, `/mil-std-217f`, `/fmeca`, `/profile`, `/admin` and `/api/health`.
 - [ ] No `.env.local`, `.ramsport-data/`, user data, audit logs or exported documents are included in the deployment.
 - [ ] `package.json` contains no `dotnet` or backend scripts.
@@ -23,7 +27,12 @@ Use this checklist before publishing a build. It applies to the server-backed va
 - [ ] Built-in accounts cannot be removed.
 - [ ] Path traversal, unknown extensions, oversized documents and oversized photos are rejected.
 - [ ] Login is rate-limited. The **Test access** hint is intentional for evaluation builds; set `NEXT_PUBLIC_SHOW_TEST_ACCESS=off` before a public production release if it should be hidden.
-- [ ] `MONGODB_URI` and `RAMSPORT_SESSION_SECRET` are set in production.
+- [ ] `DATABASE_URL` (or `POSTGRES_URL`) and `RAMSPORT_SESSION_SECRET` are set in production.
+- [ ] `RAMSPORT_TOKEN_ENCRYPTION_KEY` is set before enabling cloud sign-in.
+- [ ] If Redis is used, `REDIS_URL` is set and reachable; the app falls back to the direct store.
+- [ ] If the app runs behind a proxy, `RAMSPORT_TRUST_PROXY=true` is set only when the proxy
+  overwrites `X-Forwarded-For` / `X-Real-IP`.
+- [ ] `GET /api/metrics` requires an administrator session and is not exposed publicly.
 - [ ] The deployment is served over HTTPS.
 
 ## Behaviour

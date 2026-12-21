@@ -9,6 +9,119 @@ verified.
 
 ---
 
+## 2026-12-20 — Documentation consolidation and unused skill cleanup
+
+| Area | Change | File |
+| --- | --- | --- |
+| Skill cleanup | Removed the unused design/UI skill set under `.agents/skills/` and the security skill set under `.opencode/skills/`, plus `skills-lock.json`. Kept the `decepticon.md` security audit report. | `.agents/`, `.opencode/`, `skills-lock.json` |
+| Duplicate documentation | Removed the duplicate `Documents/` documentation set and consolidated maintained documentation under `docs/`. Moved the unique n8n workflow guide into `docs/operations/` and corrected it to reference the configured host and session-cookie authentication. | `Documents/`, `docs/operations/N8N_WORKFLOW_FMECA.md` |
+| Stale storage statements | Rechecked and updated maintained docs to match the code: PostgreSQL + optional Redis server records, and Google Drive / Microsoft OneDrive cloud project files via delegated OAuth. Removed MongoDB references, the removed `user` account, and the outdated Next.js 16.4.2 version. | `README.md`, `docs/operations/*.md`, `docs/specifications/README.md`, `docs/DEPLOYMENT_READINESS.md` |
+| Module status | Documented LCC-PM, LCC-CM and Spare Parts Analysis as released Beta modules; RCIL and SCIL remain under-development screens. | `README.md`, `docs/operations/PRODUCT_STATUS.md`, `docs/operations/MANUAL.md`, `docs/operations/TRACEABILITY.md` |
+| Gate status | Recorded the current gate results: typecheck, production build and static security scan pass; the workbench script still fails the pre-existing FMECA `Failure ID [No]` heading assertion. | `docs/DEPLOYMENT_READINESS.md`, `docs/operations/PRODUCT_QUALITY.md`, `docs/operations/QUALITY_PLAN.md` |
+| Cloud sign-in guides | Extended the root user and administrator manuals to cover Microsoft OneDrive alongside Google Drive. | `RAMSport_User_Manual.md`, `RAMSport_Admin_Manual.md` |
+| Backup file | Removed the untracked editor backup `FmecaWorkbench.tsx.bak`. | `src/components/fmeca/FmecaWorkbench.tsx.bak` |
+
+### Verification
+
+- `npm run typecheck` passed.
+- `npm run build` passed (Next.js 16.4.6).
+- `npm run test:security` passed.
+- `npm run test:workbench` fails the pre-existing FMECA `Failure ID [No]` heading assertion.
+- All relative links across 44 Markdown documents resolve.
+- `.agents/`, `.opencode/`, `Documents/`, `skills-lock.json` and `FmecaWorkbench.tsx.bak` are absent.
+
+---
+
+## 2026-12-20 — FMECA selection/reflash fix and row-height UX
+
+| Area | Change | File |
+| --- | --- | --- |
+| Page reflash on severity/frequency select | Root cause identified: `useEffect` in `FmecaWorkbench.tsx` called `setAnalysis(null)` on every `record.items` change (including severity/frequency edits), then debounced a recalculation with `setAnalysis(null)` reset. This remounted the entire table after 60ms, causing a full-page flash. Fix: removed `setAnalysis(null)` from the effect, retained prior analysis during recalculation, and rendered a table skeleton (not a full-section placeholder) while analysis loads. This prevents DOM replacement on severity/frequency selection. | `src/components/fmeca/FmecaWorkbench.tsx` |
+| Content-driven row heights | FMECA rows now size to content matching Data Register behavior: single-line rows are compact, two-line rows expand only as needed. Added `TextCell` component with self-sizing textarea (`scrollHeight` + `ResizeObserver`), matching Data Register's `TextCell`/`.sheet-wrap` behavior. CSS overrides ensure wrapped text is never clipped. | `src/components/fmeca/TextCell.tsx`, `src/styles/enterprise.css`, `src/styles/fmeca.css` |
+| n8n workflow | Created n8n workflow file `Documents/15-n8n-workflow-fmeca.md` for RAMSport FMECA calculations, referencing `/api/calculate/fmeca` endpoint and workspace flows. | `Documents/15-n8n-workflow-fmeca.md` |
+
+### Verification
+
+- `npm run typecheck` and `npm run build` pass.
+- Playwright wide/dark/mobile 390×844: FMECA selection (S1→S2) no longer causes page reflash; table DOM and focus preserved; row heights match Data Register (41px single-line, 47px two-line); light/dark themes render correctly; mobile sidebar at 64px width functional.
+- `npm run test:workbench` has the pre-existing unrelated FMECA assertion failure at `scripts/verify-workbench.mjs:247`.
+
+---
+
+## 2026-12-20 — Removed unused repository screenshots and image assets
+
+| Area | Change | File |
+| --- | --- | --- |
+| Stray screenshots | Removed tracked root captures `fmeca-current.png` and `marketing-gates-verified.png`, plus the ignored local `screenshots/` captures. `verify-marketing-gates.mjs` no longer writes a root screenshot; the stale deploy/docker ignore entries were removed. | `fmeca-current.png`, `marketing-gates-verified.png`, `screenshots/`, `scripts/verify-marketing-gates.mjs`, `scripts/deploy-hf.ps1`, `.dockerignore` |
+| Unused public images | Removed the unreferenced cursor image `public/hand-stop-cursor-64.png` and orphaned `public/website/brand-mark.svg`. Every remaining image in `public/` is referenced by the app, layout metadata, avatars, or the website assets. | `public/hand-stop-cursor-64.png`, `public/website/brand-mark.svg` |
+
+### Verification
+
+- Repository-wide image scan confirms only referenced assets remain: brand logo, eight avatar SVGs, and the website icons/logo/OG images used by `layout.tsx`, `BrandLogo.tsx`, `avatar-art.ts`, the website HTML, and `site.webmanifest`.
+- `node --check scripts/verify-marketing-gates.mjs` passes and no application references to the deleted image filenames remain in source or public assets.
+
+---
+
+## 2026-12-20 — FMECA before/after-mitigation headers, rate labels, nav order
+
+| Area | Change | File |
+| --- | --- | --- |
+| Safety criticality groups | Reordered the FMECA worksheet so the safety columns read like the reference: **Safety criticality (before mitigation)** spans Hazard severity, Hazard frequency and Safety risk index; **Failure identification / detection** and **Preventive and compensating measures** each span their column; **Safety criticality (after mitigation)** spans the after-mitigation Hazard severity, Hazard frequency and Safety risk index. Before group is tinted warm and after group calm green in light and dark themes. Added editable `severityAfterMitigation` / `frequencyAfterMitigation` fields with the derived after-mitigation risk index; older saved documents normalize to before-mitigation defaults. Export columns include the before/after keys and labels. | `src/components/fmeca/FmecaWorkbench.tsx`, `src/engine/fmeca.ts`, `src/app/(workspace)/fmeca/page.tsx`, `src/styles/enterprise.css`, `src/styles/fmeca.css` |
+| Rate headers | Failure rate header reads “Failure rate (λ)” (two lines only where needed) with the λ / FPMH unit toggle; total header reads “Total failure rate” above “(λ × Qty)” or “(FPMH × Qty)” and never wraps or clips oddly. Filters, sorting and aria labels keep the full formula names. | `src/components/fmeca/FmecaWorkbench.tsx`, `src/styles/fmeca.css` |
+| Data Register label | Failure-rate column and export label use `Failure rate (λ)` (parentheses retained). | `src/app/(workspace)/data-register/page.tsx` |
+| Navigation order | FMECA now appears before RBD in the workspace sidebar. | `src/components/layout/AppShell.tsx` |
+| Removed task file | Deleted the obsolete AI task-transfer file `transferfmeca.md`. | `transferfmeca.md` |
+
+### Verification
+
+- `npm run typecheck` and `npm run build` pass.
+- Playwright 1440 × 900 light/dark and 390 × 844: header tree shows 24 table columns; group row has 3 grouped bands + 15 double-height headers, subheader row has 9 cells; no header title/text overflows; before/after group backgrounds resolve to warm/green tokens in dark theme; rate titles read `Failure rate` / `(λ)` and `Total failure rate` / `(λ × Qty)`, switching the toggle to FPMH updates both headers and the total formula to `(FPMH × Qty)` without opening the filter menu; no page errors.
+- `POST /api/calculate/fmeca` with S1/Frequent before and S4/Remote after returns `riskLevel: "intolerable"`, `riskLevelAfterMitigation: "tolerable"`, with both after fields preserved.
+- `npm run test:workbench` still has the pre-existing unrelated FMECA assertion failure.
+
+---
+
+## 2026-12-20 — FTA single-output connectors and routing, slide-out alerts
+
+| Area | Change | File |
+| --- | --- | --- |
+| FTA connector routing | `routeFtaConnection` now adds both endpoint glyphs to the obstacle map with tight bounds and routes between stubs that sit outside those bounds. Previously the gate's bottom stub fell inside its own padded obstacle, so the router fell back to a perimeter path that ran through the cause block/gate glyph (the horizontal line seen at the gate's side). Connectors now leave the cause's top dot going up, stay 10 px clear of the gate glyph, and enter the parent's bottom dot vertically from below. | `src/engine/rbd-routing.ts` |
+| One block per gate output | FTA connections reject any second outgoing link from a gate with a clear message naming the block it already feeds; an event's single-parent rule still applies. Legacy saved/imported FTA diagrams are normalized on load and on undo/redo so only the first outgoing edge per item survives, and the sanitized state is what gets saved. RBD logic gates likewise reject/sanitize a second outgoing edge. | `src/components/fta/FTAEditor.tsx`, `src/components/rbd/DiagramEditor.tsx` |
+| Slide-out alerts | Bell alerts can be swiped (touch) or dragged (mouse) sideways; past ~34% of the row width they slide out and the dismissal is persisted. `Delete`/`Backspace` on a focused alert also dismisses it. Dismissed or read alerts stay out of the bell list and unread count for 30 minutes, then return if the finding is unresolved; sign-out/sign-in clears the marks immediately so unresolved alerts reappear on the next login. Alerts are rebuilt from live workspace records, so resolved findings never return. | `src/components/layout/AppShell.tsx`, `src/data/alerts.ts`, `src/styles/enterprise.css` |
+
+### Verification
+
+- `npm run typecheck` and `npm run build` pass.
+- FTA browser check with the screenshot geometry (`SIG-CBI-001`, `COM-RAD-014`, `AND` gate, `PSD-CTL-022`, `TRK-AXC-031`): the `COM-RAD-014 → gate` connector leaves the top dot upward, passes 10 px left of the gate glyph and enters the bottom dot from below; the gate output leaves the top dot upward to `SIG-CBI-001`; no path crosses a block or gate body.
+- Dragging the gate's top output to a second block shows “A gate output can connect to only one block.” and leaves the rendered and saved edge count unchanged. A legacy diagram seeded with a second gate output (`4→6`) loads and saves with only `4→1`.
+- Alerts light/dark: dragging the first alert left past the threshold slides it out and removes it from the list; the `ramsport-alerts-read` cookie records the dismissal, reload keeps it hidden, session clear deletes the cookie, and after the next login all four unresolved alerts are back.
+- `npm run test:workbench` still has the pre-existing unrelated FMECA assertion failure.
+
+---
+
+## 2026-12-20 — Data Register cells and resizing, toast close button, RBD/FTA workspace
+
+| Area | Change | File |
+| --- | --- | --- |
+| Independent column resizing | **Strict rule:** resizing one column never moves or resizes any other column. The register now ends with a width-less filler column that absorbs the spare pane width (or the table grows and scrolls inside the pane when columns exceed it). `.register-table` is forced to `table-layout: fixed; width: 100%` with the filler excluded from resize handles. | `src/app/(workspace)/data-register/page.tsx`, `src/styles/enterprise.css` |
+| Wrapped cell height | Text cells use a self-sizing textarea (`scrollHeight` measurement plus a `ResizeObserver` on the cell) and the 7.2em `max-height` cap is removed, so two-line descriptions grow the row and are never clipped, including after a column resize. | `src/app/(workspace)/data-register/page.tsx`, `src/styles/enterprise.css` |
+| Cell alignment | Every body cell — text, numeric, computed, input, select and wrapped textarea — is left-aligned horizontally and vertically centred; the filler column is borderless and matches the table surface. | `src/styles/enterprise.css` |
+| Number formats | Failure rate λ is always engineering/scientific notation (e.g. `1.2000E-06`); Qty is a plain whole number; MTTR is a plain number in hr (2 decimals); Mission time is a plain number of hours; Availability stays a percentage. Only λ uses E-notation. | `src/app/(workspace)/data-register/page.tsx` |
+| Toast close button | The close button on error/status toasts is a 28 px circle on the right edge (10 px inset), vertically centred in the toast, with light and dark palettes; the toast reserves right padding so the message never overlaps it. | `src/styles/enterprise.css` |
+| RBD/FTA library cards | Desktop library cards are 66 px tall (down from 98 px) with tighter type and a single-line ellipsis title; no content overflows, drag/drop is unchanged, and the ≤ 760 px horizontal card strip keeps its own layout. | `src/styles/enterprise.css` |
+| RBD/FTA workbench height | On desktop widths the shell is `100dvh` and the workbench flexes to fill all space below the header, with or without the KPI strip. Narrow desktop windows keep the horizontal shell scroll so the right column stays reachable; mobile is untouched. | `src/styles/enterprise.css` |
+
+### Verification
+
+- `npm run typecheck` and `npm run build` pass.
+- Browser (Chrome via Playwright), Data Register 1440 × 900 light and dark: all cells report `text-align: left` / `vertical-align: middle`; wrapped descriptions measure 47 px rows with equal top/bottom gaps and `scrollHeight <= clientHeight`; values read `1.2000E-06`, `2`, `2.50`, `8,760`, `99.9997%`.
+- Resize matrix: dragging each of the 9 data columns by +40 px changed only that column (+40) and the filler (−40); every other data column delta was 0. Shrinking a column past the pane width makes the pane scroll horizontally.
+- Toast light/dark: 56 px toast, 28 × 28 button, 11 px right gap, 0 px vertical centre offset, dark palette applied.
+- RBD/FTA: at 1440 × 900 the workbench runs from the header (158 px) to 888 px (viewport 900); at 1920 × 1080 to 1068 px; at 1024 × 768 the shell scrolls horizontally instead of clipping. All 9 library cards measure 66 px with 0 overflowing elements; no page errors in any run.
+- `npm run test:workbench` currently fails on a pre-existing FMECA assertion (`Failure ID [No]` heading), unrelated to these changes.
+
+---
+
 ## 2026-12-03 — Column header control spacing
 
 The Data Register pinned each column's filter button to the far right of the

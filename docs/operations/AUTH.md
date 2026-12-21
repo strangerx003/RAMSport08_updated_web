@@ -53,7 +53,7 @@ session, a caller cannot read or write another account's rows by changing a requ
 
 ## Limits
 
-The server is the trust boundary, but it inherits the host's security. Protect the MongoDB
-credentials, the session secret and the filesystem data directory. There is no MFA,
-self-service password reset or per-session revocation list; rotating the signing secret
-revokes all sessions. See [SECURITY.md](SECURITY.md).
+The server is the trust boundary, but it inherits the host's security. Protect the PostgreSQL
+credentials, the session secret, the token-encryption key and the filesystem data directory.
+There is no MFA, self-service password reset or per-session revocation list; rotating the
+signing secret revokes all sessions. See [SECURITY.md](SECURITY.md).

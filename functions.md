@@ -2,7 +2,7 @@
 
 This catalogue is generated from the TypeScript/TSX source under `src/`. It lists every named function, arrow/function-valued variable, class/object method and accessor implemented in the RAMSport application. Line numbers refer to the source files at generation time.
 
-**Coverage:** 1200 named functions across 138 source files.
+**Coverage:** 1051 named functions across 102 source files.
 
 ## Key implementation areas
 
@@ -300,24 +300,6 @@ _1 function_
 | --- | --- | ---: | :---: | --- |
 | `BrandLogo({ className = "", alt = "RAMSport", src, loading = "eager", decoding = "async", ...props }: ImgHTMLAttribut...)` | function | 7 | yes | The approved RAMSport mark. Keep this component as the single source for |
 
-### `src/components/dashboard/DashboardStatus.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardStatus()` | function | 9 | yes |  |
-
-### `src/components/data-table1.tsx`
-
-_3 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `useDataTable(options: UseDataTableOptions<TData>)` | function | 34 | yes |  |
-| `DataTableColumnHeader({ column, title, }: DataTableColumnHeaderProps<TData, TValue>)` | arrow function | 61 | yes |  |
-| `DataTable1({ className }: { className?: string })` | arrow function | 280 | yes |  |
-
 ### `src/components/documents/SaveDialog.tsx`
 
 _9 functions_
@@ -464,6 +446,8 @@ _32 functions_
 | `visibleModes(result: (typeof visibleResults)[number])` | function | 399 | no | Filters the modes of one item and, when a mode column is being sorted, |
 | `fmecaHeaderFilter(index: number, header: string)` | function | 417 | no |  |
 | `resizeColumn(visibleIndex: number, width: number)` | arrow function | 444 | no |  |
+| `TextCell({ value, wrap, onCommit }: { value: string; wrap: boolean; onCommit: (next: string) => void })` | function | 118 | no | Editable text cell. With wrap text on it becomes a self-sizing textarea, so long descriptions use a second (or third) line instead of being clipped. The height is measured from scrollHeight and refreshed whenever the column width changes, so resizing a column reflows wrapped text without cutting it. |
+| `headerDisplay(column: FmecaColumn)` | function | 682 | no | Displays the header formula UI for FMECA column (failure rate unit toggle, total rate formula). Renders the two-line header with rate unit badge and formula. |
 
 ### `src/components/fta/FTAEditor.tsx`
 
@@ -613,15 +597,6 @@ _21 functions_
 | `visibleTasksFor(asset: LccPmAsset)` | function | 332 | no |  |
 | `formatValue(value: number, digits = 2)` | function | 352 | no |  |
 | `formatCurrency(value: number)` | function | 360 | no |  |
-
-### `src/components/marketing/LandingPage.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `LandingPage()` | function | 37 | yes |  |
-| `submitEnquiry [async](event: FormEvent<HTMLFormElement>)` | function | 41 | no |  |
 
 ### `src/components/mil217f/Mil217fWorkbench.tsx`
 
@@ -797,35 +772,6 @@ _5 functions_
 | `submitPrompt()` | function | 96 | no |  |
 | `useAppDialog()` | function | 150 | yes |  |
 
-### `src/components/ui/auth-05.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Auth5({ brandName = "Nucleus", submitLabel = "Sign in", onSubmit, signUpHref = "#", forgotPasswordHref = "#", }: ...)` | function | 39 | yes |  |
-
-### `src/components/ui/avatar.tsx`
-
-_6 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Avatar({ className, size = "default", ...props }: React.ComponentProps<typeof AvatarPrimitive.Root> & { size?: "de...)` | function | 7 | no |  |
-| `AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Image>)` | function | 27 | no |  |
-| `AvatarFallback({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Fallback>)` | function | 40 | no |  |
-| `AvatarBadge({ className, ...props }: React.ComponentProps<"span">)` | function | 56 | no |  |
-| `AvatarGroup({ className, ...props }: React.ComponentProps<"div">)` | function | 72 | no |  |
-| `AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">)` | function | 85 | no |  |
-
-### `src/components/ui/badge.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Badge({ className, variant = "default", asChild = false, ...props }: React.ComponentProps<"span"> & VariantProps<...)` | function | 28 | no |  |
-
 ### `src/components/ui/breadcrumb.tsx`
 
 _7 functions_
@@ -861,14 +807,6 @@ _7 functions_
 | `CardAction({ className, ...props }: React.ComponentProps<"div">)` | function | 50 | no |  |
 | `CardContent({ className, ...props }: React.ComponentProps<"div">)` | function | 63 | no |  |
 | `CardFooter({ className, ...props }: React.ComponentProps<"div">)` | function | 73 | no |  |
-
-### `src/components/ui/checkbox.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive.Root>)` | function | 8 | no |  |
 
 ### `src/components/ui/context-menu.tsx`
 
@@ -946,35 +884,6 @@ _12 functions_
 | `toggleAll()` | function | 160 | no |  |
 | `apply()` | function | 172 | no |  |
 
-### `src/components/ui/input-group.tsx`
-
-_6 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `InputGroup({ className, ...props }: React.ComponentProps<"div">)` | function | 11 | no |  |
-| `InputGroupAddon({ className, align = "inline-start", ...props }: React.ComponentProps<"div"> & VariantProps<typeof inputGro...)` | function | 60 | no |  |
-| `InputGroupButton({ className, type = "button", variant = "ghost", size = "xs", ...props }: Omit<React.ComponentProps<typeof ...)` | function | 100 | no |  |
-| `InputGroupText({ className, ...props }: React.ComponentProps<"span">)` | function | 119 | no |  |
-| `InputGroupInput({ className, ...props }: React.ComponentProps<"input">)` | function | 131 | no |  |
-| `InputGroupTextarea({ className, ...props }: React.ComponentProps<"textarea">)` | function | 147 | no |  |
-
-### `src/components/ui/input.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Input({ className, type, ...props }: React.ComponentProps<"input">)` | function | 4 | no |  |
-
-### `src/components/ui/label.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>)` | function | 7 | no |  |
-
 ### `src/components/ui/lazy-image.tsx`
 
 _1 function_
@@ -982,31 +891,6 @@ _1 function_
 | Function | Kind | Line | Exported | Summary |
 | --- | --- | ---: | :---: | --- |
 | `LazyImage({ src, srcSet, priority = false, loading, decoding, fetchPriority, ...props }: LazyImageProps)` | function | 18 | yes | Image primitive that resolves its source through the optional CDN and asks |
-
-### `src/components/ui/native-select.tsx`
-
-_3 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `NativeSelect({ className, size = "default", ...props }: Omit<React.ComponentProps<"select">, "size"> & { size?: "sm" \| "...)` | function | 5 | no |  |
-| `NativeSelectOption({ className, ...props }: React.ComponentProps<"option">)` | function | 35 | no |  |
-| `NativeSelectOptGroup({ className, ...props }: React.ComponentProps<"optgroup">)` | function | 48 | no |  |
-
-### `src/components/ui/navigation-menu.tsx`
-
-_8 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `NavigationMenu({ className, children, viewport = true, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Roo...)` | function | 7 | no |  |
-| `NavigationMenuList({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.List>)` | function | 31 | no |  |
-| `NavigationMenuItem({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Item>)` | function | 47 | no |  |
-| `NavigationMenuTrigger({ className, children, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Trigger>)` | function | 64 | no |  |
-| `NavigationMenuContent({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Content>)` | function | 84 | no |  |
-| `NavigationMenuViewport({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Viewport>)` | function | 101 | no |  |
-| `NavigationMenuLink({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Link>)` | function | 123 | no |  |
-| `NavigationMenuIndicator({ className, ...props }: React.ComponentProps<typeof NavigationMenuPrimitive.Indicator>)` | function | 139 | no |  |
 
 ### `src/components/ui/resizable-tables.tsx`
 
@@ -1028,14 +912,6 @@ _13 functions_
 | `queueTable(table: HTMLTableElement)` | arrow function | 157 | no |  |
 | `queueNode(node: Node)` | arrow function | 161 | no |  |
 
-### `src/components/ui/separator.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Separator({ className, orientation = "horizontal", decorative = true, ...props }: React.ComponentProps<typeof Separat...)` | function | 7 | no |  |
-
 ### `src/components/ui/sheet-format-bar.tsx`
 
 _1 function_
@@ -1043,55 +919,6 @@ _1 function_
 | Function | Kind | Line | Exported | Summary |
 | --- | --- | ---: | :---: | --- |
 | `SheetFormatBar({ compact = false }: { compact?: boolean })` | function | 11 | yes | Excel-style "Number" group for a worksheet toolbar: wrap text, number |
-
-### `src/components/ui/sheet.tsx`
-
-_10 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>)` | function | 8 | no |  |
-| `SheetTrigger({ ...props }: React.ComponentProps<typeof SheetPrimitive.Trigger>)` | function | 12 | no |  |
-| `SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Close>)` | function | 18 | no |  |
-| `SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Portal>)` | function | 24 | no |  |
-| `SheetOverlay({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Overlay>)` | function | 30 | no |  |
-| `SheetContent({ className, children, side = "right", showCloseButton = true, ...props }: React.ComponentProps<typeof Shee...)` | function | 46 | no |  |
-| `SheetHeader({ className, ...props }: React.ComponentProps<"div">)` | function | 87 | no |  |
-| `SheetFooter({ className, ...props }: React.ComponentProps<"div">)` | function | 97 | no |  |
-| `SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>)` | function | 107 | no |  |
-| `SheetDescription({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Description>)` | function | 120 | no |  |
-
-### `src/components/ui/sidebar.tsx`
-
-_25 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `useSidebar()` | function | 47 | no |  |
-| `SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange: setOpenProp, className, style, children, ...props }: Re...)` | function | 56 | no |  |
-| `handleKeyDown(event: KeyboardEvent)` | arrow function | 98 | no |  |
-| `Sidebar({ side = "left", variant = "sidebar", collapsible = "offcanvas", className, children, ...props }: React.Com...)` | function | 154 | no |  |
-| `SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>)` | function | 256 | no |  |
-| `SidebarRail({ className, ...props }: React.ComponentProps<"button">)` | function | 282 | no |  |
-| `SidebarInset({ className, ...props }: React.ComponentProps<"main">)` | function | 307 | no |  |
-| `SidebarInput({ className, ...props }: React.ComponentProps<typeof Input>)` | function | 321 | no |  |
-| `SidebarHeader({ className, ...props }: React.ComponentProps<"div">)` | function | 335 | no |  |
-| `SidebarFooter({ className, ...props }: React.ComponentProps<"div">)` | function | 346 | no |  |
-| `SidebarSeparator({ className, ...props }: React.ComponentProps<typeof Separator>)` | function | 357 | no |  |
-| `SidebarContent({ className, ...props }: React.ComponentProps<"div">)` | function | 371 | no |  |
-| `SidebarGroup({ className, ...props }: React.ComponentProps<"div">)` | function | 385 | no |  |
-| `SidebarGroupLabel({ className, asChild = false, ...props }: React.ComponentProps<"div"> & { asChild?: boolean })` | function | 396 | no |  |
-| `SidebarGroupAction({ className, asChild = false, ...props }: React.ComponentProps<"button"> & { asChild?: boolean })` | function | 417 | no |  |
-| `SidebarGroupContent({ className, ...props }: React.ComponentProps<"div">)` | function | 440 | no |  |
-| `SidebarMenu({ className, ...props }: React.ComponentProps<"ul">)` | function | 454 | no |  |
-| `SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">)` | function | 465 | no |  |
-| `SidebarMenuButton({ asChild = false, isActive = false, variant = "default", size = "default", tooltip, className, ...props }:...)` | function | 498 | no |  |
-| `SidebarMenuAction({ className, asChild = false, showOnHover = false, ...props }: React.ComponentProps<"button"> & { asChild?:...)` | function | 548 | no |  |
-| `SidebarMenuBadge({ className, ...props }: React.ComponentProps<"div">)` | function | 580 | no |  |
-| `SidebarMenuSkeleton({ className, showIcon = false, ...props }: React.ComponentProps<"div"> & { showIcon?: boolean })` | function | 602 | no |  |
-| `SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">)` | function | 640 | no |  |
-| `SidebarMenuSubItem({ className, ...props }: React.ComponentProps<"li">)` | function | 655 | no |  |
-| `SidebarMenuSubButton({ asChild = false, size = "md", isActive = false, className, ...props }: React.ComponentProps<"a"> & { asCh...)` | function | 669 | no |  |
 
 ### `src/components/ui/skeleton.tsx`
 
@@ -1109,38 +936,6 @@ _1 function_
 | --- | --- | ---: | :---: | --- |
 | `Spinner({ className, ...props }: React.ComponentProps<"svg">)` | function | 4 | no |  |
 
-### `src/components/ui/table-filter-bar.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `TableFilterBar({ search, onSearchChange, searchPlaceholder = "Filter rows...", selects = [], totalCount, filteredCount, on...)` | function | 32 | yes |  |
-| `handleReset()` | arrow function | 47 | no |  |
-
-### `src/components/ui/table.tsx`
-
-_8 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Table({ className, ...props }: React.ComponentProps<"table">)` | function | 6 | no |  |
-| `TableHeader({ className, ...props }: React.ComponentProps<"thead">)` | function | 21 | no |  |
-| `TableBody({ className, ...props }: React.ComponentProps<"tbody">)` | function | 31 | no |  |
-| `TableFooter({ className, ...props }: React.ComponentProps<"tfoot">)` | function | 41 | no |  |
-| `TableRow({ className, ...props }: React.ComponentProps<"tr">)` | function | 54 | no |  |
-| `TableHead({ className, ...props }: React.ComponentProps<"th">)` | function | 67 | no |  |
-| `TableCell({ className, ...props }: React.ComponentProps<"td">)` | function | 80 | no |  |
-| `TableCaption({ className, ...props }: React.ComponentProps<"caption">)` | function | 93 | no |  |
-
-### `src/components/ui/textarea.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `Textarea({ className, ...props }: React.ComponentProps<"textarea">)` | function | 4 | no |  |
-
 ### `src/components/ui/tooltip.tsx`
 
 _4 functions_
@@ -1151,160 +946,6 @@ _4 functions_
 | `Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>)` | function | 20 | no |  |
 | `TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>)` | function | 26 | no |  |
 | `TooltipContent({ className, sideOffset = 0, children, ...props }: React.ComponentProps<typeof TooltipPrimitive.Content>)` | function | 32 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/classification-content.tsx`
-
-_5 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `ClassificationContent()` | function | 49 | yes |  |
-| `setFilter(value: StatusFilter)` | arrow function | 89 | no |  |
-| `ClassificationRowItem({ row }: { row: ClassificationRow })` | function | 294 | no |  |
-| `PageItem({ item, currentPage, onSelect, }: { item: number \| "ellipsis"; currentPage: number; onSelect: (page: number...)` | function | 313 | no |  |
-| `getPageItems(current: number, total: number)` | function | 346 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/dashboard-content.tsx`
-
-_6 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardContent()` | function | 40 | yes |  |
-| `OverviewSection()` | function | 50 | no |  |
-| `MetricCardItem({ metric }: { metric: MetricCard })` | function | 116 | no |  |
-| `PipelineSection()` | function | 163 | no |  |
-| `StreamSection()` | function | 231 | no |  |
-| `StreamRow({ row }: { row: ClassificationRow })` | function | 276 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/icons.tsx`
-
-_20 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `HomeIcon({ className, ...props }: IconProps)` | function | 5 | yes |  |
-| `ClassificationIcon({ className, ...props }: IconProps)` | function | 24 | yes |  |
-| `ReportsIcon({ className, ...props }: IconProps)` | function | 43 | yes |  |
-| `IntegrationIcon({ className, ...props }: IconProps)` | function | 60 | yes |  |
-| `ComplianceIcon({ className, ...props }: IconProps)` | function | 77 | yes |  |
-| `SettingsIcon({ className, ...props }: IconProps)` | function | 96 | yes |  |
-| `SidebarToggleIcon({ className, ...props }: IconProps)` | function | 115 | yes |  |
-| `SearchIcon({ className, ...props }: IconProps)` | function | 132 | yes |  |
-| `CmdIcon({ className, ...props }: IconProps)` | function | 152 | yes |  |
-| `BellIcon({ className, ...props }: IconProps)` | function | 171 | yes |  |
-| `ImportProductIcon({ className, ...props }: IconProps)` | function | 198 | yes |  |
-| `CalendarIcon({ className, ...props }: IconProps)` | function | 215 | yes |  |
-| `ChevronDownIcon({ className, ...props }: IconProps)` | function | 234 | yes |  |
-| `ChevronRightIcon({ className, ...props }: IconProps)` | function | 254 | yes |  |
-| `ExportIcon({ className, ...props }: IconProps)` | function | 274 | yes |  |
-| `MetricCubeIcon({ className, ...props }: IconProps)` | function | 293 | yes |  |
-| `TrendingUpIcon({ className, ...props }: IconProps)` | function | 312 | yes |  |
-| `CheckCircleIcon({ className, ...props }: IconProps)` | function | 329 | yes |  |
-| `WarningCircleIcon({ className, ...props }: IconProps)` | function | 346 | yes |  |
-| `FullscreenIcon({ className, ...props }: IconProps)` | function | 363 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/logo.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `AstrixLogo({ className, ...props }: SVGProps<SVGSVGElement>)` | function | 4 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/navigation.tsx`
-
-_4 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardNavigationProvider({ children, }: { children: ReactNode; })` | function | 22 | yes |  |
-| `useDashboardNavigation()` | function | 38 | yes |  |
-| `DashboardLink({ href, onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string })` | function | 50 | yes |  |
-| `handleClick(event: MouseEvent<HTMLAnchorElement>)` | function | 57 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/pipeline-sample.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `PipelineSample({ className, ...props }: SVGProps<SVGSVGElement>)` | function | 4 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/reports-content.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `ReportsContent()` | function | 70 | yes |  |
-| `ReportRowItem({ report }: { report: GeneratedReport })` | function | 343 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/shared.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `ClassificationStatusBadge({ status, }: { status: ClassificationStatus; })` | function | 36 | yes |  |
-| `ReportStatusBadge({ status }: { status: ReportStatus })` | function | 54 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/sidebar.tsx`
-
-_3 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `NavItem({ item }: { item: NavigationItem })` | function | 42 | no |  |
-| `DashboardSidebar()` | function | 87 | yes |  |
-| `logout [async]()` | function | 104 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/theme-provider.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `ThemeProvider({ children, defaultTheme = "light", }: ThemeProviderProps)` | function | 26 | yes |  |
-| `useTheme()` | function | 60 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/components/astrix/topbar.tsx`
-
-_4 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardTopbar()` | function | 23 | yes |  |
-| `openMobileSearch()` | arrow function | 29 | no |  |
-| `closeMobileSearch()` | arrow function | 36 | no |  |
-| `handleKeyDown(event: KeyboardEvent)` | arrow function | 41 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/dashboard-layout.tsx`
-
-_1 function_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardLayout({ children }: DashboardLayoutProps)` | function | 11 | yes |  |
-
-### `src/components/watermelon/astrix-dashboard/data.tsx`
-
-_3 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `seededUnit(seed: number)` | function | 220 | no |  |
-| `formatSubmitted(daysAgo: number, hour: number, minute: number)` | function | 225 | no |  |
-| `buildClassificationQueue(count: number)` | function | 248 | no |  |
-
-### `src/components/watermelon/astrix-dashboard/demo.tsx`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `DashboardRoute()` | function | 12 | no |  |
-| `AstrixDashboardDemo()` | function | 32 | yes |  |
 
 ### `src/components/weibull/WeibullPlot.tsx`
 
@@ -1792,30 +1433,6 @@ _5 functions_
 | `seriesFormulas(components: Array<FormulaInput & { failureRate?: number; mttr?: number }>)` | function | 40 | yes | Series equations (from approved formula sheet): |
 | `kOutOfNFormulas(channels: Array<FormulaInput & { failureRate?: number; mttr?: number }>, k: number)` | function | 63 | yes | K-out-of-N (r-out-of-n) equations (from attached-sheet): |
 | `singleBlockFormulas(component: FormulaInput & { failureRate?: number; mttr?: number })` | function | 87 | yes |  |
-
-### `src/lib/rbd-workspace.ts`
-
-_8 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `createBlock(id: number, x: number, y: number, data: Partial<DiagramNode> = {})` | function | 70 | yes |  |
-| `createConnection(from: number, to: number, style: "straight" \| "elbow" = "elbow")` | function | 86 | yes |  |
-| `isBlock(node: DiagramNode)` | function | 90 | yes |  |
-| `isGate(node: DiagramNode)` | function | 94 | yes |  |
-| `getNodeById(nodes: DiagramNode[], id: number)` | function | 98 | yes |  |
-| `getConnectedNodes(nodes: DiagramNode[], edges: DiagramEdge[], nodeId: number)` | function | 102 | yes |  |
-| `removeNode(nodes: DiagramNode[], edges: DiagramEdge[], nodeId: number)` | function | 111 | yes |  |
-| `removeConnection(edges: DiagramEdge[], from: number, to: number)` | function | 118 | yes |  |
-
-### `src/lib/use-mobile.ts`
-
-_2 functions_
-
-| Function | Kind | Line | Exported | Summary |
-| --- | --- | ---: | :---: | --- |
-| `useIsMobile()` | function | 5 | yes |  |
-| `onChange()` | arrow function | 10 | no |  |
 
 ### `src/server/api.ts`
 

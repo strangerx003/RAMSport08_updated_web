@@ -24,8 +24,7 @@ try {
   if (paths.length !== 3 || paths[0] !== paths[1] || paths[0] === paths[2]) throw new Error(`Unexpected fault-tree gate shapes: ${JSON.stringify(paths)}`);
   const mobilePaths = await page.locator('svg[aria-labelledby="fta-title-m fta-desc-m"] .gate path').evaluateAll(nodes => nodes.map(node => node.getAttribute("d")));
   if (mobilePaths.length !== 1 || mobilePaths[0] !== paths[0]) throw new Error("Mobile OR gate does not match desktop OR gate");
-  await faultTree.screenshot({ path: resolve("marketing-gates-verified.png") });
-  console.log("Verified rendered desktop AND/OR paths and mobile OR path; saved marketing-gates-verified.png");
+  console.log("Verified rendered desktop AND/OR paths and mobile OR path.");
 } finally {
   await browser.close();
   server.close();

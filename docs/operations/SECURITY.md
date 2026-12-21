@@ -15,8 +15,13 @@ that directory and the PostgreSQL credentials at the operating-system level.
 
 ## Implemented controls
 
-- Every `/api/*` endpoint except sign-in, sign-out and health resolves a live server session
-  before doing work.
+- Every `/api/*` endpoint except sign-in, sign-out, health, OAuth callbacks and the public
+  contact form resolves a live server session before doing work.
+- Cloud OAuth tokens are encrypted at rest with AES-256-GCM using
+  `RAMSPORT_TOKEN_ENCRYPTION_KEY`; in production cloud sign-in also requires PostgreSQL.
+- Forwarded client-IP headers are trusted only when `RAMSPORT_TRUST_PROXY=true`; otherwise
+  requests share the fail-closed unknown-IP bucket.
+- `GET /api/metrics` requires an authenticated administrator session.
 - Sessions are HMAC-SHA-256 signed tokens in an `HttpOnly`, `SameSite=Lax` cookie with an
   eight-hour expiry; the `Secure` flag follows HTTPS. Signatures are compared in constant
   time and the account is re-read on every request.
@@ -46,11 +51,15 @@ that directory and the PostgreSQL credentials at the operating-system level.
 
 ## Storage
 
-- Primary store: PostgreSQL table `ramsport_records`.
+- Primary store: PostgreSQL table `ramsport_records`, with an optional Redis read-through cache
+  (`REDIS_URL`).
 - Fallback: atomic JSON files under `RAMSPORT_DATA_DIR/records/`.
+- Project documents: stored in the subscriber's Google Drive or Microsoft OneDrive through
+  delegated OAuth; the server stores encrypted tokens and folder metadata only.
 - Session state: signed `ramsport_session` cookie only. No localStorage, sessionStorage or
   IndexedDB is used for application data.
-- The theme preference is a first-party `ramsport-theme` cookie.
+- The theme preference is a first-party `ramsport-theme` cookie; dismissed alerts use
+  `ramsport-alerts-read`.
 
 ## Operational guidance
 
@@ -60,6 +69,9 @@ that directory and the PostgreSQL credentials at the operating-system level.
   hosts and the server logs a warning when it is used there.
 - Set `RAMSPORT_SESSION_SECRET` to a random value of at least 32 characters. Rotating it
   signs every user out.
+- Set `RAMSPORT_TOKEN_ENCRYPTION_KEY` before enabling cloud sign-in; rotating it forces
+  subscribers to reconnect Google Drive or OneDrive.
+- Set `RAMSPORT_TRUST_PROXY=true` only behind a proxy that overwrites forwarding headers.
 - Restrict network access to PostgreSQL and use a least-privilege database user.
 - Back up the database or the data directory; there is no built-in backup job.
 - Do not add third-party scripts to the page. The CSP allows inline scripts because Next.js

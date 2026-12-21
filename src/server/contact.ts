@@ -1,7 +1,7 @@
 /** Public contact validation and email delivery. No authenticated workspace access. */
 import { randomBytes } from "node:crypto";
 import { readRecord, writeRecord } from "./store";
-import { contactRecipient, mailConfigured, sendMail } from "./mail";
+import { contactRecipient, mailConfigured, newMessageId, sendMail } from "./mail";
 import { createSupabaseAccessRequest } from "./supabase";
 
 export class ContactError extends Error {
@@ -28,6 +28,18 @@ export type ContactEnquiry = {
   approvedBy?: string;
   rejectedAt?: string;
   rejectedBy?: string;
+  /** Message-ID of the acknowledgement sent to the enquirer; used to thread replies. */
+  confirmationMessageId?: string;
+  replies?: ContactEnquiryReply[];
+};
+
+export type ContactEnquiryReply = {
+  id: string;
+  body: string;
+  subject: string;
+  messageId: string;
+  sentAt: string;
+  sentBy: string;
 };
 const contactAttempts = new Map<string, number>();
 const disposableDomains = new Set(["mailinator.com", "guerrillamail.com", "10minutemail.com", "tempmail.com"]);
@@ -85,13 +97,14 @@ export async function submitContact(request: Request): Promise<Response> {
     throw contactBadRequest("That email domain does not appear able to receive mail. Please check the address.");
   }
   if (!mailConfigured()) throw new ContactError(503, "Contact email is temporarily unavailable. Please try again later.");
-  const enquiry: ContactEnquiry = { id: randomBytes(12).toString("hex"), name, organisation, email, query, createdAt: new Date().toISOString(), status: "new" };
+  const confirmationMessageId = newMessageId();
+  const enquiry: ContactEnquiry = { id: randomBytes(12).toString("hex"), name, organisation, email, query, createdAt: new Date().toISOString(), status: "new", confirmationMessageId };
   await createSupabaseAccessRequest({ name, organisation, email, reason: query });
   const recipient = contactRecipient();
   const message = `Name: ${name}\nOrganisation: ${organisation || "Not provided"}\nEmail: ${email}\n\nEnquiry:\n${query}`;
   try {
     await sendMail(recipient, `RAMSport enquiry from ${name}`, message, email);
-    await sendMail(email, "Your RAMSport enquiry", `Dear ${name},\n\nThank you for contacting RAMSport. We have received your enquiry and will respond to you by email.\n\nYour message:\n${query}\n\nKind regards,\nThe RAMSport team`, recipient);
+    await sendMail(email, "Your RAMSport enquiry", `Dear ${name},\n\nThank you for contacting RAMSport. We have received your enquiry and will respond to you by email.\n\nYour message:\n${query}\n\nKind regards,\nThe RAMSport team`, recipient, { messageId: confirmationMessageId });
   } catch {
     throw new ContactError(503, "We could not send your enquiry. Please try again later.");
   }

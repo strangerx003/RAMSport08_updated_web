@@ -26,13 +26,14 @@ It is a project review, not an ISO conformity or certification claim.
 - `src/services/`: browser clients for the application API.
 - `public/website/`: public landing page, its assets, manifest and capability PDF.
 - `public/brand/` and `public/avatars/`: static assets used by the workspace.
-- `scripts/`: repeatable checks; `scripts/diagnostics/` contains investigative probes.
+- `scripts/`: repeatable checks, deployment helper and layout/capture utilities.
 - `docs/operations/`: maintained documents. `docs/status/` and `docs/specifications/`
   are historical records and must not be used as current release evidence.
 
 ## Current gate result
 
-The `npm run check` gate currently fails in `scripts/verify-workbench.mjs`: it expects
-the FTA editor to use `routeRbdConnection`, while the editor has its own connector
-implementation. This is an unresolved routing and verification discrepancy. Do not
-record the gate as passing until the intended FTA behavior is decided and verified.
+`npm run typecheck`, `npm run test:security` and `npm run build` pass as of 20 December 2026.
+The workbench script `scripts/verify-workbench.mjs` fails one pre-existing FMECA assertion:
+it expects the heading `Failure ID [No]`, which the current worksheet no longer renders at
+that point. Record the gate as not fully passing until that assertion and the intended FMECA
+layout are reconciled. See [../DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md).

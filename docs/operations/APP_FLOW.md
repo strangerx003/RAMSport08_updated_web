@@ -23,12 +23,13 @@ flowchart LR
 
 The Next.js `/api/*` route handler fulfils every request. Login verifies the password against
 the server directory, sets a signed HttpOnly session cookie and returns the account. The
-dashboard requests the signed-in account's tree; the API derives ownership from the cookie
-and ignores browser-supplied ownership values. Creating a project creates a project folder;
-documents are created explicitly from the file manager. Opening modules and changing
-security-relevant state writes a server audit event.
+dashboard lists the signed-in subscriber's files from their connected Google Drive or
+Microsoft OneDrive; the API derives ownership from the cookie and ignores browser-supplied
+ownership values. Creating a project creates a project folder; documents are created
+explicitly from the file manager. Opening modules and changing security-relevant state writes
+a server audit event.
 
-The dashboard is a file manager over the account's server-stored `project/` tree, rendered
+The dashboard is a file manager over the connected cloud account's `project/` tree, rendered
 as an expandable tree. Folder navigation, search, create project, create folder, create
 document, rename and delete all call the file API and re-read the record, so the list always
 reflects the files the workbenches save. Creation and renaming happen inline in the row, as
@@ -38,17 +39,19 @@ Open, Rename, a **New** submenu and Delete; the `F2` and `Delete` keys do the sa
 
 ```mermaid
 flowchart LR
-  D[File manager] -->|open document| U["/rbd, /fta, /weibull, /mil-std-217f, /fmeca or /data-register?project=?&file=?"]
+  D[File manager] -->|open document| U["/rbd, /fta, /weibull, /mil-std-217f, /fmeca, /lcc-pm, /lcc-cm, /spare-parts or /data-register?project=?&file=?"]
   U --> L[Load document through /api/files/content]
   L --> E[Edit in workbench]
   E --> A[Autosave with debounce and page-close flush]
-  A --> F[Write document back to the server]
+  A --> F[Write document back to the cloud drive]
 ```
 
 Opening a document carries its account-relative path in the URL. The editor hydrates from
-that server file, keeps module state in memory, and writes changes back to the same path.
+that cloud file, keeps module state in memory, and writes changes back to the same path.
 Deleting or renaming the file in the manager changes what the URL resolves to; remembered
-save locations are cleared or updated at the same time.
+save locations are cleared or updated at the same time. A standard password account must
+connect Google Drive or OneDrive before it can list, create or save project files; the API
+returns 409 otherwise.
 
 Every analysis module loads its component list from the project Data Register through
 `loadProjectRegister`. Project files are plain folders, so the bridge lists the project and
@@ -79,7 +82,11 @@ flowchart TD
   F --> G[API validates, hashes password, updates the account directory]
   E --> H[Remove user]
   H --> I[API blocks self and built-in accounts]
+  E --> J[Approve or revoke subscribers and send invitations]
+  E --> K[Review enquiries and the activity tracker]
 ```
 
-Accounts and files survive reloads and redeploys because they live on the server. They follow
-the person to any browser or device that signs in with the same account.
+Accounts, profiles, save locations, module snapshots and audit events survive reloads and
+redeploys because they live on the server; project documents live in the subscriber's
+connected Google Drive or OneDrive. Server records follow the person to any browser or device
+that signs in with the same account.

@@ -17,7 +17,7 @@ claimed as verified.
 | NFR-DATA-01 | Durable production persistence | `src/server/store.ts` | Production configuration and restore drill required | Planned |
 | NFR-PERF-01 | Metadata API p95 below 300 ms | Server API and co-located database | Repeatable load test planned | Planned |
 | NFR-ACC-01 | WCAG 2.2 AA target | UI components and styles | Automated and manual accessibility evidence planned | Planned |
-| NFR-QUAL-01 | Reproducible quality gate | `package.json`, `tsconfig.json`, `scripts/verify-workbench.mjs` | `npm run check` | Implemented |
+| NFR-QUAL-01 | Reproducible quality gate | `package.json`, `tsconfig.json`, `scripts/verify-workbench.mjs`, `scripts/verify-security.mjs` | `npm run check` (workbench FMECA assertion currently fails) | Partial |
 
 Update this table whenever a requirement, implementation location or verification method
 changes. Release evidence must reference the applicable IDs and exact source revision.

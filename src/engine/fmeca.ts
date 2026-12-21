@@ -74,6 +74,10 @@ export type FmecaModeRecord = {
   remarks: string;
   /** EN 50126 frequency category (stored under the historical name `probability`). */
   probability: FmecaFrequency;
+  /** Safety severity reassessed after mitigation. */
+  severityAfterMitigation: FmecaSeverity;
+  /** EN 50126 frequency class reassessed after mitigation. */
+  frequencyAfterMitigation: FmecaFrequency;
   /** Failure effect probability β (0–1). */
   beta: number;
   /** Failure mode ratio α (0–1); Σα = 1 per item. */
@@ -122,7 +126,9 @@ export function isBlankFmecaMode(mode: Partial<FmecaModeRecord>): boolean {
     !(Number.isFinite(mode.alpha) && Number(mode.alpha) > 0) &&
     !(Number.isFinite(mode.beta) && Number(mode.beta) > 0) &&
     mode.severity === "S3" &&
-    mode.probability === "remote";
+    mode.probability === "remote" &&
+    (mode.severityAfterMitigation === undefined || mode.severityAfterMitigation === "S3") &&
+    (mode.frequencyAfterMitigation === undefined || mode.frequencyAfterMitigation === "remote");
 }
 
 export type FmecaOptions = {
@@ -136,6 +142,8 @@ export type FmecaModeResult = FmecaModeRecord & {
   cm: number;
   /** EN 50126 risk tier for this severity/frequency pair. */
   riskLevel: En50126RiskLevel;
+  /** EN 50126 risk tier reassessed after mitigation. */
+  riskLevelAfterMitigation: En50126RiskLevel;
 };
 
 export type FmecaItemResult = {
@@ -218,6 +226,8 @@ export function defaultFmecaMode(index = 1): FmecaModeRecord {
     severity: "S3",
     remarks: "",
     probability: "remote",
+    severityAfterMitigation: "S3",
+    frequencyAfterMitigation: "remote",
     beta: 1,
     alpha: 1,
     lambdaP: 1,
@@ -237,6 +247,7 @@ export function defaultFmecaItem(asset: FmecaAssetSeed, index = 1): FmecaItemRec
     modes: [{
       ...defaultFmecaMode(index),
       probability: en50126FrequencyFromRate(asset.lambda),
+      frequencyAfterMitigation: en50126FrequencyFromRate(asset.lambda),
       lambdaP: Number.isFinite(asset.lambda) && asset.lambda > 0 ? Number((asset.lambda * 1e6).toPrecision(12)) : 1,
       time: Number.isFinite(asset.mission) && asset.mission > 0 ? asset.mission : 1,
     }],
@@ -294,6 +305,8 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
     const modes: FmecaModeResult[] = item.modes.map(mode => {
       const severity = normalizeSeverity(mode.severity);
       const frequency = normalizeFrequency(mode.probability);
+      const severityAfterMitigation = normalizeSeverity(mode.severityAfterMitigation ?? severity);
+      const frequencyAfterMitigation = normalizeFrequency(mode.frequencyAfterMitigation ?? frequency);
       const blankRow = isBlankFmecaMode(mode);
       if (!blankRow && (mode.beta > 1 || mode.alpha > 1)) warnings.push(`${item.reference} — ${mode.failureMode}: α and β must be between 0 and 1; imported values were limited to that range.`);
       const beta = Number.isFinite(mode.beta) ? Math.min(1, Math.max(0, mode.beta)) : 0;
@@ -309,11 +322,22 @@ export function analyzeFmeca(items: FmecaItemRecord[], options: FmecaOptions): F
          views, so the mode criticality is always computed from the row cells. */
       const cm = beta * alpha * lambdaP * 1e-6 * time;
       const riskLevel = en50126RiskLevel(severity, frequency);
+      const riskLevelAfterMitigation = en50126RiskLevel(severityAfterMitigation, frequencyAfterMitigation);
       if (!blankRow) {
         matrix[severity][frequency] += 1;
         riskCounts[riskLevel] += 1;
       }
-      return { ...mode, severity, probability: frequency, time, cm, riskLevel };
+      return {
+        ...mode,
+        severity,
+        probability: frequency,
+        severityAfterMitigation,
+        frequencyAfterMitigation,
+        time,
+        cm,
+        riskLevel,
+        riskLevelAfterMitigation,
+      };
     });
     const recordedModes = modes.filter(mode => !isBlankFmecaMode(mode));
 

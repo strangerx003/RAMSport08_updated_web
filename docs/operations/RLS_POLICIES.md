@@ -34,8 +34,10 @@ files, and it is only returned by administrator endpoints.
 
 ## Mutation rules
 
-- File operations run through `updateFiles()` ? `mutateRecord("files:<accountId>")`, which
-  uses optimistic concurrency (MongoDB) or a per-key queue and atomic rename (filesystem).
+- File operations run through `updateFiles()` -> `mutateRecord("files:<accountId>")`, which
+  uses optimistic concurrency (PostgreSQL) or a per-key queue and atomic rename (filesystem).
+  Project files for cloud-connected subscribers live in their Google Drive or OneDrive; the
+  server stores only the encrypted connection record under `cloud-connection:<accountId>`.
 - The user directory runs through `updateUsers()`, which performs the read-modify-write as
   one operation.
 - Renaming or deleting a folder rewrites every descendant key in the same operation.

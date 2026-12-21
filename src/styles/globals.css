@@ -2233,3 +2233,579 @@ html[data-theme="dark"] .group-dialog .group-dialog-actions .group-cancel {
   border-color: #2e2e34;
   color: #c4d2e0;
 }
+
+/* ==========================================================================
+   FMECA worksheet — final compact visual layer
+   --------------------------------------------------------------------------
+   Grouped two-row sticky header + dense editable grid. Declared last with
+   html/body + explicit classes so it outranks the generic enterprise grid
+   rules, the generic table alignment rule above, and dark-theme grid paints.
+   Rows stay ~28px; headers remain readable and never clip their labels.
+   ========================================================================== */
+
+/* Sheet shell + toolbar rhythm */
+html body .app-layout .main-area .page-content .fmeca-sheet-scroll {
+  border: 1px solid var(--e-line) !important;
+  border-radius: 10px !important;
+  background: var(--e-surface) !important;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow {
+  align-items: center !important;
+  gap: 8px 10px !important;
+  padding: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow .module-table-filter {
+  gap: 8px !important;
+  color: var(--e-ink-2) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow .module-table-filter input {
+  width: min(340px, 38vw) !important;
+  min-width: 240px !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border: 1px solid var(--e-line-strong) !important;
+  border-radius: 6px !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+  outline: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow .module-table-filter input::placeholder {
+  color: var(--e-faint) !important;
+  opacity: .85 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow .module-table-filter input:hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow .module-table-filter input:focus {
+  border-color: var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: 0 0 0 3px var(--e-focus) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-toolrow-note {
+  margin-left: auto !important;
+  color: var(--e-muted) !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Table base */
+html body .app-layout .main-area .page-content .fmeca-sheet {
+  height: auto !important;
+  min-height: 0 !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 11.5px !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+/* ------------------------------------------------------------ header cells */
+html body .app-layout .main-area .page-content .fmeca-sheet thead th {
+  padding: 3px 6px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  vertical-align: middle !important;
+  text-align: center !important;
+  font-family: var(--ui-font) !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.18 !important;
+  text-transform: none !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink-2) !important;
+  border: 0 !important;
+  border-right: 1px solid var(--e-line) !important;
+  border-bottom: 1px solid var(--e-line-strong) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th:not([rowspan]) {
+  height: 26px !important;
+  padding: 0 6px !important;
+  font-size: 10.5px !important;
+  font-weight: 750 !important;
+  letter-spacing: .015em !important;
+  white-space: nowrap !important;
+  background: var(--e-surface-3) !important;
+  color: var(--e-ink) !important;
+  border-bottom: 1px solid var(--e-line-strong) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-failureEffect {
+  background: #eef3f7 !important;
+  color: #294b63 !important;
+  border-bottom-color: #c7d6e2 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-riskLevel {
+  background: #f7f1e0 !important;
+  color: #77570f !important;
+  border-bottom-color: #e2cfa3 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-management {
+  background: #edf3f0 !important;
+  color: #1f5646 !important;
+  border-bottom-color: #c4d9d1 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-failureEffect {
+  background: #26323c !important;
+  color: #b7cadb !important;
+  border-bottom-color: #3f5365 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-riskLevel {
+  background: #332a1a !important;
+  color: #e0bd6f !important;
+  border-bottom-color: #5b4a28 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-groups th.fmeca-group-management {
+  background: #1e312a !important;
+  color: #8bd3b6 !important;
+  border-bottom-color: #335345 !important;
+}
+
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th {
+  top: 26px !important;
+  height: 34px !important;
+  padding: 2px 6px !important;
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink-2) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-failureEffect {
+  background: #f4f7fa !important;
+  color: #34526a !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-riskLevel {
+  background: #fbf6ea !important;
+  color: #6f5515 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-management {
+  background: #f2f7f5 !important;
+  color: #2a5c4c !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-failureEffect {
+  background: #222c35 !important;
+  color: #b9c9d8 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-riskLevel {
+  background: #2b2417 !important;
+  color: #dcc07d !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead tr.fmeca-header-sub th.fmeca-subhead-management {
+  background: #1b2a25 !important;
+  color: #9bd4bf !important;
+}
+
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-id,
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-subsystem,
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-component,
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-mode,
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-tone-cause {
+  background: var(--e-surface-2) !important;
+  color: var(--e-ink-2) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-head-calc {
+  background: #edf3f5 !important;
+  color: #1b5563 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-head-calc {
+  background: #1f2b30 !important;
+  color: #9ccbd6 !important;
+}
+
+html body .app-layout .main-area .page-content .fmeca-sheet thead th[rowspan="2"] {
+  top: 0 !important;
+  height: 60px !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead .sticky-col {
+  z-index: 7 !important;
+  position: sticky !important;
+  left: 0 !important;
+}
+
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-heading {
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: 0 18px 0 4px !important;
+  box-sizing: border-box !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-title {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  white-space: normal !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+  text-align: center !important;
+  line-height: 1.18 !important;
+  color: inherit !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-filter-control {
+  position: absolute !important;
+  top: 50% !important;
+  right: 2px !important;
+  z-index: 2 !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 15px !important;
+  height: 15px !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--e-faint) !important;
+  transform: translateY(-50%) !important;
+  opacity: .85 !important;
+  box-shadow: none !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-filter-control > button {
+  display: grid !important;
+  place-items: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: inherit !important;
+  font-size: 7px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-filter-control:hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  opacity: 1 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-filter-control.active {
+  border-color: var(--e-accent) !important;
+  background: var(--e-accent) !important;
+  color: #fff !important;
+  opacity: 1 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-filter-control.active {
+  color: #0b1512 !important;
+}
+
+/* Two-line rate headings: name on top, compact formula/toggle underneath */
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  line-height: 1.18 !important;
+  text-align: center !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-name {
+  display: block !important;
+  min-width: 0 !important;
+  font-size: 10.5px !important;
+  font-weight: 750 !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  text-wrap: balance;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title-rate .fmeca-col-name {
+  white-space: nowrap !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-formula {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  color: inherit !important;
+  font-size: 9.5px !important;
+  font-weight: 650 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  text-align: center !important;
+  opacity: .92 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-rate-paren {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-rate-unit-toggle {
+  display: inline-grid !important;
+  place-items: center !important;
+  min-width: 18px !important;
+  height: 16px !important;
+  padding: 0 5px !important;
+  border: 1px solid var(--e-accent-line) !important;
+  border-radius: 4px !important;
+  background: var(--e-accent-soft) !important;
+  color: var(--e-accent) !important;
+  font-family: inherit !important;
+  font-size: 8.5px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-rate-unit-toggle:hover {
+  border-color: var(--e-accent) !important;
+  background: var(--e-accent) !important;
+  color: #fff !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-rate-unit-toggle:hover {
+  color: #0b1512 !important;
+}
+
+/* -------------------------------------------------------------- body cells */
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td {
+  height: 28px !important;
+  min-height: 0 !important;
+  padding: 2px 6px !important;
+  border: 0 !important;
+  border-right: 1px solid var(--e-line) !important;
+  border-bottom: 1px solid var(--e-line) !important;
+  background: var(--e-surface) !important;
+  color: var(--e-ink) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+  vertical-align: middle !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  box-sizing: border-box !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td:last-child {
+  border-right: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  width: 100% !important;
+  max-width: none !important;
+  height: 22px !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 5px !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--e-ink) !important;
+  box-shadow: none !important;
+  font-family: var(--ui-font) !important;
+  font-size: 11.5px !important;
+  line-height: 20px !important;
+  outline: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > :is(input, select, textarea):hover {
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-surface) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > :is(input, select, textarea):focus {
+  border-color: var(--e-accent) !important;
+  background: var(--e-surface) !important;
+  box-shadow: 0 0 0 2px var(--e-focus) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input::placeholder {
+  color: var(--e-faint) !important;
+  opacity: .75 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input[type="number"] {
+  padding-right: 6px !important;
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select {
+  padding-left: 4px !important;
+  text-overflow: ellipsis !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select.sev-S1,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select.sev-S2,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select.sev-S3,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select.sev-S4,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select.sev-S5 {
+  border-color: var(--sev-bg) !important;
+  background: var(--sev-bg) !important;
+  color: var(--sev) !important;
+  font-weight: 650 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select:is(.sev-S1, .sev-S2, .sev-S3, .sev-S4, .sev-S5):hover,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select:is(.sev-S1, .sev-S2, .sev-S3, .sev-S4, .sev-S5):focus {
+  border-color: var(--sev) !important;
+  background: var(--sev-bg) !important;
+  color: var(--sev) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sev) 24%, transparent) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input.fmeca-row-number {
+  color: var(--e-ink) !important;
+  font-family: var(--ui-mono) !important;
+  font-size: 11.5px !important;
+  font-weight: 650 !important;
+  padding-left: 6px !important;
+  text-align: left !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input.fmeca-ref {
+  color: var(--e-ink) !important;
+  font-weight: 650 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input.fmeca-item-name {
+  color: var(--e-ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+}
+
+/* Rows: quiet zebra + hover, computed columns tinted, risk columns warmed */
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td {
+  background: var(--e-surface) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) td {
+  background: color-mix(in srgb, var(--e-surface) 80%, var(--e-surface-3)) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover td {
+  background: var(--e-surface-3) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td:focus-within {
+  background: color-mix(in srgb, var(--e-accent-soft) 55%, var(--e-surface)) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-computed {
+  background: color-mix(in srgb, var(--e-surface-2) 65%, var(--e-surface)) !important;
+  color: var(--e-ink-2) !important;
+  font-family: var(--ui-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  text-align: right !important;
+  padding-right: 8px !important;
+  font-variant-numeric: tabular-nums !important;
+  letter-spacing: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover td.fmeca-computed {
+  background: var(--e-surface-3) !important;
+  color: var(--e-ink) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-cell-risk {
+  background: #fffcf3 !important;
+  color: var(--sev, var(--e-ink-2)) !important;
+  font-weight: 650 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) td.fmeca-cell-risk {
+  background: #fdf9ee !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover td.fmeca-cell-risk {
+  background: #faf3e3 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td.fmeca-cell-risk {
+  background: #272217 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) td.fmeca-cell-risk {
+  background: #2a2419 !important;
+}
+html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover td.fmeca-cell-risk {
+  background: #302a1c !important;
+}
+
+/* Sticky first column (Subsystem) mirrors the row paint and keeps a clear edge */
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.sticky-col {
+  position: sticky !important;
+  left: 0 !important;
+  z-index: 3 !important;
+  background: var(--e-surface) !important;
+  border-right: 1px solid var(--e-line-strong) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:nth-child(even) td.sticky-col {
+  background: color-mix(in srgb, var(--e-surface) 80%, var(--e-surface-3)) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover td.sticky-col {
+  background: var(--e-surface-3) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td.sticky-col:focus-within {
+  background: color-mix(in srgb, var(--e-accent-soft) 55%, var(--e-surface)) !important;
+}
+
+/* Risk badge pill */
+html body .app-layout .main-area .page-content .fmeca-sheet .fmeca-worst {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 1px 7px !important;
+  border-radius: 999px !important;
+  background: var(--risk-bg, var(--e-surface-3)) !important;
+  color: var(--risk, var(--e-ink-2)) !important;
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.5 !important;
+  white-space: nowrap !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent) !important;
+}
+
+/* Row action buttons */
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions {
+  padding: 2px 4px !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  border-right: 0 !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions button {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 20px !important;
+  height: 20px !important;
+  margin: 0 1px !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--e-muted) !important;
+  vertical-align: middle !important;
+  opacity: .5 !important;
+  box-shadow: none !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions button svg {
+  width: 11px !important;
+  height: 11px !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions button:hover {
+  opacity: 1 !important;
+  border-color: var(--e-line-strong) !important;
+  background: var(--e-accent-soft) !important;
+  color: var(--e-accent) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions button.fmeca-row-delete:hover {
+  border-color: var(--e-danger-line) !important;
+  background: var(--e-danger-soft) !important;
+  color: var(--e-danger) !important;
+}
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row:hover .fmeca-row-actions button,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions button:focus-visible {
+  opacity: 1 !important;
+}
+
+/* Empty / loading state rows */
+html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-table-empty,
+html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-empty-row td {
+  height: auto !important;
+  padding: 20px 12px !important;
+  background: var(--e-surface) !important;
+  color: var(--e-muted) !important;
+  font-size: 11.5px !important;
+  line-height: 1.45 !important;
+  text-align: center !important;
+  white-space: normal !important;
+  overflow: visible !important;
+}

@@ -29,7 +29,8 @@ type SubscriberAccess = { email: string; emailKey: string; provider?: "google" |
 const MODULE_OPTIONS = [["rbd", "RBD"], ["fta", "FTA"], ["weibull", "Weibull Analysis"], ["mil-std-217f", "MIL-STD-217F"], ["fmeca", "FMECA"], ["lcc-pm", "LCC-PM"], ["lcc-cm", "LCC-CM"], ["spare-parts", "Spare Parts Analysis"], ["rcil", "RCL"], ["scil", "SCL"]] as const;
 const MODULE_LABELS = new Map<string, string>(MODULE_OPTIONS.map(([value, label]) => [value, label]));
 type EnquiryStatus = "new" | "approved" | "rejected";
-type ContactEnquiry = { id: string; name: string; organisation: string; email: string; query: string; createdAt: string; status: EnquiryStatus; approvedEmails?: string[] };
+type EnquiryReply = { id: string; body: string; subject: string; messageId: string; sentAt: string; sentBy: string };
+type ContactEnquiry = { id: string; name: string; organisation: string; email: string; query: string; createdAt: string; status: EnquiryStatus; approvedEmails?: string[]; confirmationMessageId?: string; replies?: EnquiryReply[] };
 type EnquiryGrant = { email: string; inviteUrl: string | null; expiresAt: string | null; emailSent: boolean; error: string | null };
 
 function durationExpiry(amountText: string, unit: string): string {
@@ -74,6 +75,12 @@ function AdminContent() {
   const [adminView, setAdminView] = useState<"local" | "external" | "enquiries">("external");
   const [subscriberQuery, setSubscriberQuery] = useState("");
   const [expandedSubscriber, setExpandedSubscriber] = useState<string | null>(null);
+  const [replyTarget, setReplyTarget] = useState<ContactEnquiry | null>(null);
+  const [replyBody, setReplyBody] = useState("");
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [replyError, setReplyError] = useState("");
+  const [replyMinimized, setReplyMinimized] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
 
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(timer); }, []);
 
@@ -195,6 +202,42 @@ function AdminContent() {
       setSubscribers(current => current.map(item => item.emailKey === target.emailKey ? result.access! : item));
       setNotice(`${target.email} access was updated.`);
     } catch (issue) { notifyError(issue instanceof Error ? issue.message : "Subscriber access could not be updated."); }
+  }
+
+  function openReplyCompose(target: ContactEnquiry) {
+    setReplyTarget(target);
+    setReplyBody("");
+    setReplyError("");
+    setReplyMinimized(false);
+    setQuoteOpen(false);
+  }
+
+  function closeReplyCompose() {
+    setReplyTarget(null);
+    setReplyBody("");
+    setReplyError("");
+    setReplyMinimized(false);
+    setQuoteOpen(false);
+  }
+
+  async function sendEnquiryReply() {
+    if (!replyTarget || replyBusy) return;
+    const message = replyBody.trim();
+    if (!message) { setReplyError("Write a reply before sending."); return; }
+    setReplyBusy(true);
+    setReplyError("");
+    try {
+      const response = await fetch(`/api/admin/enquiries/${encodeURIComponent(replyTarget.id)}/reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+      const result = await response.json() as { enquiry?: ContactEnquiry; reply?: EnquiryReply; error?: string };
+      if (!response.ok || !result.enquiry) throw new Error(result.error || "The reply could not be sent.");
+      setEnquiries(current => current.map(item => item.id === result.enquiry!.id ? result.enquiry! : item));
+      setNotice(`Reply sent to ${replyTarget.email}.`);
+      closeReplyCompose();
+    } catch (issue) {
+      setReplyError(issue instanceof Error ? issue.message : "The reply could not be sent.");
+    } finally {
+      setReplyBusy(false);
+    }
   }
 
   async function approveEnquiry(target: ContactEnquiry) {
@@ -387,7 +430,7 @@ function AdminContent() {
           </section>
           <section className="admin-users-card admin-enquiries-card" data-admin-panel="enquiries" data-active={adminView === "enquiries"}>
             <div className="admin-card-heading"><div><h2>Website enquiries</h2><span className="admin-card-subtitle">Requests · {enquiries.length}</span></div></div>
-            <p className="admin-hint">Approve an enquiry to authorise that email and send a one-time confirmation link. The user then signs in with Google or Microsoft and grants access to a RAMSport folder in their own Drive or OneDrive. For a group, add extra addresses when approving.</p>
+            <p className="admin-hint">Approve an enquiry to authorise that email and send a one-time confirmation link. The user then signs in with Google or Microsoft and grants access to a RAMSport folder in their own Drive or OneDrive. For a group, add extra addresses when approving. Use Reply to write back here — it is emailed from the shared RAMSport mailbox and stays in the original thread.</p>
             <ul className="admin-user-list">
               {enquiries.length ? enquiries.map(enquiry => <li className="admin-user-row admin-enquiry-row" key={enquiry.id}>
                 <span className="admin-user-avatar">{enquiry.name.slice(0, 2).toUpperCase()}</span>
@@ -395,18 +438,62 @@ function AdminContent() {
                   <strong>{enquiry.name}{enquiry.organisation ? ` — ${enquiry.organisation}` : ""}</strong>
                   <small>{enquiry.email} · {formatCreated(enquiry.createdAt)}{enquiry.approvedEmails?.length ? ` · approved: ${enquiry.approvedEmails.join(", ")}` : ""}</small>
                   <small className="admin-enquiry-query">{enquiry.query}</small>
+                  {enquiry.replies?.length ? <span className="admin-enquiry-thread">
+                    {enquiry.replies.map(reply => <span className="admin-enquiry-reply" key={reply.id}>
+                      <span className="admin-enquiry-reply-dot" aria-hidden="true">↩</span>
+                      <span className="admin-enquiry-reply-copy">
+                        <small>Replied {formatCreated(reply.sentAt)}{reply.sentBy ? ` · ${reply.sentBy}` : ""}</small>
+                        <span>{reply.body}</span>
+                      </span>
+                    </span>)}
+                  </span> : null}
                 </span>
                 <span className={`admin-role ${enquiry.status === "approved" ? "approved" : enquiry.status === "rejected" ? "rejected" : ""}`}>{enquiry.status === "approved" ? "Approved" : enquiry.status === "rejected" ? "Rejected" : "New"}</span>
                 <span className="admin-enquiry-actions">
                   {enquiry.status !== "approved" && <button type="button" className="admin-action" disabled={busy} onClick={() => void approveEnquiry(enquiry)}>Approve</button>}
                   {enquiry.status === "approved" && <button type="button" className="admin-action" disabled={busy} onClick={() => void resendEnquiryInvite(enquiry)}>Resend</button>}
                   {enquiry.status !== "rejected" && <button type="button" className="admin-action danger" disabled={busy} onClick={() => void rejectEnquiry(enquiry)}>Reject</button>}
-                  <a className="admin-action" href={`mailto:${encodeURIComponent(enquiry.email)}`}>Reply</a>
+                  <button type="button" className="admin-action admin-reply-button" onClick={() => openReplyCompose(enquiry)}>Reply</button>
                 </span>
               </li>) : <li className="admin-user-row"><span className="admin-user-copy"><strong>No enquiries yet</strong><small>New website enquiries will appear here.</small></span></li>}
             </ul>
           </section>
         </div>
+        {replyTarget && <section className={`enquiry-compose${replyMinimized ? " is-minimized" : ""}`} role="dialog" aria-label={`Reply to ${replyTarget.name}`}>
+          <header className="enquiry-compose-head">
+            <button className="enquiry-compose-minimize" type="button" onClick={() => setReplyMinimized(current => !current)} aria-label={replyMinimized ? "Expand reply" : "Minimise reply"} title={replyMinimized ? "Expand" : "Minimise"}>
+              {replyMinimized ? "▢" : "–"}
+            </button>
+            <span className="enquiry-compose-title">Reply{replyMinimized ? ` to ${replyTarget.name}` : ""}</span>
+            <button className="enquiry-compose-close" type="button" onClick={closeReplyCompose} aria-label="Close reply" title="Close">×</button>
+          </header>
+          {!replyMinimized && <div className="enquiry-compose-body">
+            <div className="enquiry-compose-field"><span>To</span><strong>{replyTarget.email}</strong></div>
+            <div className="enquiry-compose-field"><span>Subject</span><strong>Re: Your RAMSport enquiry</strong></div>
+            <textarea
+              className="enquiry-compose-input"
+              value={replyBody}
+              onChange={event => setReplyBody(event.target.value)}
+              placeholder={`Reply to ${replyTarget.name}…`}
+              aria-label={`Reply message to ${replyTarget.name}`}
+              autoFocus
+              disabled={replyBusy}
+              onKeyDown={event => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void sendEnquiryReply(); } }}
+            />
+            <div className="enquiry-compose-quote">
+              <div className="enquiry-compose-quote-head">
+                <button type="button" className="enquiry-compose-quote-toggle" aria-expanded={quoteOpen} aria-label={quoteOpen ? "Hide quoted message" : "Show quoted message"} title={quoteOpen ? "Hide quoted message" : "Show quoted message"} onClick={() => setQuoteOpen(current => !current)}>•••</button>
+                <span>On {formatCreated(replyTarget.createdAt)}, {replyTarget.name} wrote:</span>
+              </div>
+              {quoteOpen && <blockquote>{replyTarget.query}</blockquote>}
+            </div>
+            {replyError && <p className="enquiry-compose-error" role="alert">{replyError}</p>}
+            <footer className="enquiry-compose-footer">
+              <button className="primary-button enquiry-compose-send" type="button" disabled={replyBusy || !replyBody.trim()} onClick={() => void sendEnquiryReply()}>{replyBusy ? "Sending…" : "Send"}</button>
+              <small className="enquiry-compose-hint">Emailed from the shared RAMSport mailbox as a reply in the original thread. Ctrl+Enter sends.</small>
+            </footer>
+          </div>}
+        </section>}
       </main>
     </AppShell>
   );
