@@ -13,9 +13,9 @@ out/
 user data/
 audit logs/
 docs/
-Documents/
+/Documents/
 design-system/
-brand/
+/brand/
 compliance/
 supabase/
 scripts/
