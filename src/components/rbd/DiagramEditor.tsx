@@ -13,6 +13,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useAppDialog } from "@/components/ui/app-dialog";
 import { notifyError } from "@/lib/notify";
 import { ModuleKpis } from "@/components/layout/header-kpis";
+import { formatRate, type RateDisplayMode } from "@/lib/rate-format";
+import { RateFormatToggle, useRateDisplay } from "@/components/ui/rate-format-toggle";
 import SaveDialog from "@/components/documents/SaveDialog";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuLabel, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 
@@ -22,9 +24,9 @@ const blankDiagram: DiagramState = { nodes: [], edges: [] };
 const BLOCK_WIDTH = 196;
 const BLOCK_HEIGHT = 108;
 
-function engineeringNumber(value: number) {
+function engineeringNumber(value: number, mode: RateDisplayMode = "scientific") {
   if (!Number.isFinite(value)) return "—";
-  return value === 0 ? "0" : value.toExponential(3).toUpperCase();
+  return formatRate(value, mode);
 }
 
 function configurationNumbers(configuration = "") {
@@ -32,7 +34,7 @@ function configurationNumbers(configuration = "") {
   return match ? { r: Number(match[1]), n: Number(match[2]) } : { r: "", n: "" };
 }
 
-export function createDiagramReportRows(mode: Mode, nodes: DiagramNode[], assets: Asset[] = starterAssets, groups: RbdGroup[] = []): DiagramReportRow[] {
+export function createDiagramReportRows(mode: Mode, nodes: DiagramNode[], assets: Asset[] = starterAssets, groups: RbdGroup[] = [], rateMode: RateDisplayMode = "scientific"): DiagramReportRow[] {
   return nodes.filter(node => node.assetId || node.groupId).sort((first, second) => first.x - second.x || first.y - second.y).map(node => {
     const asset = assets.find(item => item.id === node.assetId);
     const group = groups.find(item => item.id === node.groupId);
@@ -49,14 +51,14 @@ export function createDiagramReportRows(mode: Mode, nodes: DiagramNode[], assets
       reference: asset?.tag ?? group?.tag ?? node.title,
       component: asset?.description ?? group?.name ?? node.subtitle,
       type: node.groupId ? configuration || "Reusable RBD group" : mode === "rbd" ? "Reliability block" : "Basic event",
-      failureRate: engineeringNumber(lambda), mtbf: lambda ? Math.round(meanTimeBetweenFailures(lambda)).toLocaleString() : "—", mttr: mttr.toFixed(2), availability: `${(availability * 100).toFixed(5)}%`,
+      failureRate: engineeringNumber(lambda, rateMode), mtbf: lambda ? Math.round(meanTimeBetweenFailures(lambda)).toLocaleString() : "—", mttr: mttr.toFixed(2), availability: `${(availability * 100).toFixed(5)}%`,
       description: asset?.description ?? group?.name ?? node.subtitle,
       quantity: configuration || asset?.qty || 1, n, r,
       componentMtbf: lambda ? Math.round(meanTimeBetweenFailures(lambda)).toLocaleString() : "—",
-      componentFailureRate: engineeringNumber(lambda), componentMttr: mttr.toFixed(2), componentAvailability: availability.toFixed(6),
+      componentFailureRate: engineeringNumber(lambda, rateMode), componentMttr: mttr.toFixed(2), componentAvailability: availability.toFixed(6),
       systemMtbf: Number.isFinite(systemMtbf) ? Math.round(systemMtbf).toLocaleString() : "—",
-      systemFailureRate: engineeringNumber(systemLambda), systemMttr: systemMttr.toFixed(2), systemAvailability: systemAvailability.toFixed(6),
-      lambdaMttr: engineeringNumber(lambda * mttr),
+      systemFailureRate: engineeringNumber(systemLambda, rateMode), systemMttr: systemMttr.toFixed(2), systemAvailability: systemAvailability.toFixed(6),
+      lambdaMttr: engineeringNumber(lambda * mttr, rateMode),
     };
   });
 }
@@ -93,6 +95,7 @@ function separateOverlappingNodes(nodes: DiagramNode[], movingIds: number[]) {
 
 export default function DiagramEditor({ mode, documentPath, onReportChange }: { mode: Mode; documentPath?: string; onReportChange?: (rows: DiagramReportRow[]) => void }) {
   const dialog = useAppDialog();
+  const rate = useRateDisplay("lambda");
   const [nodes, setNodes] = useState<DiagramNode[]>([]);
   const [edges, setEdges] = useState<DiagramEdge[]>([]);
   const [assets, setAssets] = useState<Asset[]>(starterAssets);
@@ -255,11 +258,11 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     if (hydrated && (!saveTarget || hydratedPath.current === saveTarget)) {
       queueDiagramSave(mode, { nodes, edges }, saveTarget ?? undefined);
       if (saveTarget) queueDocumentSave(saveTarget, { nodes, edges });
-      const rows = createDiagramReportRows(mode, nodes, assets, groups);
-      if (mode === "rbd" && analysis) rows.push({ reference: "SYSTEM", component: "Overall connected RBD", type: analysis.configuration, failureRate: engineeringNumber(analysis.failureRate), mtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", mttr: analysis.mttr.toFixed(2), availability: `${(analysis.availability * 100).toFixed(5)}%`, description: "Overall connected RBD", quantity: "", n: analysis.koon?.n ?? "", r: analysis.koon?.k ?? "", componentMtbf: "", componentFailureRate: "", componentMttr: "", componentAvailability: "", systemMtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", systemFailureRate: engineeringNumber(analysis.failureRate), systemMttr: analysis.mttr.toFixed(2), systemAvailability: analysis.availability.toFixed(6), lambdaMttr: engineeringNumber(analysis.failureRate * analysis.mttr) });
+      const rows = createDiagramReportRows(mode, nodes, assets, groups, rate.mode);
+      if (mode === "rbd" && analysis) rows.push({ reference: "SYSTEM", component: "Overall connected RBD", type: analysis.configuration, failureRate: engineeringNumber(analysis.failureRate, rate.mode), mtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", mttr: analysis.mttr.toFixed(2), availability: `${(analysis.availability * 100).toFixed(5)}%`, description: "Overall connected RBD", quantity: "", n: analysis.koon?.n ?? "", r: analysis.koon?.k ?? "", componentMtbf: "", componentFailureRate: "", componentMttr: "", componentAvailability: "", systemMtbf: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", systemFailureRate: engineeringNumber(analysis.failureRate, rate.mode), systemMttr: analysis.mttr.toFixed(2), systemAvailability: analysis.availability.toFixed(6), lambdaMttr: engineeringNumber(analysis.failureRate * analysis.mttr, rate.mode) });
       onReportChange?.(rows);
     }
-  }, [nodes, edges, assets, groups, hydrated, mode, saveTarget, onReportChange, analysis]);
+  }, [nodes, edges, assets, groups, hydrated, mode, saveTarget, onReportChange, analysis, rate.mode]);
 
   useEffect(() => {
     const keyHandler = (event: KeyboardEvent) => {
@@ -696,7 +699,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     {analysis && <ModuleKpis
       ariaLabel="Reliability block diagram calculation results"
       metrics={[
-        { symbol: "λ", name: "System failure rate", value: analysis.failureRate.toExponential(4), primary: true },
+        { symbol: "λ", name: "System failure rate", value: formatRate(analysis.failureRate, rate.mode), primary: true },
         { symbol: "MTBF", name: "Mean time between failures", value: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "∞", unit: "h" },
         { symbol: "MTTR", name: "Mean time to repair", value: analysis.mttr.toFixed(2), unit: "h" },
         { symbol: "A", name: "Steady-state availability", value: `${(analysis.availability * 100).toFixed(6)}%`, primary: true },
@@ -705,9 +708,11 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
     />}
     <header className="workbench-toolbar">
       <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Pan the canvas (or hold Space / drag with middle mouse)"}><Icons.pan/>Pan</button>
-      <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : "Save"}</button>
+      <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : notice.startsWith("Saved") ? "Saved" : "Save"}</button>
       <button className="wb-action history-action" onClick={undo} title="Undo (Ctrl+Z)"><Icons.undo/>Undo</button><button className="wb-action history-action" onClick={redo} title="Redo (Ctrl+Y)"><Icons.redo/>Redo</button><span className="wb-separator"/>
       <button className="wb-action run" onClick={runAnalysis} disabled={calculating}>{calculating ? <Spinner/> : <Icons.play/>}{calculating ? "Calculating…" : "Calculate"}</button><button className="wb-action clear" onClick={() => void clearDiagram()}>Clear</button>
+      <span className="wb-separator"/>
+      <RateFormatToggle kind="lambda" mode={rate.mode} onToggle={rate.toggle} />
     </header>
     <ContextMenu>
     <ContextMenuTrigger asChild disabled={mode !== "rbd"}>
@@ -716,9 +721,9 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
         <div className="library-heading"><strong>Components</strong><button onClick={() => { void loadProjectRegister(documentPath).then(result => { setAssets(result.assets); setRegisterPath(result.registerPath); }); void readRbdGroups(documentPath).then(setGroups); }} title="Refresh component library">↻</button></div>
         <label className="library-search"><Icons.search/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Find component or group"/></label>
         <div className="library-scroll">
-          {mode === "rbd" && groups.length > 0 && <section className="group-library"><div className="library-section-title"><strong>Reusable groups</strong><span>{groups.length}</span></div><div className="group-library-scroll">{filteredGroups.map(group => <button className="library-card group-card" key={group.id} draggable onDragStart={event => beginLibraryDrag(event, { groupId: group.id }, group.name)} onDragEnd={endLibraryDrag} onClick={() => { if (!libraryDragInProgress.current) addGroup(group); }}><strong>{group.name}</strong><span className="lambda">λ: {group.failureRate.toExponential(2)} /h</span><span className="mtbf">MTBF: {Number.isFinite(group.mtbf) ? Math.round(group.mtbf).toLocaleString() : "∞"} h</span><span className="mttr">MTTR: {group.mttr.toFixed(2)} h</span><small>{group.tag} · {group.memberCount} blocks</small></button>)}</div></section>}
+          {mode === "rbd" && groups.length > 0 && <section className="group-library"><div className="library-section-title"><strong>Reusable groups</strong><span>{groups.length}</span></div><div className="group-library-scroll">{filteredGroups.map(group => <button className="library-card group-card" key={group.id} draggable onDragStart={event => beginLibraryDrag(event, { groupId: group.id }, group.name)} onDragEnd={endLibraryDrag} onClick={() => { if (!libraryDragInProgress.current) addGroup(group); }}><strong>{group.name}</strong><span className="lambda">λ: {formatRate(group.failureRate, rate.mode)} /h</span><span className="mtbf">MTBF: {Number.isFinite(group.mtbf) ? Math.round(group.mtbf).toLocaleString() : "∞"} h</span><span className="mttr">MTTR: {group.mttr.toFixed(2)} h</span><small>{group.tag} · {group.memberCount} blocks</small></button>)}</div></section>}
           <div className="library-section-title asset-section-title"><strong>Data Register</strong><span>{filteredAssets.length}</span></div>
-          {filteredAssets.map(asset => <button className="library-card" key={asset.id} draggable onDragStart={event => beginLibraryDrag(event, { id: asset.id }, asset.description)} onDragEnd={endLibraryDrag} onClick={() => { if (!libraryDragInProgress.current) addAsset(asset); }}><strong>{asset.description}</strong><span className="lambda">λ: {asset.lambda.toExponential(2)} /h</span><span className="mtbf">MTBF: {asset.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "∞"} h</span><span className="mttr">MTTR: {asset.mttr} h</span><small>{asset.tag}</small></button>)}
+          {filteredAssets.map(asset => <button className="library-card" key={asset.id} draggable onDragStart={event => beginLibraryDrag(event, { id: asset.id }, asset.description)} onDragEnd={endLibraryDrag} onClick={() => { if (!libraryDragInProgress.current) addAsset(asset); }}><strong>{asset.description}</strong><span className="lambda">λ: {formatRate(asset.lambda, rate.mode)} /h</span><span className="mtbf">MTBF: {asset.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "∞"} h</span><span className="mttr">MTTR: {asset.mttr} h</span><small>{asset.tag}</small></button>)}
         </div>
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
@@ -738,7 +743,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
             return <Fragment key={node.id}>
               <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} className={`workbench-node ${gate ? "logic-gate-node" : "engineering-block"} ${node.type.replaceAll(" ", "-")} ${node.n && node.r && node.n > 1 ? "koon-node" : ""} ${node.groupId && expandedGroups.includes(node.groupId) ? "group-expanded" : ""} ${selectedNodes.includes(node.id) || selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); if (event.ctrlKey || event.metaKey || event.shiftKey) return; if (!selectedNodes.includes(node.id)) selectOnly(node.id); }} onContextMenu={event => { if (mode === "fta" && gate) { event.preventDefault(); event.stopPropagation(); setGateMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); } else if (mode === "rbd") { if (!selectedNodes.includes(node.id)) selectOnly(node.id); setGroupMenu({ x: event.clientX, y: event.clientY, nodeId: node.id }); } }}>
                 {blockPorts.map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title="Drag to another connection point"/>)}
-                {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && node.n > 1 && <span className="koon-badge" title={`${node.r} of ${node.n} channels required`}>{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{metrics.failureRate.toExponential(2)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
+                {gate ? <><span className="gate-shape gate-svg"><svg viewBox="0 0 64 54" aria-label={`${gateLabel(node.type)} gate`}>{node.type === "gate and" && <path d="M32 3 C18 3 10 14 10 28 V48 H54 V28 C54 14 46 3 32 3Z"/>}{(node.type === "gate or" || node.type === "gate xor") && <><path d="M32 3 C20 13 12 27 10 47 Q32 35 54 47 C52 27 44 13 32 3Z"/>{node.type === "gate xor" && <path className="gate-detail" d="M10 52 Q32 40 54 52"/>}</>}{node.type === "gate not" && <><path d="M10 48 H54 L32 13Z"/><circle cx="32" cy="7" r="4"/></>}</svg><b>{gateLabel(node.type)}</b></span></> : node.groupId ? <><strong className="part-number">{node.subtitle}</strong><div className="expanded-group-members">{groups.find(group => group.id === node.groupId)?.members?.map(member => <span key={member.id}>{member.subtitle || member.title}</span>) ?? <span>Member details unavailable</span>}</div></> : <><strong className="part-number">{asset?.tag ?? node.title}</strong>{node.n && node.r && node.n > 1 && <span className="koon-badge" title={`${node.r} of ${node.n} channels required`}>{node.r}oo{node.n}</span>}<div className="block-values"><span><b>λ</b>{formatRate(metrics.failureRate, rate.mode)} /h</span><span><b>MTBF</b>{metrics.failureRate ? Math.round(meanTimeBetweenFailures(metrics.failureRate)).toLocaleString() : "∞"} h</span><span><b>MTTR</b>{metrics.mttr.toFixed(2)} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
               </div>
             </Fragment>;
           })}
@@ -757,7 +762,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
       {(() => { const node = nodes.find(item => item.id === groupMenu?.nodeId); return node?.groupId ? <><ContextMenuLabel>{node.subtitle}</ContextMenuLabel><ContextMenuSeparator/><ContextMenuItem onSelect={() => ungroupNode(node)}>Expand to original layout</ContextMenuItem><ContextMenuItem onSelect={() => renameGroup(node)}>Rename group</ContextMenuItem><ContextMenuSeparator/><ContextMenuItem onSelect={() => ungroupNode(node)}>Ungroup instance</ContextMenuItem></> : <><ContextMenuLabel>{selectedNodes.length > 1 ? `${selectedNodes.length} blocks selected` : "Block actions"}</ContextMenuLabel><ContextMenuSeparator/>{node && <ContextMenuItem onSelect={() => configureRedundancy(node)}>Configure R-out-of-N</ContextMenuItem>}<ContextMenuItem disabled={selectedNodes.length < 2} onSelect={openGroupDialog}>Group selected blocks</ContextMenuItem><ContextMenuItem onSelect={() => { setSelectedNodes([]); setSelected(0); }}>Clear selection</ContextMenuItem></>; })()}
     </ContextMenuContent>
     </ContextMenu>
-    {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>RBD CALCULATION EXPLANATION</span><h2>{analysis.configuration} reduction</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><ol className="calculation-steps">{edges.map((edge, index) => { const from = nodes.find(node => node.id === edge.from); const to = nodes.find(node => node.id === edge.to); return from && to ? <li key={`${edge.from}-${edge.to}-${index}`}><b>{from.title} → {to.title}</b><span>Reduce this connected pair using the {analysis.configuration.toLowerCase()} relationship.</span></li> : null; })}</ol><p>The reduced equivalent is λ = {analysis.failureRate.toExponential(4)}/h, MTBF = {Number.isFinite(analysis.mtbf) ? `${Math.round(analysis.mtbf).toLocaleString()} h` : "—"}, MTTR = {analysis.mttr.toFixed(2)} h and availability = {(analysis.availability * 100).toFixed(6)}%.</p><code>{analysis.formula}</code><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
+    {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>RBD CALCULATION EXPLANATION</span><h2>{analysis.configuration} reduction</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><ol className="calculation-steps">{edges.map((edge, index) => { const from = nodes.find(node => node.id === edge.from); const to = nodes.find(node => node.id === edge.to); return from && to ? <li key={`${edge.from}-${edge.to}-${index}`}><b>{from.title} → {to.title}</b><span>Reduce this connected pair using the {analysis.configuration.toLowerCase()} relationship.</span></li> : null; })}</ol><p>The reduced equivalent is λ = {formatRate(analysis.failureRate, rate.mode)}/h, MTBF = {Number.isFinite(analysis.mtbf) ? `${Math.round(analysis.mtbf).toLocaleString()} h` : "—"}, MTTR = {analysis.mttr.toFixed(2)} h and availability = {(analysis.availability * 100).toFixed(6)}%.</p><code>{analysis.formula}</code><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
     {pendingGate && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true"><section className="gate-dialog"><span>FAULT-TREE CONNECTION</span><h2>Select logic gate</h2><p>The selected symbol will be inserted between the two component events.</p><div><button onClick={() => confirmGate("gate and")}>AND</button><button onClick={() => confirmGate("gate or")}>OR</button><button onClick={() => confirmGate("gate xor")}>XOR</button><button onClick={() => confirmGate("gate not")}>NOT</button></div><button className="gate-direct" onClick={() => confirmGate("direct")}>Direct / end-event connection</button><button className="gate-cancel" onClick={() => setPendingGate(null)}>Cancel</button></section></div>}
     {gateMenu && <div className="gate-change-menu" style={{ left: gateMenu.x, top: gateMenu.y }} onClick={event => event.stopPropagation()}><strong>Change gate</strong>{(["gate and", "gate or", "gate xor", "gate not"] as GateType[]).map(type => <button key={type} onClick={() => changeGate(gateMenu.nodeId, type)}><span className={`mini-gate ${type.replace("gate ", "")}`}/>{gateLabel(type)}</button>)}</div>}
     {groupDialog && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setGroupDialog(false); }}><section className="gate-dialog group-dialog"><span>REUSABLE RBD SUBSYSTEM</span><h2>Name this group</h2><p>The {selectedNodes.length} selected blocks and their internal connections will be calculated as one equivalent reliability block. External connections will stay attached.</p><label>Group name<input autoFocus value={groupName} maxLength={80} onChange={event => { setGroupName(event.target.value); }} onKeyDown={event => { if (event.key === "Enter") createGroup(); if (event.key === "Escape") setGroupDialog(false); }} placeholder="e.g. Traction power subsystem"/></label><div className="group-dialog-actions"><button className="group-cancel" onClick={() => setGroupDialog(false)}>Cancel</button><button className="group-create" onClick={createGroup}>Create group</button></div></section></div>}

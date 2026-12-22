@@ -29,9 +29,11 @@ import {
   transientCookie,
 } from "./session";
 import { authoriseUrl, cloudAccountEmail, cloudIdentity, exchangeCode } from "./cloud-provider";
-import { acceptInvitation, cloudStatus, createInvitation, ENGINEERING_MODULES, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, subscriberModules, updateSubscriberAccess, validateInvitation, type CloudProvider } from "./cloud-auth";
+import { acceptInvitation, cloudStatus, createInvitation, ENGINEERING_MODULES, isSubscriberAuthorized, listSubscribers, oauthConfigured, revokeSubscriber, saveCloudConnection, subscriberModules, updateSubscriberAccess, validateInvitation, type CloudConnection, type CloudProvider } from "./cloud-auth";
 import { createCloudFolder, deleteCloudEntry, listCloudFiles, readCloudFile, renameCloudEntry, writeCloudFile } from "./cloud-files";
 import { loadCloudConnection } from "./cloud-auth";
+import { CentralDriveConfigError, centralCloudStatus, centralFolderForUser, loadCentralConnection } from "./central-drive";
+import { actorFromLogin, actorFromUser, recordActivity } from "./activity-log";
 import { mailConfigured, newMessageId, sendMail } from "./mail";
 import { mutateRecord, readRecord, removeRecord, storageDescription, StorageWriteError, usingPostgres, usingRedis, writeRecord } from "./store";
 import {
@@ -43,7 +45,7 @@ import {
   updateUsers,
   type StoredUser,
 } from "./users";
-import { approveSupabaseAccessRequest, listSupabaseAccessRequests, rejectSupabaseAccessRequest, supabaseConfigured } from "./supabase";
+import { approveSupabaseAccessRequest, listSupabaseAccessRequests, listSupabaseActivityLogs, rejectSupabaseAccessRequest, supabaseConfigured } from "./supabase";
 import { CALCULATION_BODY_LIMIT, calculateFta, calculateRbd } from "./calculations/rbd-fta";
 import { clientIp, consumeRateLimit, rateLimitHeaders, type RateLimitPolicyName } from "./rate-limit";
 
@@ -96,6 +98,7 @@ function isHiddenProbePath(path: string) {
 function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) return json({ error: error.message }, error.status, error.headers);
   if (error instanceof ContactError) return json({ error: error.message }, error.status, error.headers);
+  if (error instanceof CentralDriveConfigError) return json({ error: error.message }, 503);
   if (error instanceof StorageWriteError) return json({ error: error.message }, 507);
   console.error("[RAMSport] Unhandled API error", error);
   return json({ error: "The server could not complete the request." }, 500);
@@ -511,11 +514,20 @@ function requestContext(request?: Request) {
   return { ...(ip ? { ip } : {}), ...(userAgent ? { userAgent } : {}), ...(device ? { device } : {}) };
 }
 
-async function appendAudit(user: StoredUser, action: string, resource: string, outcome = "success", request?: Request) {
-  await mutateRecord<AuditRecord[]>(rowKey("audit", user.accountId), current => {
+async function appendAudit(user: StoredUser, action: string, resource: string, outcome = "success", request?: Request, detail?: Record<string, unknown>) {
+  const local = mutateRecord<AuditRecord[]>(rowKey("audit", user.accountId), current => {
     const records = Array.isArray(current) ? (current as AuditRecord[]) : [];
     return [...records, { at: new Date().toISOString(), actorId: user.accountId, action, resource, outcome, ...requestContext(request) }].slice(-500);
   });
+  const remote = recordActivity({
+    action,
+    status: outcome === "success" ? "success" : outcome === "denied" || outcome === "blocked" ? outcome : "failed",
+    actor: actorFromUser(user),
+    resource,
+    detail,
+    request,
+  });
+  await Promise.all([local, remote]);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -581,12 +593,12 @@ const DOCUMENT_TEMPLATES: Record<DocumentKind, unknown> = {
   },
   lccpm: {
     formulaVersion: "lcc-pm-iec60300-3-3-v1",
-    inputs: { currency: "EUR", discountRate: 4, escalationRate: 2, operatingHoursPerYear: 8760, horizonYears: 20, customHorizonYears: 10, includeAcquisition: true, includeDisposal: true, overheadRate: 12, residualRiskPerYear: 0, defaultDowntimeCostPerHour: 500 },
+    inputs: { currency: "INR", discountRate: 4, operatingHoursPerYear: 8760, horizonYears: 20, customHorizonYears: 10, includeAcquisition: true, includeDisposal: true, overheadRate: 12, residualRiskPerYear: 0, defaultDowntimeCostPerHour: 500 },
     assets: [],
   },
   lcccm: {
     formulaVersion: "lcc-cm-iec60300-3-3-v1",
-    inputs: { currency: "EUR", discountRate: 4, escalationRate: 2, operatingHoursPerYear: 8760, horizonYears: 20, customHorizonYears: 10, includeAcquisition: true, includeDisposal: true, overheadRate: 12, residualRiskPerYear: 0, defaultDowntimeCostPerHour: 500 },
+    inputs: { currency: "INR", discountRate: 4, operatingHoursPerYear: 8760, horizonYears: 20, customHorizonYears: 10, includeAcquisition: true, includeDisposal: true, overheadRate: 12, residualRiskPerYear: 0, defaultDowntimeCostPerHour: 500 },
     assets: [],
   },
   spares: {
@@ -882,7 +894,19 @@ async function login(request: Request): Promise<Response> {
   const password = (payload?.password ?? "").slice(0, 256);
   const key = username.trim().toLocaleLowerCase();
 
-  enforceLoginLimit(key);
+  try { enforceLoginLimit(key); }
+  catch (error) {
+    await recordActivity({
+      action: "auth.login",
+      status: "blocked",
+      actor: actorFromLogin(username, { provider: "password" }),
+      reason: "rate_limited",
+      request,
+      detail: { username },
+    });
+    throw error;
+  }
+
   const user = await findUserByUsername(username);
   // Always run the PBKDF2 verifier, even for an unknown username, so a wrong
   // username and a wrong password take the same time. Without this the endpoint
@@ -894,14 +918,35 @@ async function login(request: Request): Promise<Response> {
   );
   if (!user || !user.active || !valid) {
     recordLoginFailure(key);
-    // A rejected attempt has no owner to write an audit row for, so it is not
-    // attributed to any account. The attempt counter above still throttles
-    // repeated guesses.
+    const reason = !user ? "unknown_account" : !user.active ? "account_disabled" : user.provider ? "use_cloud_sign_in" : "invalid_password";
+    await recordActivity({
+      action: "auth.login",
+      status: "failed",
+      actor: actorFromLogin(username, user ? { accountId: user.accountId, username: user.username, role: user.role, provider: user.provider ?? "password" } : { provider: "password" }),
+      reason,
+      request,
+      detail: { username },
+    });
     throw new ApiError(401, "Incorrect username or password.");
   }
 
+  // Ordinary accounts may only sign in through Google/Microsoft so a connected
+  // Drive/OneDrive is always present. The built-in admin and test accounts are
+  // the exception; their files go to the central rams.port905@gmail.com Drive.
+  if (!centralFolderForUser(user)) {
+    await recordActivity({
+      action: "auth.login",
+      status: "denied",
+      actor: actorFromLogin(username, { accountId: user.accountId, username: user.username, role: user.role, provider: "password" }),
+      reason: "cloud_drive_required",
+      request,
+      detail: { username, message: "Password login is not available for ordinary accounts." },
+    });
+    throw new ApiError(403, "Password sign-in is only available for the built-in admin and test accounts. Sign in with Google or Microsoft so your files are stored in your connected Drive or OneDrive.");
+  }
+
   loginAttempts.delete(key);
-  await appendAudit(user, "auth.login", "session", "success", request);
+  await appendAudit(user, "auth.login", "session", "success", request, { provider: "password", storage: centralFolderForUser(user) });
   const token = await createSessionToken({
     accountId: user.accountId,
     username: user.username,
@@ -923,10 +968,16 @@ function redirect(path: string, request: Request, cookie?: string) {
 }
 
 async function startCloudLogin(request: Request, provider: CloudProvider, connectUser?: StoredUser): Promise<Response> {
-  if (!oauthConfigured(provider)) return redirect(`/login?error=${encodeURIComponent(`${provider === "google" ? "Google" : "Microsoft"} sign-in is not available yet. Please contact the administrator.`)}`, request);
+  if (!oauthConfigured(provider)) {
+    await recordActivity({ action: "auth.cloud-login", status: "failed", provider, reason: "provider_not_configured", request });
+    return redirect(`/login?error=${encodeURIComponent(`${provider === "google" ? "Google" : "Microsoft"} sign-in is not available yet. Please contact the administrator.`)}`, request);
+  }
   const invitationToken = new URL(request.url).searchParams.get("invite");
   const invitation = invitationToken ? await validateInvitation(invitationToken) : null;
-  if (invitation?.provider && invitation.provider !== provider) throw new ApiError(403, `This email account uses ${invitation.provider === "google" ? "Google Drive" : "Microsoft OneDrive"}.`);
+  if (invitation?.provider && invitation.provider !== provider) {
+    await recordActivity({ action: "auth.cloud-login", status: "denied", provider, reason: "provider_mismatch", request, detail: { invitedProvider: invitation.provider } });
+    throw new ApiError(403, `This email account uses ${invitation.provider === "google" ? "Google Drive" : "Microsoft OneDrive"}.`);
+  }
   const state = randomBytes(24).toString("base64url"), verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const pending: OAuthPending = { state, verifier, ...(invitation ? { invitation: invitationToken! } : {}), ...(connectUser ? { connectAccountId: connectUser.accountId } : {}), provider };
@@ -935,30 +986,91 @@ async function startCloudLogin(request: Request, provider: CloudProvider, connec
 
 async function finishCloudLogin(request: Request, provider: CloudProvider): Promise<Response> {
   const query = new URL(request.url).searchParams;
-  const failure = query.get("error"); if (failure) return redirect(`/login?error=${encodeURIComponent("Cloud sign-in was cancelled.")}`, request);
+  const failure = query.get("error");
+  if (failure) {
+    await recordActivity({ action: "auth.cloud-login", status: "failed", provider, reason: "cancelled", request, detail: { error: failure.slice(0, 200) } });
+    return redirect(`/login?error=${encodeURIComponent("Cloud sign-in was cancelled.")}`, request);
+  }
   const raw = readCookie(request, OAUTH_COOKIE); let pending: OAuthPending | null = null;
   try { pending = raw ? JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as OAuthPending : null; } catch { pending = null; }
-  if (!pending || pending.provider !== provider || pending.state !== query.get("state") || !query.get("code")) throw new ApiError(403, "The sign-in request has expired. Please start again from the login page.");
-  const tokens = await exchangeCode(request, provider, query.get("code")!, pending.verifier);
-  // Resolve and authorize the identity before touching Drive/OneDrive or
-  // creating a RAMSport session. Unapproved users should never reach the
-  // folder-provisioning step or see a post-login access failure.
-  const selectedEmail = await cloudAccountEmail(provider, tokens.accessToken);
-  if (!pending.connectAccountId && !await isSubscriberAuthorized(selectedEmail)) return redirect(`/unauthorized?email=${encodeURIComponent(selectedEmail)}`, request);
-  const connection = await cloudIdentity(provider, tokens);
+  if (!pending || pending.provider !== provider || pending.state !== query.get("state") || !query.get("code")) {
+    await recordActivity({ action: "auth.cloud-login", status: "failed", provider, reason: "invalid_state", request });
+    throw new ApiError(403, "The sign-in request has expired. Please start again from the login page.");
+  }
+  let tokens: Awaited<ReturnType<typeof exchangeCode>>;
+  let selectedEmail: string;
+  try {
+    tokens = await exchangeCode(request, provider, query.get("code")!, pending.verifier);
+    // Resolve and authorize the identity before touching Drive/OneDrive or
+    // creating a RAMSport session. Unapproved users should never reach the
+    // folder-provisioning step or see a post-login access failure.
+    selectedEmail = await cloudAccountEmail(provider, tokens.accessToken);
+  } catch (error) {
+    await recordActivity({
+      action: "auth.cloud-login",
+      status: "failed",
+      provider,
+      reason: "oauth_exchange_failed",
+      request,
+      detail: { message: error instanceof Error ? error.message.slice(0, 300) : "Cloud authorization failed." },
+    });
+    throw error;
+  }
+  if (!pending.connectAccountId && !await isSubscriberAuthorized(selectedEmail)) {
+    await recordActivity({
+      action: "auth.cloud-login",
+      status: "denied",
+      provider,
+      actor: actorFromLogin(selectedEmail, { provider }),
+      reason: "not_authorized",
+      resource: selectedEmail,
+      request,
+      detail: { email: selectedEmail, message: "Email is not an approved RAMSport subscriber." },
+    });
+    return redirect(`/unauthorized?email=${encodeURIComponent(selectedEmail)}`, request);
+  }
+  let connection: CloudConnection;
+  try { connection = await cloudIdentity(provider, tokens); }
+  catch (error) {
+    await recordActivity({
+      action: "auth.cloud-login",
+      status: "failed",
+      provider,
+      actor: actorFromLogin(selectedEmail, { provider }),
+      reason: "cloud_connection_failed",
+      request,
+      detail: { message: error instanceof Error ? error.message.slice(0, 300) : "Cloud connection failed." },
+    });
+    throw error;
+  }
   if (pending.connectAccountId) {
     const user = await requireUser(request);
-    if (user.accountId !== pending.connectAccountId || user.provider) throw new ApiError(403, "This cloud connection request is no longer valid.");
+    if (user.accountId !== pending.connectAccountId || user.provider) {
+      await recordActivity({ action: "cloud.connect", status: "denied", actor: actorFromUser(user), provider, reason: "invalid_connect_request", request });
+      throw new ApiError(403, "This cloud connection request is no longer valid.");
+    }
     await saveCloudConnection(user.accountId, connection);
     for (const folder of ["Projects", "Autosave"]) { try { await createCloudFolder(connection, folder); } catch { /* Existing folders are expected on reconnect. */ } }
-    await appendAudit(user, "cloud.connect", provider);
+    await appendAudit(user, "cloud.connect", provider, "success", request, { email: connection.email, provider });
     return redirect("/dashboard", request);
   }
-  if (!await isSubscriberAuthorized(connection.email)) return redirect(`/unauthorized?email=${encodeURIComponent(connection.email)}`, request);
+  if (!await isSubscriberAuthorized(connection.email)) {
+    await recordActivity({
+      action: "auth.cloud-login",
+      status: "denied",
+      provider,
+      actor: actorFromLogin(connection.email, { provider }),
+      reason: "not_authorized",
+      resource: connection.email,
+      request,
+      detail: { email: connection.email, message: "Email is not an approved RAMSport subscriber." },
+    });
+    return redirect(`/unauthorized?email=${encodeURIComponent(connection.email)}`, request);
+  }
   const user = await upsertCloudUser(connection.email, provider, await subscriberModules(connection.email)); await saveCloudConnection(user.accountId, connection);
   for (const folder of ["Projects", "Autosave"]) { try { await createCloudFolder(connection, folder); } catch { /* Existing folders are expected on reconnect. */ } }
   if (pending.invitation && await validateInvitation(pending.invitation, connection.email)) await acceptInvitation(pending.invitation);
-  await appendAudit(user, "auth.cloud-login", provider);
+  await appendAudit(user, "auth.cloud-login", provider, "success", request, { email: connection.email, provider, rootId: connection.rootId });
   const token = await createSessionToken({ accountId: user.accountId, username: user.username, role: user.role, signedInAt: nowIso() });
   return new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "x-robots-tag": ROBOTS_HEADER, "set-cookie": sessionCookie(token, request) } });
 }
@@ -1024,7 +1136,7 @@ async function grantEnquiryAccess(request: Request, user: StoredUser, enquiry: C
         error = "Email delivery is not configured. Share the invite link manually.";
       }
       results.push({ email, inviteUrl, expiresAt: invitation.expiresAt, emailSent, error });
-      await appendAudit(user, "subscriber.authorize", email);
+      await appendAudit(user, "subscriber.authorize", email, "success", request, { invitedBy: user.username });
     } catch (issue) {
       results.push({ email, inviteUrl: null, expiresAt: null, emailSent: false, error: issue instanceof Error ? issue.message : "Access could not be authorized." });
     }
@@ -1061,7 +1173,7 @@ async function approveEnquiry(request: Request, user: StoredUser, id: string): P
     return updated;
   }));
   if (!updated) updated = { ...enquiry, status: "approved", approvedEmails, approvedAt: now, approvedBy: user.username };
-  await appendAudit(user, "enquiry.approve", id);
+  await appendAudit(user, "enquiry.approve", id, "success", request, { approvedEmails });
   return json({ ok: true, enquiry: updated, results }, 201);
 }
 
@@ -1082,7 +1194,7 @@ async function rejectEnquiry(request: Request, user: StoredUser, id: string): Pr
     updated = { id: remote.id, name: remote.name, organisation: remote.organisation, email: remote.email, query: remote.reason, createdAt: remote.created_at, status: "rejected" };
   }
   if (updated) await rejectSupabaseAccessRequest(updated.email, user.username);
-  await appendAudit(user, "enquiry.reject", id);
+  await appendAudit(user, "enquiry.reject", id, "success", request, { email: updated?.email });
   return json({ ok: true, enquiry: updated });
 }
 
@@ -1149,7 +1261,7 @@ async function replyToEnquiry(request: Request, user: StoredUser, id: string): P
     return [...list, saved].slice(-500);
   });
   const updated = saved ?? { ...target, replies: [...existingReplies, reply] };
-  await appendAudit(user, "enquiry.reply", id);
+  await appendAudit(user, "enquiry.reply", id, "success", request, { subject });
   return json({ ok: true, enquiry: updated, reply }, 201);
 }
 
@@ -1167,7 +1279,7 @@ async function sendInvitation(request: Request, user: StoredUser): Promise<Respo
       emailSent = true;
     } catch { /* The link is returned so the administrator can share it. */ }
   }
-  await appendAudit(user, "subscriber.invite", email);
+  await appendAudit(user, "subscriber.invite", email, "success", request, { provider: invitation.provider, expiresAt: invitation.expiresAt });
   return json({ ok: true, email: invitation.email, provider: invitation.provider, expiresAt: invitation.expiresAt, inviteUrl, emailSent });
 }
 
@@ -1178,12 +1290,12 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
   if (request.method === "DELETE") {
     await revokeSubscriber(email);
     await updateUsers(users => { const existing = users.find(candidate => candidate.usernameKey === email.toLowerCase() && candidate.provider); if (existing) existing.active = false; });
-    await appendAudit(user, "subscriber.revoke", email);
+    await appendAudit(user, "subscriber.revoke", email, "success", request);
     return json({ ok: true });
   }
   if (request.method === "PATCH") {
     const modules = Array.isArray(payload?.modules) ? payload.modules.filter(value => typeof value === "string") as string[] : [];
-    try { const access = await updateSubscriberAccess(email, modules, payload?.expiresAt); await appendAudit(user, "subscriber.update", email); return json({ access }); }
+    try { const access = await updateSubscriberAccess(email, modules, payload?.expiresAt); await appendAudit(user, "subscriber.update", email, "success", request, { modules, expiresAt: access.expiresAt }); return json({ access }); }
     catch (error) { throw badRequest(error instanceof Error ? error.message : "Subscriber access could not be updated."); }
   }
   const modules = Array.isArray(payload?.modules) ? payload.modules.filter(value => typeof value === "string") as string[] : undefined;
@@ -1196,7 +1308,7 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
   let deliveryError: string | undefined;
   if (mailConfigured()) { try { await sendMail(access.email, "Your RAMSport access is approved", approvalMessage("", inviteUrl, invitation.expiresAt)); emailSent = true; } catch (error) { deliveryError = error instanceof Error ? error.message : "The configured mail provider rejected the message."; } }
   else deliveryError = "Email delivery is not configured.";
-  await appendAudit(user, "subscriber.authorize", email);
+  await appendAudit(user, "subscriber.authorize", email, "success", request, { expiresAt: access.expiresAt });
   return json({ access, inviteUrl, expiresAt: invitation.expiresAt, emailSent, ...(deliveryError ? { deliveryError } : {}) }, 201);
 }
 
@@ -1240,29 +1352,70 @@ const MAX_TRACKER_EVENTS = 200;
 
 async function tracker(request: Request, actor: StoredUser): Promise<Response> {
   const users = (await loadUsers()).slice(0, MAX_TRACKER_USERS);
-  const activity: Array<AuditRecord & { username: string }> = [];
-  for (const user of users) {
-    const records = (await readRecord<AuditRecord[]>(rowKey("audit", user.accountId)) ?? []).slice(-MAX_TRACKER_EVENTS);
-    for (const record of records) activity.push({ ...record, username: user.username });
+  const activity: Array<AuditRecord & { username: string; email?: string }> = [];
+  const remoteLogs = await listSupabaseActivityLogs(MAX_TRACKER_EVENTS).catch(() => null);
+  if (remoteLogs && remoteLogs.length) {
+    for (const row of remoteLogs) {
+      activity.push({
+        at: row.created_at,
+        actorId: row.actor_account_id ?? "",
+        action: row.action,
+        resource: row.resource,
+        outcome: row.status,
+        ...(row.ip ? { ip: row.ip } : {}),
+        ...(row.user_agent ? { userAgent: row.user_agent } : {}),
+        ...(row.device ? { device: row.device } : {}),
+        username: row.actor_username || row.actor_email || "(unknown)",
+        ...(row.actor_email ? { email: row.actor_email } : {}),
+      });
+    }
+  } else {
+    for (const user of users) {
+      const records = (await readRecord<AuditRecord[]>(rowKey("audit", user.accountId)) ?? []).slice(-MAX_TRACKER_EVENTS);
+      for (const record of records) activity.push({ ...record, username: user.username });
+    }
   }
   activity.sort((a, b) => b.at.localeCompare(a.at));
   const now = Date.now();
   const events = activity.slice(0, MAX_TRACKER_EVENTS);
   const fileEvents = events.filter(event => /^(project\.(create|document\.create|folder\.create|save|rename|delete))$/.test(event.action));
-  const lastLogin = events.find(event => event.action === "auth.login");
+  const lastLogin = events.find(event => (event.action === "auth.login" || event.action === "auth.cloud-login") && event.outcome === "success");
   return json({
     generatedAt: new Date().toISOString(),
     application: { status: "operational", checkedAt: new Date().toISOString(), storage: storageDescription(), uptimeSeconds: Math.round(process.uptime()) },
     users: users.map(user => ({ accountId: user.accountId, username: user.username, role: user.role, createdAt: user.createdAt, activityCount: events.filter(event => event.actorId === user.accountId).length, saves: events.filter(event => event.actorId === user.accountId && event.action === "project.save").length, files: events.filter(event => event.actorId === user.accountId && /^(project\.(create|document\.create|folder\.create))$/.test(event.action)).length, lastActivity: events.find(event => event.actorId === user.accountId)?.at ?? null })),
     activity: events,
-    summary: { totalEvents: events.length, fileEvents: fileEvents.length, saves: events.filter(event => event.action === "project.save").length, activeLast24Hours: new Set(events.filter(event => now - new Date(event.at).getTime() < 86_400_000).map(event => event.actorId)).size, lastLogin: lastLogin ? { username: lastLogin.username, at: lastLogin.at, device: lastLogin.device, ip: lastLogin.ip } : null },
+    summary: { totalEvents: events.length, fileEvents: fileEvents.length, saves: events.filter(event => event.action === "project.save").length, failedLogins: events.filter(event => event.action.startsWith("auth.") && event.outcome !== "success").length, activeLast24Hours: new Set(events.filter(event => now - new Date(event.at).getTime() < 86_400_000).map(event => event.actorId)).size, lastLogin: lastLogin ? { username: lastLogin.username, at: lastLogin.at, device: lastLogin.device, ip: lastLogin.ip } : null },
     subscription: { status: "review-required", message: "Configure subscription expiry monitoring when organisation subscription dates are connected." },
     viewer: actor.username,
   });
 }
 
+/** Central Drive storage for built-in admin/test; personal cloud for everyone else. */
+async function storageConnectionForUser(user: StoredUser): Promise<CloudConnection | null> {
+  const centralFolder = centralFolderForUser(user);
+  if (centralFolder) return loadCentralConnection(centralFolder);
+  return loadCloudConnection(user.accountId);
+}
+
+async function requireCloudStorage(user: StoredUser): Promise<CloudConnection> {
+  let connection: CloudConnection | null;
+  try { connection = await storageConnectionForUser(user); }
+  catch (error) {
+    if (error instanceof CentralDriveConfigError) throw new ApiError(503, error.message);
+    throw error;
+  }
+  if (!connection) throw new ApiError(409, "Connect Google Drive or OneDrive before saving project files.");
+  return connection;
+}
+
 async function listFiles(user: StoredUser): Promise<Response> {
-  const connection = await loadCloudConnection(user.accountId);
+  let connection: CloudConnection | null;
+  try { connection = await storageConnectionForUser(user); }
+  catch (error) {
+    if (error instanceof CentralDriveConfigError) throw new ApiError(503, error.message);
+    throw error;
+  }
   if (!connection) return json({ storage: "unconnected", root: "project", entries: [], recent: [], stats: { projects: 0, files: 0, bytes: 0 } });
   const map = await listCloudFiles(connection);
   const fullTree = buildTree(map);
@@ -1272,28 +1425,25 @@ async function listFiles(user: StoredUser): Promise<Response> {
   return json({ storage: connection.provider, root: "project", entries, recent, stats: storageStats(map), ...(truncated ? { truncated: true } : {}) });
 }
 
-async function requireCloudStorage(accountId: string) {
-  const connection = await loadCloudConnection(accountId);
-  if (!connection) throw new ApiError(409, "Connect Google Drive or OneDrive before saving project files.");
-  return connection;
-}
-
 async function createEntry(request: Request, user: StoredUser): Promise<Response> {
   const accountId = user.accountId;
   const payload = await request.json().catch(() => null) as { action?: string; name?: string; parent?: string; kind?: string } | null;
   const action = payload?.action ?? "";
   const now = nowIso();
-  const cloud = await requireCloudStorage(accountId);
+  const cloud = await requireCloudStorage(user);
   if (cloud) {
     let relativePath = "";
-    if (action === "create-project") { relativePath = `Projects/${safeName(payload?.name)}`; await createCloudFolder(cloud, relativePath); }
-    else if (action === "create-folder") { relativePath = `${normalisePath(payload?.parent).path}/${safeName(payload?.name)}`; await createCloudFolder(cloud, relativePath); }
+    let auditAction = "";
+    if (action === "create-project") { relativePath = `Projects/${safeName(payload?.name)}`; await createCloudFolder(cloud, relativePath); auditAction = "project.create"; }
+    else if (action === "create-folder") { relativePath = `${normalisePath(payload?.parent).path}/${safeName(payload?.name)}`; await createCloudFolder(cloud, relativePath); auditAction = "project.folder.create"; }
     else if (action === "create-document") {
       const kind = DOCUMENT_KINDS.find(item => item.kind === payload?.kind); if (!kind) throw badRequest("Choose a RAMSport document type.");
       relativePath = `${normalisePath(payload?.parent).path}/${withDocumentExtension(payload?.name ?? "", kind.kind)}`;
       await writeCloudFile(cloud, relativePath, `${JSON.stringify(DOCUMENT_TEMPLATES[kind.kind])}\n`);
+      auditAction = "project.document.create";
     } else throw badRequest("Unsupported storage action.");
-    await appendAudit(user, action, relativePath); return json({ ok: true, relativePath }, 201);
+    await appendAudit(user, auditAction, relativePath, "success", request, { kind: auditAction, storage: cloud.centralFolder ? `central:${cloud.centralFolder}` : cloud.provider, provider: cloud.provider });
+    return json({ ok: true, relativePath }, 201);
   }
 
   const created = await updateFiles<{ relativePath: string; audit: string }>(accountId, map => {
@@ -1339,7 +1489,7 @@ async function createEntry(request: Request, user: StoredUser): Promise<Response
     throw badRequest("Unsupported storage action.");
   });
 
-  await appendAudit(user, created.audit, created.relativePath);
+  await appendAudit(user, created.audit, created.relativePath, "success", request, { kind: created.audit, storage: "local" });
   return json({ ok: true, relativePath: created.relativePath }, 201);
 }
 
@@ -1348,11 +1498,12 @@ async function renameEntry(request: Request, user: StoredUser): Promise<Response
   const payload = await request.json().catch(() => null) as { path?: string; name?: string } | null;
   const now = nowIso();
   const source = normalisePath(payload?.path).path;
-  const cloud = await requireCloudStorage(accountId);
+  const cloud = await requireCloudStorage(user);
   if (cloud) {
     let name = safeName(payload?.name); if (extensionOf(source) && !extensionOf(name)) name += extensionOf(source);
     await renameCloudEntry(cloud, source, name); const target = `${parentOf(source) ? `${parentOf(source)}/` : ""}${name}`;
-    await appendAudit(user, "project.rename", target); await rewriteSaveLocations(accountId, source, target); return json({ ok: true, relativePath: target });
+    await appendAudit(user, "project.rename", target, "success", request, { from: source, to: target, storage: cloud.centralFolder ? `central:${cloud.centralFolder}` : cloud.provider, provider: cloud.provider });
+    await rewriteSaveLocations(accountId, source, target); return json({ ok: true, relativePath: target });
   }
 
   const target = await updateFiles<string>(accountId, map => {
@@ -1383,7 +1534,7 @@ async function renameEntry(request: Request, user: StoredUser): Promise<Response
     return renamed;
   });
 
-  await appendAudit(user, "project.rename", target);
+  await appendAudit(user, "project.rename", target, "success", request, { from: source, to: target, storage: "local" });
   if (target !== source) await rewriteSaveLocations(accountId, source, target);
   return json({ ok: true, relativePath: target });
 }
@@ -1391,8 +1542,13 @@ async function renameEntry(request: Request, user: StoredUser): Promise<Response
 async function deleteEntry(request: Request, user: StoredUser): Promise<Response> {
   const accountId = user.accountId;
   const source = normalisePath(new URL(request.url).searchParams.get("path")).path;
-  const cloud = await requireCloudStorage(accountId);
-  if (cloud) { await deleteCloudEntry(cloud, source); await appendAudit(user, "project.delete", source); await rewriteSaveLocations(accountId, source, null); return json({ ok: true, relativePath: source }); }
+  const cloud = await requireCloudStorage(user);
+  if (cloud) {
+    await deleteCloudEntry(cloud, source);
+    await appendAudit(user, "project.delete", source, "success", request, { path: source, storage: cloud.centralFolder ? `central:${cloud.centralFolder}` : cloud.provider, provider: cloud.provider });
+    await rewriteSaveLocations(accountId, source, null);
+    return json({ ok: true, relativePath: source });
+  }
 
   await updateFiles(accountId, map => {
     if (!map[source]) throw new ApiError(404, "That file or folder no longer exists.");
@@ -1402,7 +1558,7 @@ async function deleteEntry(request: Request, user: StoredUser): Promise<Response
     touchParents(map, source, nowIso());
   });
 
-  await appendAudit(user, "project.delete", source);
+  await appendAudit(user, "project.delete", source, "success", request, { path: source, storage: "local" });
   await rewriteSaveLocations(accountId, source, null);
   return json({ ok: true, relativePath: source });
 }
@@ -1410,10 +1566,11 @@ async function deleteEntry(request: Request, user: StoredUser): Promise<Response
 async function readDocument(request: Request, user: StoredUser): Promise<Response> {
   const accountId = user.accountId;
   const path = normalisePath(new URL(request.url).searchParams.get("path")).path;
-  const cloud = await requireCloudStorage(accountId);
+  const cloud = await requireCloudStorage(user);
   if (cloud) {
     const file = await readCloudFile(cloud, path); if (byteLength(file.content) > MAX_DOCUMENT_BYTES) throw badRequest("This cloud document is too large to open.");
     let data: unknown = null; try { data = file.content.trim() ? JSON.parse(file.content) : null; } catch { data = null; }
+    await appendAudit(user, "project.open", path, "success", request, { path, size: byteLength(file.content), storage: cloud.centralFolder ? `central:${cloud.centralFolder}` : cloud.provider, provider: cloud.provider });
     return json({ path, data, modified: file.modified, size: byteLength(file.content), storage: cloud.provider });
   }
   const map = await loadFiles(accountId);
@@ -1430,6 +1587,7 @@ async function readDocument(request: Request, user: StoredUser): Promise<Respons
       data = null;
     }
   }
+  await appendAudit(user, "project.open", path, "success", request, { path, size: byteLength(content), storage: "local" });
   return json({ path, data, modified: entry.modified, size: byteLength(content) });
 }
 
@@ -1445,14 +1603,19 @@ async function writeDocument(request: Request, user: StoredUser): Promise<Respon
   if (byteLength(text) > MAX_DOCUMENT_BYTES) throw badRequest("This document is too large to save.");
 
   const now = nowIso();
-  const cloud = await requireCloudStorage(accountId);
-  if (cloud) { await writeCloudFile(cloud, path, text); await appendAudit(user, "project.save", path); return json({ ok: true, path, modified: now, size: byteLength(text), storage: cloud.provider }); }
+  const cloud = await requireCloudStorage(user);
+  if (cloud) {
+    await writeCloudFile(cloud, path, text);
+    await appendAudit(user, "project.save", path, "success", request, { path, size: byteLength(text), storage: cloud.centralFolder ? `central:${cloud.centralFolder}` : cloud.provider, provider: cloud.provider });
+    return json({ ok: true, path, modified: now, size: byteLength(text), storage: cloud.provider });
+  }
   await updateFiles(accountId, map => {
     const parent = parentOf(path);
     if (!parent || map[parent]?.kind !== "dir") throw badRequest("The folder no longer exists.");
     map[path] = { kind: "file", modified: now, created: map[path]?.created ?? now, content: text };
     touchParents(map, path, now);
   });
+  await appendAudit(user, "project.save", path, "success", request, { path, size: byteLength(text), storage: "local" });
 
   return json({ ok: true, path, modified: now, size: byteLength(text) });
 }
@@ -1493,11 +1656,11 @@ async function saveProfile(request: Request, user: StoredUser): Promise<Response
 
   const profile: ProfileRecord = { displayName, avatarPreset, avatarDataUrl, updatedAt: nowIso() };
   await writeRecord(rowKey("profile", user.accountId), profile);
-  await appendAudit(user, "profile.update", "profile");
+  await appendAudit(user, "profile.update", "profile", "success", request, { displayName, avatarUpdated: Boolean(avatarDataUrl || avatarPreset) });
   return json({ ok: true, profile: profileDto(user, profile) });
 }
 
-async function removePhoto(user: StoredUser): Promise<Response> {
+async function removePhoto(request: Request, user: StoredUser): Promise<Response> {
   const current = await loadProfile(user.accountId, user.username);
   await writeRecord(rowKey("profile", user.accountId), {
     displayName: current.displayName,
@@ -1505,7 +1668,7 @@ async function removePhoto(user: StoredUser): Promise<Response> {
     avatarDataUrl: null,
     updatedAt: nowIso(),
   } satisfies ProfileRecord);
-  await appendAudit(user, "profile.photo.remove", "profile");
+  await appendAudit(user, "profile.photo.remove", "profile", "success", request);
   return json({ ok: true });
 }
 
@@ -1548,13 +1711,19 @@ async function setSaveLocation(request: Request, user: StoredUser): Promise<Resp
 }
 
 async function recordAudit(request: Request, user: StoredUser): Promise<Response> {
-  const allowed = new Set(["module.open", "admin.user.create", "admin.user.delete", "document.rename"]);
-  const payload = await request.json().catch(() => null) as { action?: string; resource?: string } | null;
+  const allowed = new Set(["module.open", "admin.user.create", "admin.user.delete", "document.rename", "report.export", "file.export"]);
+  const payload = await request.json().catch(() => null) as { action?: string; resource?: string; detail?: unknown } | null;
   const action = payload?.action ?? "";
   if (!action || !allowed.has(action)) throw badRequest("Unsupported audit action.");
   if (action.startsWith("admin.") && user.role !== "admin") throw new ApiError(403, "Administrator access required.");
-  const resource = (payload?.resource ?? "application").slice(0, 160);
-  await appendAudit(user, action, resource);
+  const resource = (payload?.resource ?? "application").slice(0, 240);
+  let detail: Record<string, unknown> | undefined;
+  if (payload?.detail && typeof payload.detail === "object" && !Array.isArray(payload.detail)) {
+    const serialised = JSON.stringify(payload.detail);
+    if (serialised.length <= 12_000) detail = payload.detail as Record<string, unknown>;
+  }
+  const auditAction = action === "file.export" ? "report.export" : action;
+  await appendAudit(user, auditAction, resource, "success", request, detail);
   return json({ ok: true }, 201);
 }
 
@@ -1645,7 +1814,7 @@ async function createUser(request: Request, actor: StoredUser): Promise<Response
     return user;
   });
 
-  await appendAudit(actor, "admin.user.create", created.username);
+  await appendAudit(actor, "admin.user.create", created.username, "success", request, { role: created.role, createdBy: actor.username });
   return json({
     user: {
       id: created.accountId,
@@ -1659,7 +1828,7 @@ async function createUser(request: Request, actor: StoredUser): Promise<Response
   }, 201);
 }
 
-async function deleteUser(accountId: string, actor: StoredUser): Promise<Response> {
+async function deleteUser(request: Request, accountId: string, actor: StoredUser): Promise<Response> {
   const removed = await updateUsers(users => {
     const index = users.findIndex(candidate => candidate.accountId === accountId);
     if (index < 0) throw badRequest("That user no longer exists.");
@@ -1673,7 +1842,7 @@ async function deleteUser(accountId: string, actor: StoredUser): Promise<Respons
   // but drop its remembered locations and audit rows.
   await removeRecord(rowKey("save-locations", removed.accountId)).catch(() => undefined);
   await removeRecord(rowKey("audit", removed.accountId)).catch(() => undefined);
-  await appendAudit(actor, "admin.user.delete", removed.username);
+  await appendAudit(actor, "admin.user.delete", removed.username, "success", request, { accountId: removed.accountId });
   return json({ ok: true });
 }
 
@@ -1780,9 +1949,12 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
 
     if (path === "/api/profile" && method === "GET") return await getProfile(user);
     if (path === "/api/profile" && method === "POST") return await saveProfile(request, user);
-    if (path === "/api/profile" && method === "DELETE") return await removePhoto(user);
+    if (path === "/api/profile" && method === "DELETE") return await removePhoto(request, user);
     if (path === "/api/profile/image" && method === "GET") return await profileImage(user);
-    if (path === "/api/cloud/status" && method === "GET") return json({ connection: await cloudStatus(user.accountId) });
+    if (path === "/api/cloud/status" && method === "GET") {
+      const centralFolder = centralFolderForUser(user);
+      return json({ connection: centralFolder ? centralCloudStatus(centralFolder) : await cloudStatus(user.accountId) });
+    }
     if (path === "/api/cloud/connect/google" && method === "GET") return await startCloudLogin(request, "google", user);
     if (path === "/api/cloud/connect/microsoft" && method === "GET") return await startCloudLogin(request, "microsoft", user);
 
@@ -1820,7 +1992,10 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     if (path === "/api/admin/users" && method === "GET") {
       return await listUsers();
     }
-    if (path === "/api/admin/tracker" && method === "GET") return await tracker(request, user);
+    if (path === "/api/admin/tracker" && method === "GET") {
+      if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
+      return await tracker(request, user);
+    }
     if (path === "/api/admin/users" && method === "POST") {
       return await createUser(request, user);
     }
@@ -1866,7 +2041,7 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
       } catch {
         throw badRequest("That account id is not valid.");
       }
-      return await deleteUser(accountId, user);
+      return await deleteUser(request, accountId, user);
     }
     if (path.startsWith("/api/admin/users/") && method === "PATCH") {
       const accountId = decodeURIComponent(path.slice("/api/admin/users/".length));

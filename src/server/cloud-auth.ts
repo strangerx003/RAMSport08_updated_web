@@ -17,6 +17,8 @@ export type CloudConnection = {
   expiresAt: number;
   rootId: string;
   connectedAt: string;
+  /** Set for built-in admin/test connections whose root is a central Drive folder. */
+  centralFolder?: "admin" | "test";
 };
 export type Invitation = { email: string; emailKey: string; tokenHash: string; provider?: CloudProvider; expiresAt: string; acceptedAt?: string; revokedAt?: string; invitedBy: string; createdAt: string };
 export type SubscriberAccess = {

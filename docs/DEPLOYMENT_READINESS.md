@@ -1,23 +1,23 @@
 # RAMSport Deployment Readiness
 
-**Reviewed:** 20 December 2026
+**Reviewed:** 22 December 2026
 **Version:** `package.json` → `2.0.0`
 **Build:** Next.js 16.4.6 (webpack), React 19.3.1, Node.js 20+ required
 
-## Status: Ready for deployment with one known test-script deviation
+## Status: Ready for deployment
 
-The application typechecks, builds and passes the static security scan. The production
-configuration and storage model are in place. One pre-existing workbench assertion still
-fails; it does not block the build but must be tracked before claiming a fully green gate.
+The application typechecks, builds, passes the static security scan and passes the workbench
+regression script. Optional central Google Drive and Supabase activity logging are
+environment-gated.
 
-## Verification (20 December 2026)
+## Verification (22 December 2026)
 
 | Check | Command | Result |
 |---|---|---|
 | TypeScript | `npm run typecheck` | Pass — zero errors |
 | Production build | `npm run build` | Pass — compiled and generated static pages |
 | Security scan | `npm run test:security` | Pass — "Security regression checks passed." |
-| Workbench regression | `npm run test:workbench` | Fail — pre-existing FMECA assertion expects heading `Failure ID [No]` (`scripts/verify-workbench.mjs:247`) |
+| Workbench regression | `npm run test:workbench` | Pass — FMECA columns, shared rate formatting, activity logging and central Drive checks |
 | Live API security | `npm run test:api` | Requires a running instance; not executed in this review |
 
 `npm run check` chains typecheck, workbench, security and build; it currently stops at the

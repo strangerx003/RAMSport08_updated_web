@@ -6,7 +6,7 @@ The full maintained guide is [docs/operations/MANUAL.md](docs/operations/MANUAL.
 
 ## Tracker and monitoring
 
-Administrators can open `/tracker` or select **Tracker** in the administrator navigation. It shows application uptime, storage status, user activity totals, login/logout events, file saves and file operations, plus best-effort device and IP information from login requests.
+Administrators can open `/tracker` or select **Tracker** in the administrator navigation. It shows application uptime, storage status, user activity totals, login/logout events, failed logins, file saves and file operations, plus best-effort device and IP information from login requests. When configured, events are read from the central Supabase activity log.
 
 The tracker is an operational audit view, not a keystroke monitor. Precise time spent actively editing a file is not inferred from request logs; it requires a future browser heartbeat with appropriate user notice and retention controls.
 
@@ -21,6 +21,8 @@ RAMSport uses Google OAuth and/or Microsoft OAuth for sign-in, with the matching
 - Users sign in with Google or Microsoft and grant RAMSport permission to create and use a private `RAMSport` folder in their own Drive or OneDrive.
 - Each user’s files are associated with that user’s RAMSport account.
 - Google and Microsoft OAuth tokens are stored server-side, encrypted with `RAMSPORT_TOKEN_ENCRYPTION_KEY`.
+- The built-in administrator (`admin-siva905`) and development test account (`test-user`) use
+  separate folders in the central Google Drive when `RAMSPORT_CENTRAL_DRIVE_*` credentials are set.
 
 ## 2. Administrator deployment checklist
 
@@ -31,6 +33,8 @@ Required for Google sign-in and Drive storage:
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `RAMSPORT_TOKEN_ENCRYPTION_KEY`
+- `RAMSPORT_CENTRAL_DRIVE_REFRESH_TOKEN` or a central Drive service-account credential
+- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the central activity log
 - PostgreSQL connection settings used by the deployment
 
 Optional for Microsoft sign-in and OneDrive storage:
@@ -108,7 +112,8 @@ Administrators can:
 - send or resend invitations;
 - revoke subscriber access;
 - review users and enquiry requests;
-- create password-based user accounts when that feature is enabled.
+ - manage approved cloud subscribers; password sign-in is reserved for the built-in administrator
+   and development test account.
 
 Remove access from RAMSport and revoke the application from the user’s Google or Microsoft account when an employee leaves the organisation.
 

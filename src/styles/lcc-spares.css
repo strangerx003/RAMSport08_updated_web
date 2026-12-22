@@ -40,6 +40,7 @@
   box-shadow: 0 5px 18px rgba(18, 42, 66, 0.07);
   font-size: 11px;
 }
+
 :is(.lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench):has(:is(.lcc-pm-statusbar, .lcc-cm-statusbar, .spares-statusbar)) {
   grid-template-rows: auto 28px minmax(0, 1fr);
 }
@@ -321,6 +322,71 @@
   letter-spacing: 0.03em;
   text-align: left;
   white-space: nowrap;
+}
+
+/* Currency is a global calculation setting, so keep it with the document
+   actions on the right side of the toolbar. */
+:is(.lcc-pm-toolbar, .lcc-cm-toolbar) .lcc-currency-field {
+  margin-left: auto;
+}
+
+/* LCC worksheet headers mirror the FMECA two-level grouped layout.  The
+   group row makes the engineering context clear while the filter row keeps
+   every editable field independently sortable/filterable. */
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) {
+  --lcc-group-head-h: 24px;
+  --lcc-head-h: 36px;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead tr.lcc-header-groups th:not([rowspan]) {
+  height: var(--lcc-group-head-h) !important;
+  padding-top: 0;
+  padding-bottom: 0;
+  background: #e5eef6 !important;
+  color: #1d4e6b;
+  border-bottom-color: #c2d1de;
+  text-align: center;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead tr.lcc-header-groups th[rowspan="2"] {
+  top: 0;
+  height: calc(var(--lcc-group-head-h) + var(--lcc-head-h)) !important;
+  white-space: normal;
+  text-align: center;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead tr.lcc-header-sub th {
+  top: var(--lcc-group-head-h);
+  height: var(--lcc-head-h) !important;
+  white-space: normal;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead .lcc-group-reliability {
+  background: #e8f4f4 !important;
+  color: #17636a;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead .lcc-group-maintenance {
+  background: #f7f0de !important;
+  color: #735c1e;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead .lcc-group-cost {
+  background: #eeeafa !important;
+  color: #5b4d86;
+}
+
+:is(.lcc-pm-workbench, .lcc-cm-workbench)
+  :is(.lcc-pm-data-table, .lcc-cm-data-table) thead .lcc-group-notes {
+  background: #f0f3f6 !important;
+  color: #53677c;
 }
 
 :is(.lcc-pm-workbench, .lcc-cm-workbench, .spares-workbench)

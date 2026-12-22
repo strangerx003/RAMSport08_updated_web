@@ -23,11 +23,17 @@ Your email must match the address approved by the administrator. A different acc
 
 ## Cloud storage (Google Drive or OneDrive)
 
-RAMSport creates or uses a private `RAMSport` folder in your own Google Drive or Microsoft OneDrive. Your project documents are stored there once the provider is connected. A standard password account must connect a provider before creating or saving project files.
+RAMSport creates or uses a private `RAMSport` folder in your own Google Drive or Microsoft OneDrive. Your project documents are stored there once the provider is connected. Ordinary subscriber accounts sign in through their approved provider; only the built-in administrator and development test account use the central Drive folders.
 
 - Do not delete or rename the `RAMSport` folder while projects are active.
 - Do not share the folder unless your organisation permits it.
 - If access was revoked or the folder was deleted, reconnect Google Drive or OneDrive and approve the permissions again.
+
+## Failure-rate display
+
+λ failure rates display in scientific notation by default, for example `1.200E-05`. Use the
+worksheet **Scientific / Number** control to switch λ cells to `0.000` format. FPMH cells
+remain normal numbers, and mixed-rate tables show the control disabled.
 
 ## Working with projects
 

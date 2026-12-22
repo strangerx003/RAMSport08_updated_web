@@ -1492,7 +1492,7 @@ html[data-theme="dark"] .app-layout .page-content :is(tbody td, tbody tr) {
   overflow: visible !important;
   text-overflow: clip !important;
   vertical-align: middle !important;
-  text-align: center !important;
+  text-align: left !important;
   font-size: 10.5px !important;
   font-weight: 750 !important;
   letter-spacing: 0 !important;
@@ -1581,14 +1581,14 @@ html[data-theme="dark"] .app-layout .page-content :is(tbody td, tbody tr) {
 .app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-title {
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: flex-start !important;
   min-width: 0 !important;
   width: 100% !important;
   overflow: visible !important;
   text-overflow: clip !important;
   white-space: normal !important;
   overflow-wrap: break-word !important;
-  text-align: center !important;
+  text-align: left !important;
   line-height: 1.16 !important;
 }
 
@@ -1964,7 +1964,7 @@ html[data-theme="dark"] .app-layout .page-content :is(tbody td, tbody tr) {
   padding: 4px 2px !important;
   font-size: 9px !important;
   letter-spacing: 0 !important;
-  text-align: center !important;
+  text-align: left !important;
   white-space: nowrap !important;
   overflow: visible !important;
   text-overflow: clip !important;
@@ -2398,9 +2398,9 @@ html[data-theme="dark"] .app-layout .main-area .page-content .risk-undesirable {
 }
 
 .app-layout .main-area .page-content .weibull-material-table td.weibull-actions-cell {
-  padding: 0 8px 0 0 !important;
+  padding: 0 8px !important;
   border-right: 0 !important;
-  text-align: right !important;
+  text-align: left !important;
 }
 
 .app-layout .main-area .page-content .weibull-material-table tbody tr:last-child td.weibull-actions-cell {
@@ -2408,10 +2408,10 @@ html[data-theme="dark"] .app-layout .main-area .page-content .risk-undesirable {
 }
 
 /* --------------------------------------------------------------------------
-   Tabular cells: numbers right-aligned, identifiers left-aligned.
+   Tabular cells share the Quantity column alignment: left and middle.
    -------------------------------------------------------------------------- */
 .app-layout .main-area .page-content .weibull-material-table :is(input[type="number"], .weibull-material-calc) {
-  text-align: right !important;
+  text-align: left !important;
 }
 /* ==========================================================================
    Shell width, placeholder modules and diagram editors
@@ -2600,7 +2600,7 @@ html[data-theme="dark"] .app-layout .main-area .page-content .risk-undesirable {
   font-size: 9px !important;
   line-height: 1.2 !important;
   letter-spacing: 0.01em !important;
-  text-align: right !important;
+  text-align: left !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: clip !important;
@@ -3681,9 +3681,12 @@ html[data-theme="dark"] .app-layout .main-area .page-content :is(.rbd-workbench,
 }
 .app-layout .admin-validity-input > div :is(input, select) { border-radius: 5px !important; }
 
-@media (max-width: 720px) {
-  .app-layout .admin-subscriber-table-wrap { overflow-x: auto !important; }
-  .app-layout .admin-subscriber-table { min-width: 640px !important; }
+/* Narrow windows: keep the subscriber table inside the directory card by
+   wrapping the row actions instead of introducing a horizontal scrollbar. */
+@media (max-width: 620px) {
+  .app-layout .admin-users .admin-subscriber-table :is(th, td) { padding-left: 6px; padding-right: 6px; }
+  .app-layout .admin-users .admin-row-actions { max-width: 100%; flex-wrap: wrap; white-space: normal; gap: 4px; }
+  .app-layout .admin-users .admin-action-link { padding: 0 8px; font-size: 11px; }
 }
 .app-layout .page-content .excel-column-heading {
   display: flex;

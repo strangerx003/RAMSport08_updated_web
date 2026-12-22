@@ -21,6 +21,11 @@ filesystem store otherwise.
 | `NEXT_PUBLIC_CDN_URL` | No | Optional CDN origin for public assets and Next.js chunks. Unset keeps the CSP self-only. |
 | `NEXT_PUBLIC_SHOW_TEST_ACCESS` | No | Set to `off` to hide the evaluation **Test access** hint on the sign-in card. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | No | Optional Supabase access-control integration; keep the service-role key server-side only. |
+| `RAMSPORT_CENTRAL_DRIVE_REFRESH_TOKEN` | No | Google OAuth refresh token with Drive scope for `rams.port905@gmail.com`; routes built-in accounts to central Drive folders. |
+| `RAMSPORT_CENTRAL_DRIVE_CLIENT_ID`, `RAMSPORT_CENTRAL_DRIVE_CLIENT_SECRET` | No | Optional OAuth client override for central Drive. |
+| `RAMSPORT_CENTRAL_DRIVE_SERVICE_ACCOUNT_JSON`, `RAMSPORT_CENTRAL_DRIVE_SERVICE_ACCOUNT_FILE` | No | Alternative service-account credential for central Drive. |
+| `RAMSPORT_CENTRAL_DRIVE_ROOT_ID` | No | Existing Drive folder ID under which RAMSport creates `admin` and `test` folders. |
+| `RAMSPORT_CENTRAL_DRIVE_IMPERSONATE` | No | Optional Workspace user for service-account domain-wide delegation. |
 | `NODE_VERSION` | No | Hosting hint for Render. `20.18.0` is used by `render.yaml`. |
 | `RAMSPORT_GMAIL_USER` | Mail | Sending address, for example `rams.port905@gmail.com`. Defaults to that address. |
 | `RAMSPORT_GMAIL_CLIENT_ID`, `RAMSPORT_GMAIL_CLIENT_SECRET` | Mail (OAuth2) | Separate OAuth client used only for Gmail API sending; not shared with Google sign-in. |
@@ -38,8 +43,12 @@ filesystem store otherwise.
 ## Notes
 
 - `NEXT_PUBLIC_BASE_PATH` is read at build time. Rebuild after changing it.
-- Standard password accounts are created by an administrator. They must connect
-  Google Drive or OneDrive before creating or saving project files.
+- Standard subscriber accounts authenticate with an approved cloud provider and store files in
+  their own connected Drive/OneDrive folder. Only built-in accounts use central Drive.
+- The `test-user` seed exists outside production by default; `RAMSPORT_DEV_ACCOUNTS` explicitly
+  enables or disables development seeds.
+- Apply `supabase/migrations/20261222170000_user_activity_logs.sql` before relying on the
+  central activity log. Logging is best-effort and does not block user requests.
 - Without a PostgreSQL URL on a serverless host, the filesystem store is **ephemeral**; the
   server logs a warning at startup and data is lost on redeploy. Use PostgreSQL in production.
 - With Supabase on Vercel, set `DATABASE_URL` to the SSL-enabled Transaction pooler URI

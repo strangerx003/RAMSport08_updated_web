@@ -182,6 +182,7 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
       if (format === "xlsx") await exportExcel();
       if (format === "pptx") await exportPowerPoint();
       if (format === "docx") await exportWord();
+      await logReportExport();
       setOpen(false);
     } catch (reason) {
       console.error(reason);
@@ -493,6 +494,31 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
       ...explanationChildren,
     ] }] });
     downloadBlob(await Packer.toBlob(document), `${safeName}.docx`);
+  }
+
+  async function logReportExport() {
+    const fileName = `${safeName}.${format}`;
+    try {
+      await fetch("/api/audit", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: "report.export",
+          resource: fileName,
+          detail: {
+            fileName,
+            format,
+            title,
+            moduleId,
+            project,
+            author: author.trim() || undefined,
+            rowCount: rows.length,
+            orientation: resolvedOrientation(collectVectorDiagram()),
+            generatedAt: new Date().toISOString(),
+          },
+        }),
+      });
+    } catch { /* The report is already downloaded; logging must not block it. */ }
   }
 
   function downloadBlob(blob: Blob, name: string) {

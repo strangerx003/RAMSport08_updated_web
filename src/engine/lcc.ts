@@ -49,8 +49,6 @@ export type LccInputs = {
   currency: string;
   /** Nominal annual discount rate, percent. */
   discountRate: number;
-  /** Annual cost escalation, percent. */
-  escalationRate: number;
   operatingHoursPerYear: number;
   /** Default whole-life horizon, years. */
   horizonYears: number;
@@ -67,9 +65,8 @@ export type LccInputs = {
 };
 
 export const DEFAULT_LCC_INPUTS: LccInputs = {
-  currency: "EUR",
+  currency: "INR",
   discountRate: 4,
-  escalationRate: 2,
   operatingHoursPerYear: 8760,
   horizonYears: 20,
   customHorizonYears: 10,
@@ -492,12 +489,11 @@ function horizonYears(inputs: LccInputs, key: LccPeriodKey) {
 
 function periodResult(inputs: LccInputs, acquisition: number, disposal: number, recurring: number, years: number, key: LccPeriodKey, label: string): LccPeriodResult {
   const discount = rate(inputs.discountRate);
-  const escalation = rate(inputs.escalationRate);
   const undiscounted = (inputs.includeAcquisition ? acquisition : 0)
-    + recurringNominal(recurring, years, escalation)
+    + recurringNominal(recurring, years, 0)
     + (inputs.includeDisposal ? disposal : 0);
   const npv = (inputs.includeAcquisition ? acquisition : 0)
-    + recurringPresentValue(recurring, years, discount, escalation)
+    + recurringPresentValue(recurring, years, discount, 0)
     + (inputs.includeDisposal ? disposal * discountFactor(discount, years) : 0);
   const hours = nonNegative(inputs.operatingHoursPerYear) * years;
   return {
@@ -550,10 +546,10 @@ export function analyzeLcc(document: LccDocument, mode: LccMode, selectedKey: Lc
 
     const years = horizonYears(inputs, selectedKey);
     const npv = (inputs.includeAcquisition ? costs.acquisition : 0)
-      + recurringPresentValue(recurring, years, rate(inputs.discountRate), rate(inputs.escalationRate))
+      + recurringPresentValue(recurring, years, rate(inputs.discountRate), 0)
       + (inputs.includeDisposal ? costs.disposal * discountFactor(rate(inputs.discountRate), years) : 0);
     const undiscounted = (inputs.includeAcquisition ? costs.acquisition : 0)
-      + recurringNominal(recurring, years, rate(inputs.escalationRate))
+      + recurringNominal(recurring, years, 0)
       + (inputs.includeDisposal ? costs.disposal : 0);
 
     assetResults.push({
@@ -602,14 +598,14 @@ export function analyzeLcc(document: LccDocument, mode: LccMode, selectedKey: Lc
   });
   const selected = periods.find(period => period.key === selectedKey) ?? periods[3];
 
-  const recurringPv = recurringPresentValue(annualRecurring, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate));
+  const recurringPv = recurringPresentValue(annualRecurring, selected.years, rate(inputs.discountRate), 0);
   const categoryValues: { key: string; label: string; amount: number }[] = [
-    { key: "labour", label: "Labour", amount: recurringPresentValue(annualLabour, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
-    { key: "material", label: "Materials & spares", amount: recurringPresentValue(annualMaterial, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
-    { key: "support", label: "Support & logistics", amount: recurringPresentValue(annualSupport, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
-    { key: "downtime", label: "Downtime / consequential", amount: recurringPresentValue(annualDowntime, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
-    { key: "overhead", label: "Overhead", amount: recurringPresentValue(annualOverhead, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
-    { key: "residual", label: "Residual-risk allowance", amount: recurringPresentValue(annualResidualRisk, selected.years, rate(inputs.discountRate), rate(inputs.escalationRate)) },
+    { key: "labour", label: "Labour", amount: recurringPresentValue(annualLabour, selected.years, rate(inputs.discountRate), 0) },
+    { key: "material", label: "Materials & spares", amount: recurringPresentValue(annualMaterial, selected.years, rate(inputs.discountRate), 0) },
+    { key: "support", label: "Support & logistics", amount: recurringPresentValue(annualSupport, selected.years, rate(inputs.discountRate), 0) },
+    { key: "downtime", label: "Downtime / consequential", amount: recurringPresentValue(annualDowntime, selected.years, rate(inputs.discountRate), 0) },
+    { key: "overhead", label: "Overhead", amount: recurringPresentValue(annualOverhead, selected.years, rate(inputs.discountRate), 0) },
+    { key: "residual", label: "Residual-risk allowance", amount: recurringPresentValue(annualResidualRisk, selected.years, rate(inputs.discountRate), 0) },
     { key: "acquisition", label: "Acquisition", amount: inputs.includeAcquisition ? acquisition : 0 },
     { key: "disposal", label: "Disposal / retirement", amount: inputs.includeDisposal ? disposal * discountFactor(rate(inputs.discountRate), selected.years) : 0 },
   ];
@@ -627,13 +623,13 @@ export function analyzeLcc(document: LccDocument, mode: LccMode, selectedKey: Lc
   const stages = stageValues.map(entry => ({ ...entry, share: entry.amount / stageTotal }));
 
   const baseNpv = selected.npv;
-  function npvWith(patch: { labour?: number; material?: number; support?: number; downtime?: number; residual?: number; discount?: number; escalation?: number }) {
+  function npvWith(patch: { labour?: number; material?: number; support?: number; downtime?: number; residual?: number; discount?: number }) {
     const labour = patch.labour ?? annualLabour;
     const material = patch.material ?? annualMaterial;
     const overhead = overheadOf(inputs, labour, material);
     const recurring = labour + material + (patch.support ?? annualSupport) + (patch.downtime ?? annualDowntime) + overhead + (patch.residual ?? annualResidualRisk);
     return (inputs.includeAcquisition ? acquisition : 0)
-      + recurringPresentValue(recurring, selected.years, rate(patch.discount ?? inputs.discountRate), rate(patch.escalation ?? inputs.escalationRate))
+      + recurringPresentValue(recurring, selected.years, rate(patch.discount ?? inputs.discountRate), 0)
       + (inputs.includeDisposal ? disposal * discountFactor(rate(patch.discount ?? inputs.discountRate), selected.years) : 0);
   }
   const sensitivityInputs: { key: string; label: string; value: number }[] = [
@@ -644,7 +640,6 @@ export function analyzeLcc(document: LccDocument, mode: LccMode, selectedKey: Lc
     { key: "downtime-up", label: "Downtime +20%", value: npvWith({ downtime: annualDowntime * 1.2 }) },
     { key: "support-up", label: "Support +20%", value: npvWith({ support: annualSupport * 1.2 }) },
     { key: "residual-up", label: "Residual risk +50%", value: npvWith({ residual: annualResidualRisk * 1.5 }) },
-    { key: "escalation-up", label: "Escalation +1 point", value: npvWith({ escalation: safe(inputs.escalationRate) + 1 }) },
   ];
   const sensitivity = sensitivityInputs.map(entry => ({
     key: entry.key,

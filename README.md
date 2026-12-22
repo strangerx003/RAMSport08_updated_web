@@ -6,7 +6,9 @@ MIL-HDBK-217F prediction, FMEA/FMECA and the project Data Register.
 This is the **server-backed build**. Accounts, profiles, remembered locations, module
 snapshots and audit events are stored on the server. When a subscriber connects Google or
 Microsoft, engineering documents are stored in that account's own Google Drive or OneDrive
-folder; the server holds the encrypted delegated tokens, not the document bodies. The browser
+folder; the server holds the encrypted delegated tokens, not the document bodies. The built-in
+administrator and development test accounts use separate folders in the central
+`rams.port905@gmail.com` Google Drive when central Drive credentials are configured. The browser
 only holds a signed, HttpOnly session cookie and writes nothing to localStorage,
 sessionStorage or IndexedDB.
 
@@ -41,7 +43,8 @@ The public landing page is at `/`. Sign in at `/login`.
   always be opened again.
 - The sign-in card offers Google and Microsoft accounts for approved subscribers.
   Google accounts use Google Drive; Microsoft personal and work accounts use OneDrive.
-  The existing username/password form remains available for the administrator.
+  Password sign-in is restricted to the built-in administrator and development test accounts;
+  ordinary subscriber accounts use their approved Google or Microsoft provider.
 - Enquiry acknowledgements, approval emails and invite links are sent through the Gmail API with
   an OAuth2 refresh token. Set `RAMSPORT_GMAIL_USER`, `RAMSPORT_GMAIL_CLIENT_ID`,
   `RAMSPORT_GMAIL_CLIENT_SECRET` and `RAMSPORT_GMAIL_REFRESH_TOKEN` (scope `gmail.send`).
@@ -125,7 +128,17 @@ filesystem, so two simultaneous saves cannot silently overwrite each other.
 Every module originates its components from the project Data Register. Project files are
 plain folders, so documents can live wherever the user creates them; the resolver finds the
 project's `.data` register and falls back to a saved register snapshot only when none exists.
-Engineering files require a connected Google Drive or Microsoft OneDrive account.
+Engineering files require a connected Google Drive or Microsoft OneDrive account, except for the
+built-in administrator and development test accounts, which use central Drive folders when
+`RAMSPORT_CENTRAL_DRIVE_*` credentials are configured.
+
+### Failure-rate display
+
+Failure rates use a shared worksheet formatter. λ values default to engineering scientific
+notation such as `1.200E-05` and can be toggled to a three-decimal normal number; FPMH values
+remain normal numbers. Mixed λ/FPMH tables show the conversion control disabled. FMECA has
+21 columns with Failure Effect and Risk Level grouped; prevention, detection, reliability
+classification and remarks are ungrouped.
 
 ## Deploy
 
@@ -222,8 +235,8 @@ npm run build
 ```
 
 `npm run check` runs typecheck, the workbench regression script, the security scan and the
-production build. The workbench script currently fails one pre-existing FMECA assertion
-(`Failure ID [No]` heading); the application build and the other gates pass. See
+production build. The current verification pass has all static gates green. `npm run test:api`
+requires the app to be running at `http://localhost:3000`. See
 [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) for the current results.
 
 ## Documentation

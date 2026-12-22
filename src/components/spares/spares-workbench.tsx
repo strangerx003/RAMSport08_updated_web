@@ -22,6 +22,8 @@ import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
+import { RateFormatToggle, RateInput, useRateDisplay } from "@/components/ui/rate-format-toggle";
+import { formatRate } from "@/lib/rate-format";
 
 const FALLBACK_SPARES_INPUTS: SparesInputs = {
   currency: "USD",
@@ -70,9 +72,12 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
   const [stockFilter, setStockFilter] = useState("");
   const [riskFilter, setRiskFilter] = useState("");
   const [tableSort, setTableSort] = useState<ExcelSortState>(null);
+  const rate = useRateDisplay("lambda");
   const hydratedPath = useRef<string | null>(null);
   const autoSeeded = useRef(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  useEffect(() => { setLambdaFilter(""); }, [rate.mode]);
 
   useEffect(() => {
     setSaveTarget(documentPath ?? null);
@@ -170,16 +175,19 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
 
   useEffect(() => {
     if (!analysis) return;
-    const rows: ExportRow[] = analysis.items.map(result => ({
-      tag: result.tag,
-      description: result.description,
-      lambda: result.mtbfHours ? result.mtbfHours.toFixed(1) : "—",
-      mttr: (record.items.find(item => item.id === result.id)?.mttr ?? 0).toFixed(1),
-      recommendedSpares: Math.round(result.recommendedSpares),
-      cycleServiceLevel: `${(result.cycleServiceLevel * 100).toFixed(1)}%`,
-    }));
+    const rows: ExportRow[] = analysis.items.map(result => {
+      const item = record.items.find(entry => entry.id === result.id);
+      return {
+        tag: result.tag,
+        description: result.description,
+        lambda: item ? formatRate(item.lambda, rate.mode) : "—",
+        mttr: (item?.mttr ?? 0).toFixed(1),
+        recommendedSpares: Math.round(result.recommendedSpares),
+        cycleServiceLevel: `${(result.cycleServiceLevel * 100).toFixed(1)}%`,
+      };
+    });
     onReportChange?.(rows);
-  }, [analysis, record.items, onReportChange]);
+  }, [analysis, record.items, rate.mode, onReportChange]);
 
   function snapshot(): SparesDocument {
     return {
@@ -285,7 +293,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
         excelFilterMatches(descriptionFilter, item.description) &&
         excelFilterMatches(systemFilter, item.system) &&
         excelFilterMatches(qtyFilter, item.qtyInstalled) &&
-        excelFilterMatches(lambdaFilter, item.lambda) &&
+        excelFilterMatches(lambdaFilter, formatRate(item.lambda, rate.mode)) &&
         excelFilterMatches(mttrFilter, item.mttr) &&
         excelFilterMatches(leadTimeFilter, item.leadTimeDays) &&
         excelFilterMatches(repairFilter, item.repairTurnaroundDays) &&
@@ -351,7 +359,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
         <button type="button" className="spares-button" onClick={addItem} disabled={saving}>
           <Icons.plus/><span>Add item</span>
         </button>
-        <button type="button" className="spares-button" onClick={() => void saveNow()} disabled={saving}>
+        <button type="button" className="spares-button" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined}>
           <Icons.save/><span>{saving ? "Saving…" : "Save"}</span>
         </button>
         <button type="button" className="spares-button primary" onClick={() => setSaveOpen(true)}>
@@ -365,7 +373,9 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
         <aside className="spares-input-panel">
           <div className="spares-panel-head">
             <div><strong>Items</strong><span>Imported from the Data Register or added manually</span></div>
-            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag, description or system"/></label><button type="button" className="spares-button small" onClick={importRegister} disabled={registerLoading}>
+            <label className="module-table-filter"><span>Filter items</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag, description or system"/></label>
+            <RateFormatToggle kind="lambda" mode={rate.mode} onToggle={rate.toggle} className="spares-rate-toggle"/>
+            <button type="button" className="spares-button small" onClick={importRegister} disabled={registerLoading}>
               <Icons.table/><span>{registerLoading ? "Loading…" : "Import"}</span>
             </button>
           </div>
@@ -394,7 +404,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
                   <th><ExcelColumnFilter label="Description" values={record.items.map(item => item.description)} value={descriptionFilter} onChange={setDescriptionFilter} onSort={direction => setTableSort({ key: "description", direction })}/></th>
                   <th><ExcelColumnFilter label="System" values={record.items.map(item => item.system)} value={systemFilter} onChange={setSystemFilter} onSort={direction => setTableSort({ key: "system", direction })}/></th>
                   <th><ExcelColumnFilter label="Qty" values={record.items.map(item => item.qtyInstalled)} value={qtyFilter} onChange={setQtyFilter} numeric onSort={direction => setTableSort({ key: "qty", direction })}/></th>
-                  <th><ExcelColumnFilter label="λ" values={record.items.map(item => item.lambda)} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
+                  <th><ExcelColumnFilter label="λ" values={record.items.map(item => formatRate(item.lambda, rate.mode))} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th>
                   <th><ExcelColumnFilter label="MTTR (h)" values={record.items.map(item => item.mttr)} value={mttrFilter} onChange={setMttrFilter} numeric onSort={direction => setTableSort({ key: "mttr", direction })}/></th>
                   <th><ExcelColumnFilter label="Lead time (d)" values={record.items.map(item => item.leadTimeDays)} value={leadTimeFilter} onChange={setLeadTimeFilter} numeric onSort={direction => setTableSort({ key: "leadTime", direction })}/></th>
                   <th><ExcelColumnFilter label="Repair (d)" values={record.items.map(item => item.repairTurnaroundDays)} value={repairFilter} onChange={setRepairFilter} numeric onSort={direction => setTableSort({ key: "repair", direction })}/></th>
@@ -415,7 +425,7 @@ export default function SparesWorkbench({ documentPath, onReportChange }: { docu
                         <td><input type="text" value={item.description} onChange={event => updateItem(item.id, { description: event.target.value })} aria-label={`Description for ${item.tag}`}/></td>
                         <td>{item.system}</td>
                         <td><input type="number" min="1" step="1" value={String(item.qtyInstalled)} onChange={event => updateItem(item.id, { qtyInstalled: numberValue(event.target.value, 1) })} aria-label={`Installed quantity for ${item.tag}`}/></td>
-                        <td><input type="number" min="0" step="0.000001" value={String(item.lambda)} onChange={event => updateItem(item.id, { lambda: numberValue(event.target.value) })} aria-label={`Failure rate for ${item.tag}`}/></td>
+                        <td><RateInput value={item.lambda} mode={rate.mode} onCommit={lambda => updateItem(item.id, { lambda })} ariaLabel={`Failure rate (λ) for ${item.tag}`}/></td>
                         <td><input type="number" min="0" step="0.1" value={String(item.mttr)} onChange={event => updateItem(item.id, { mttr: numberValue(event.target.value) })} aria-label={`MTTR for ${item.tag}`}/></td>
                         <td><input type="number" min="1" step="1" value={String(item.leadTimeDays)} onChange={event => updateItem(item.id, { leadTimeDays: numberValue(event.target.value, 1) })} aria-label={`Lead time for ${item.tag}`}/></td>
                         <td><input type="number" min="1" step="1" value={String(item.repairTurnaroundDays)} onChange={event => updateItem(item.id, { repairTurnaroundDays: numberValue(event.target.value, 1) })} aria-label={`Repair turnaround for ${item.tag}`}/></td>

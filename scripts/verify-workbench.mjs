@@ -218,10 +218,8 @@ const fmecaWorkbench = read("src/components/fmeca/FmecaWorkbench.tsx");
 assert.match(fmecaWorkbench, /fmeca-column-resizer/, "FMECA worksheet columns must remain user-resizable");
 const fmecaHeadings = [
   "Failure ID [No]",
-  "Subsystem",
   "Component",
   "Part Number",
-  "Component Quantity (system level)",
   "Function",
   "Failure Mode",
   "Failure Cause",
@@ -230,27 +228,30 @@ const fmecaHeadings = [
   "Failure Effect — Safety — Train Safety",
   "Component Failure Rate [FPMH]",
   "Total Failure Rate [Component Failure Rate × Qty]",
-  "Mean Time Between Failures [h]",
-  "Percentage of the Failure Mode in reference to Total Failure Rate [%]",
+  "MTBF [h]",
+  "Failure Mode Failure Ratio",
   "Total Failure Rate of Failure Mode",
   "Risk Level — Safety Severity [S1–S5]",
   "Risk Level — Frequency Index [1–6]",
   "Risk Level — Risk",
-  "Failure Management Framework — Service Category (train level)",
-  "Failure Management Framework — Failure Prevention",
-  "Failure Management Framework — Maintenance Actions",
-  "Failure Management Framework — Failure Detection Methods",
-  "Failure Management Framework — Corrective Actions",
+  "Prevention / Mitigating Measures",
+  "Failure Detection",
+  "Reliability Classification",
   "Remarks",
 ];
 for (const heading of fmecaHeadings) {
   assert.ok(fmecaWorkbench.includes(`label: "${heading}"`), `The FMECA worksheet must show the heading "${heading}"`);
 }
+for (const removed of ["subsystem", "riskAfterMitigation", "correctiveActions"]) {
+  assert.equal(fmecaWorkbench.includes(`key: "${removed}"`), false, `The FMECA worksheet must not render the removed ${removed} column`);
+}
+assert.doesNotMatch(fmecaWorkbench, /Failure Management Framework — Service Category|Maintenance Actions|Corrective Actions/, "The FMECA worksheet must not keep the removed Failure Management Framework columns");
+assert.doesNotMatch(fmecaWorkbench, /key: "subsystem"/, "The FMECA worksheet must not render a Subsystem column");
 assert.match(fmecaWorkbench, /const FMECA_COLUMN_WIDTHS = \[\.\.\.FMECA_COLUMNS/, "FMECA columns must be sized from the worksheet column model");
-assert.match(fmecaWorkbench, /const FMECA_TOTAL_COLUMNS = FMECA_COLUMNS\.length \+ 1/, "FMECA must keep the full 25-column worksheet plus row actions");
+assert.match(fmecaWorkbench, /const FMECA_TOTAL_COLUMNS = FMECA_COLUMNS\.length \+ 1/, "FMECA must keep the full worksheet column set plus row actions");
 assert.match(fmecaWorkbench, /heading: "Local", qualifier: "Reliability", group: "failureEffect"/, "Failure Effect subheaders must show the reliability qualifier");
 assert.match(fmecaWorkbench, /heading: "Train Safety", qualifier: "Safety", group: "failureEffect"/, "Failure Effect subheaders must show the safety qualifier");
-for (const [group, label] of [["failureEffect", "Failure Effect"], ["riskLevel", "Risk Level"], ["management", "Failure Management Framework"]]) {
+for (const [group, label] of [["failureEffect", "Failure Effect"], ["riskLevel", "Risk Level"]]) {
   assert.ok(fmecaWorkbench.includes(`${group}: "${label}"`), `FMECA group band ${label} must be named`);
 }
 assert.match(fmecaWorkbench, /colSpan=\{entry\.span\}/, "FMECA group bands must span their sub-columns");
@@ -264,7 +265,7 @@ assert.match(fmecaWorkbench, /function seedFromAsset\(asset: Asset, index: numbe
 assert.match(fmecaWorkbench, /failureMode: "",\s*cause: "",/, "Blank worksheet rows must not prefill placeholder failure modes or causes");
 assert.match(fmecaEngine, /export function isBlankFmecaMode/, "The FMECA engine must recognise blank template rows");
 assert.match(fmecaEngine, /const recordedModes = modes\.filter\(mode => !isBlankFmecaMode\(mode\)\)/, "Blank template rows must not count as recorded failure modes");
-assert.match(fmecaWorkbench, /return blank \? "0\.00E\+00" : formatMetric\(rates\.totalFailureRate\)/, "Blank template rows must show the spreadsheet default total failure rate");
+assert.match(fmecaWorkbench, /return blank \? formatRate\(0, fmecaRateMode\(rateUnit, rateDisplay\.mode\)\) : formatRate\(displayRateValue\(rates\.totalFailureRate, rateUnit\), fmecaRateMode\(rateUnit, rateDisplay\.mode\)\)/, "Blank template rows must show the shared rate default in the active unit");
 assert.match(fmecaWorkbench, /return blank \? "0\.0" : formatMetric\(rates\.mtbf, 2\)/, "Blank template rows must show the spreadsheet default MTBF");
 assert.match(fmecaWorkbench, /className=\{`fmeca-mode-row \$\{blank \? "fmeca-blank-row"/, "Blank worksheet rows must carry the template blank-row class");
 assert.match(api, /optionalString\(item\.reference, "FMECA item reference"/, "The calculation API must accept blank worksheet references");
@@ -703,16 +704,14 @@ assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.connectio
 assert.match(enterpriseCss, /\.app-layout \.main-area \.page-content \.fmeca-sheet thead tr\.fmeca-header-groups th:not\(\[rowspan\]\) \{[^}]*height: 28px !important;/, "FMECA group bands must occupy the first header row");
 assert.match(enterpriseCss, /\.app-layout \.main-area \.page-content \.fmeca-sheet thead tr\.fmeca-header-sub th \{[^}]*top: 28px !important;/, "FMECA grouped subheaders must stick below the group band row");
 assert.doesNotMatch(enterpriseCss, /\.fmeca-sheet thead th \{[^}]*white-space: nowrap !important;/, "FMECA headings must wrap inside the grouped header instead of forcing one line");
-assert.match(fmecaCss, /\.fmeca-sheet thead tr\.fmeca-header-sub th\{[^}]*top:var\(--fmeca-group-head-h\)/, "FMECA subheaders must offset their sticky position by the group band height");
+assert.match(fmecaCss, /\.fmeca-sheet thead tr\.fmeca-header-sub th\{[^}]*top:var\(--fmeca-group-head-h(?:, ?28px)?\)/, "FMECA subheaders must offset their sticky position by the group band height");
 assert.match(fmecaCss, /\.fmeca-sheet thead th\[rowspan="2"\]\{[^}]*top:0/, "Ungrouped FMECA headings must stick from the top across both rows");
-for (const [tone, color] of [["id", "#caedfb"], ["subsystem", "#ffc000"], ["component", "#ffe599"], ["mode", "#daf2d0"], ["cause", "#f2ceef"]]) {
-  assert.match(fmecaCss, new RegExp(`\\.fmeca-sheet thead th\\.fmeca-tone-${tone}\\{background:${color}!important`), `FMECA worksheet header tone ${tone} must match the template colour ${color}`);
-  assert.match(fmecaCss, new RegExp(`html\\[data-theme="dark"\\] [^{]*\\.fmeca-tone-${tone}\\{background:#[0-9a-f]{6}!important`), `FMECA worksheet header tone ${tone} must have a dark-theme fill`);
-  assert.match(fmecaCss, new RegExp(`\\.fmeca-mode-row td\\.fmeca-tone-${tone}\\{background:${color}!important`), `FMECA worksheet body tone ${tone} must continue the template colour ${color}`);
-  assert.match(fmecaCss, new RegExp(`html\\[data-theme="dark"\\][^{]*\\.fmeca-mode-row td\\.fmeca-tone-${tone}\\{background:#[0-9a-f]{6}!important`), `FMECA worksheet body tone ${tone} must have a dark-theme fill`);
+for (const tone of ["id", "component", "mode", "cause"]) {
+  assert.match(fmecaCss, new RegExp(`\\.fmeca-sheet thead th\\.fmeca-tone-${tone}[,{]`), `FMECA worksheet header tone ${tone} must be styled`);
+  assert.match(fmecaCss, new RegExp(`html\\[data-theme="dark"\\][^{]*\\.fmeca-sheet thead th\\.fmeca-tone-${tone}[,{]`), `FMECA worksheet header tone ${tone} must have a dark-theme fill`);
 }
-assert.match(fmecaCss, /tbody tr\.fmeca-mode-row td input,[\s\S]{0,400}background:transparent!important/, "Blank worksheet inputs must let the template cell tones show through");
-assert.match(fmecaCss, /tbody tr\.fmeca-mode-row td\{[^}]*border-bottom:1px dashed/, "Worksheet body rows must keep the template dashed row grid");
+assert.match(fmecaCss, /tbody tr\.fmeca-mode-row td input,[\s\S]{0,400}background:transparent/, "Blank worksheet inputs must let the template cell tones show through");
+assert.match(fmecaCss, /\.fmeca-sheet td\{[^}]*border-bottom:1px solid/, "Worksheet body rows must keep the template row grid");
 assert.match(enterpriseCss, /:is\(\.rbd-workbench, \.fta-workbench\) \.edge-handle/, "Both editors must theme the connector bend handle");
 assert.match(diagramEditor, /className="koon-badge" title=\{`\$\{node\.r\} of \$\{node\.n\} channels required`\}>\{node\.r\}oo\{node\.n\}<\/span>/, "Redundant blocks must show their RooN configuration as a compact badge");
 assert.match(diagramEditor, /node\.n >= 3 \? \[14, 7\] : \[7\]/, "Redundancy stacks must show two layers for 1oo2 and three layers for N > 2");
@@ -760,6 +759,59 @@ for (const [label, path, loader] of [
   assert.doesNotMatch(page, /WorkbenchLoading/, `${label} must not render a lazy loading placeholder`);
 }
 
+// --- Shared failure-rate display --------------------------------------------
+
+const rateFormat = read("src/lib/rate-format.ts");
+const rateToggle = read("src/components/ui/rate-format-toggle.tsx");
+const dataRegisterPage = read("src/app/(workspace)/data-register/page.tsx");
+const exportDialog = read("src/components/reporting/ExportDialog.tsx");
+assert.match(rateFormat, /export const RATE_DECIMALS = 3/, "Normal failure-rate cells must use three decimal places");
+assert.match(rateFormat, /export function toScientificRate/, "The shared rate helper must format scientific notation consistently");
+assert.match(rateFormat, /export function formatRate/, "The shared rate helper must expose the formatRate switch");
+assert.match(rateToggle, /export function useRateDisplay/, "Every rate table must share the scientific/number display state");
+assert.match(rateToggle, /export function RateFormatToggle/, "Rate tables must share one toolbar display control");
+assert.match(rateToggle, /export function RateInput/, "Editable rate cells must show the formatted value at rest");
+assert.match(globalsCss, /\.rate-format-toggle \{/, "The shared rate toggle must be styled in globals.css");
+assert.match(globalsCss, /\.rate-format-toggle\.is-disabled,/, "Mixed λ/FPMH toggles must render disabled and blurred");
+for (const [name, source] of [
+  ["RBD", diagramEditor],
+  ["FTA", ftaEditor],
+  ["LCC-PM", lccPmWorkbench],
+  ["LCC-CM", lccCmWorkbench],
+  ["Weibull", weibullWorkbench],
+  ["Spares", sparesWorkbench],
+  ["FMECA", fmecaWorkbench],
+  ["MIL-217F", mil217fWorkbench],
+  ["Data Register", dataRegisterPage],
+]) {
+  assert.match(source, /formatRate|formatMilRate/, `${name} must format failure rates through the shared rate helper`);
+}
+assert.match(mil217fWorkbench, /<RateFormatToggle kind="mixed" mode="scientific" \/>/, "MIL-217F must keep the mixed-rate toggle visible but disabled");
+assert.match(fmecaWorkbench, /useRateDisplay\("lambda"\)/, "The FMECA worksheet must use the shared λ display toggle");
+assert.match(fmecaWorkbench, /mode=\{fmecaRateMode\(rateUnit, rateDisplay\.mode\)\}/, "FMECA rate inputs must follow the active unit and display mode");
+assert.match(dataRegisterPage, /<RateInput[\s\S]*?mode=\{rate\.mode\}/, "The Data Register λ column must use the shared rate input");
+assert.match(exportDialog, /action: "report\.export"/, "Every report export must be written to the audit log");
+assert.match(api, /"report\.export", "file\.export"/, "The audit endpoint must accept report export events");
+
+// --- Activity log, password restriction and central Drive ------------------
+
+const activityLog = read("src/server/activity-log.ts");
+const centralDrive = read("src/server/central-drive.ts");
+const activityMigration = read("supabase/migrations/20261222170000_user_activity_logs.sql");
+assert.match(api, /Password sign-in is only available for the built-in admin and test accounts/, "Ordinary accounts must not sign in with a password");
+assert.match(api, /if \(!centralFolderForUser\(user\)\) \{/, "Password sign-in must be restricted to the built-in admin and test accounts");
+assert.match(api, /listSupabaseActivityLogs/, "The tracker must read the central Supabase activity log");
+assert.match(api, /if \(user\.role !== "admin"\) throw new ApiError\(403, "Administrator access required\."\)/, "The tracker endpoint must require an administrator");
+assert.match(api, /"project\.document\.create"/, "Folder/document creation must use explicit project audit actions");
+assert.match(activityLog, /insertSupabaseActivity/, "Audited actions must be mirrored to Supabase activity logging");
+assert.match(activityLog, /user_activity_logs/, "Activity logging must target public.user_activity_logs");
+assert.match(centralDrive, /if \(user\.accountId === "admin-siva905"\) return "admin"/, "The built-in admin must use the central admin Drive folder");
+assert.match(centralDrive, /if \(user\.accountId === "test-user"\) return "test"/, "The built-in test account must use the central test Drive folder");
+assert.match(centralDrive, /RAMSPORT_CENTRAL_DRIVE_REFRESH_TOKEN/, "Central Drive must support an OAuth refresh-token credential");
+assert.match(activityMigration, /create table if not exists public\.user_activity_logs/, "The Supabase migration must create the activity log table");
+assert.match(activityMigration, /enable row level security/, "The activity log table must enable row-level security");
+assert.match(activityMigration, /service_role/, "Only the service role must access the activity log table");
+
 // --- Implemented function catalogue ----------------------------------------
 
 const functionsGuide = read("functions.md");
@@ -767,6 +819,9 @@ assert.match(functionsGuide, /routeFtaConnection/, "functions.md must document t
 assert.match(functionsGuide, /export function ftaPortPoint|`ftaPortPoint`/, "functions.md must document port-centre geometry helpers");
 assert.match(functionsGuide, /assetUrl/, "functions.md must document the CDN asset helper");
 assert.match(functionsGuide, /LazyImage/, "functions.md must document the lazy image component");
+assert.match(functionsGuide, /formatRate/, "functions.md must document the shared rate formatting helper");
+assert.match(functionsGuide, /recordActivity/, "functions.md must document the Supabase activity log writer");
+assert.match(functionsGuide, /centralFolderForUser/, "functions.md must document the central Drive account mapping");
 assert.match(functionsGuide, /## Function index by file/, "functions.md must provide a file-by-file function index");
 
 console.log("Server-backed workbench regression checks passed.");

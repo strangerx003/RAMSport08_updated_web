@@ -7,6 +7,12 @@ PBKDF2-SHA-256 with 310,000 iterations and a unique salt, matching the hashes is
 original ASP.NET Core service. A successful login returns a signed session token in an
 `HttpOnly` cookie named `ramsport_session` with an eight-hour expiry.
 
+Password login is limited to the built-in administrator (`admin-siva905`, username `siva905`)
+and the development-only test account (`test-user`, username `test`). Ordinary subscriber
+accounts must authenticate through an approved Google or Microsoft connection. The test account
+is seeded only when development accounts are enabled and must not be enabled on a public
+production deployment.
+
 The token payload holds the account id, username, role, issued-at and expiry, and is signed
 with HMAC-SHA-256. `verifySessionToken()` checks the signature in constant time and the
 expiry. Every request then calls `requireUser()`, which re-reads the server account
@@ -50,6 +56,10 @@ session, a caller cannot read or write another account's rows by changing a requ
   evaluation builds (`NEXT_PUBLIC_SHOW_TEST_ACCESS`). Set it to `off` for a public
   production release; do not add any other credential hint.
 - Sign-out clears the cookie; changing `RAMSPORT_SESSION_SECRET` invalidates every session.
+- Login failures, denials, logouts and audited file/admin actions are written to the optional
+  Supabase `public.user_activity_logs` table when the Supabase service-role configuration is set.
+  The administrator tracker reads this central log and falls back to local audit records when it
+  is unavailable.
 
 ## Limits
 

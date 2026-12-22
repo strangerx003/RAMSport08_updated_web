@@ -9,6 +9,27 @@ verified.
 
 ---
 
+## 2026-12-22 — UI/function recheck and documentation alignment
+
+| Area | Change | File |
+| --- | --- | --- |
+| Shared rate display | Added consistent λ scientific notation (`1.200E-05`) with a toggle to three-decimal normal numbers, formatted editable inputs, fixed FPMH display and disabled mixed-rate controls across the engineering workbenches. | `src/lib/rate-format.ts`, `src/components/ui/rate-format-toggle.tsx`, workbench components |
+| FMECA worksheet | Aligned the page and workbench to the current 21-column model; retained Failure Effect and Risk Level groups, removed obsolete management/after-mitigation columns, kept the Failure ID column sticky and aligned export/filter values with the active rate mode. | `src/components/fmeca/FmecaWorkbench.tsx`, `src/app/(workspace)/fmeca/page.tsx` |
+| Activity logging | Added optional Supabase `public.user_activity_logs` persistence for authentication, file, profile, admin and export events, with administrator tracker reads and local-audit fallback. | `src/server/activity-log.ts`, `src/server/supabase.ts`, `supabase/migrations/20261222170000_user_activity_logs.sql` |
+| Central Drive | Built-in administrator and development test accounts route to separate central Google Drive folders; ordinary subscribers retain their own connected cloud storage. | `src/server/central-drive.ts`, `src/server/cloud-files.ts` |
+| Authentication and exports | Restricted password login to built-in accounts and added `report.export` audit events after successful report downloads. | `src/server/api.ts`, `src/components/reporting/ExportDialog.tsx` |
+| Documentation | Updated root manuals, environment/authentication/deployment/checklist/product-quality docs and the function catalogue to match verified code. | `README.md`, `functions.md`, `RAMSport_*Manual.md`, `docs/` |
+
+### Verification
+
+- `npm.cmd run typecheck` passed.
+- `npm.cmd run test:workbench` passed.
+- `npm.cmd run test:security` passed.
+- `npm.cmd run test:api` passed with the local app running.
+- `npm.cmd run build` passed.
+
+---
+
 ## 2026-12-20 — Documentation consolidation and unused skill cleanup
 
 | Area | Change | File |
@@ -17,7 +38,7 @@ verified.
 | Duplicate documentation | Removed the duplicate `Documents/` documentation set and consolidated maintained documentation under `docs/`. Moved the unique n8n workflow guide into `docs/operations/` and corrected it to reference the configured host and session-cookie authentication. | `Documents/`, `docs/operations/N8N_WORKFLOW_FMECA.md` |
 | Stale storage statements | Rechecked and updated maintained docs to match the code: PostgreSQL + optional Redis server records, and Google Drive / Microsoft OneDrive cloud project files via delegated OAuth. Removed MongoDB references, the removed `user` account, and the outdated Next.js 16.4.2 version. | `README.md`, `docs/operations/*.md`, `docs/specifications/README.md`, `docs/DEPLOYMENT_READINESS.md` |
 | Module status | Documented LCC-PM, LCC-CM and Spare Parts Analysis as released Beta modules; RCIL and SCIL remain under-development screens. | `README.md`, `docs/operations/PRODUCT_STATUS.md`, `docs/operations/MANUAL.md`, `docs/operations/TRACEABILITY.md` |
-| Gate status | Recorded the current gate results: typecheck, production build and static security scan pass; the workbench script still fails the pre-existing FMECA `Failure ID [No]` heading assertion. | `docs/DEPLOYMENT_READINESS.md`, `docs/operations/PRODUCT_QUALITY.md`, `docs/operations/QUALITY_PLAN.md` |
+| Gate status | Recorded the earlier gate results; the 22 December recheck subsequently updated the workbench assertions and produced a green verification pass. | `docs/DEPLOYMENT_READINESS.md`, `docs/operations/PRODUCT_QUALITY.md`, `docs/operations/QUALITY_PLAN.md` |
 | Cloud sign-in guides | Extended the root user and administrator manuals to cover Microsoft OneDrive alongside Google Drive. | `RAMSport_User_Manual.md`, `RAMSport_Admin_Manual.md` |
 | Backup file | Removed the untracked editor backup `FmecaWorkbench.tsx.bak`. | `src/components/fmeca/FmecaWorkbench.tsx.bak` |
 
@@ -26,7 +47,7 @@ verified.
 - `npm run typecheck` passed.
 - `npm run build` passed (Next.js 16.4.6).
 - `npm run test:security` passed.
-- `npm run test:workbench` fails the pre-existing FMECA `Failure ID [No]` heading assertion.
+- The 20 December snapshot recorded a then-failing FMECA assertion; it was corrected in the 22 December recheck.
 - All relative links across 44 Markdown documents resolve.
 - `.agents/`, `.opencode/`, `Documents/`, `skills-lock.json` and `FmecaWorkbench.tsx.bak` are absent.
 
@@ -44,7 +65,7 @@ verified.
 
 - `npm run typecheck` and `npm run build` pass.
 - Playwright wide/dark/mobile 390×844: FMECA selection (S1→S2) no longer causes page reflash; table DOM and focus preserved; row heights match Data Register (41px single-line, 47px two-line); light/dark themes render correctly; mobile sidebar at 64px width functional.
-- `npm run test:workbench` has the pre-existing unrelated FMECA assertion failure at `scripts/verify-workbench.mjs:247`.
+- The 20 December snapshot recorded an FMECA assertion failure; the assertion was aligned with the current worksheet on 22 December.
 
 ---
 
@@ -77,7 +98,7 @@ verified.
 - `npm run typecheck` and `npm run build` pass.
 - Playwright 1440 × 900 light/dark and 390 × 844: header tree shows 24 table columns; group row has 3 grouped bands + 15 double-height headers, subheader row has 9 cells; no header title/text overflows; before/after group backgrounds resolve to warm/green tokens in dark theme; rate titles read `Failure rate` / `(λ)` and `Total failure rate` / `(λ × Qty)`, switching the toggle to FPMH updates both headers and the total formula to `(FPMH × Qty)` without opening the filter menu; no page errors.
 - `POST /api/calculate/fmeca` with S1/Frequent before and S4/Remote after returns `riskLevel: "intolerable"`, `riskLevelAfterMitigation: "tolerable"`, with both after fields preserved.
-- `npm run test:workbench` still has the pre-existing unrelated FMECA assertion failure.
+- The 20 December snapshot still recorded the earlier FMECA assertion failure; it is now resolved.
 
 ---
 
@@ -95,7 +116,7 @@ verified.
 - FTA browser check with the screenshot geometry (`SIG-CBI-001`, `COM-RAD-014`, `AND` gate, `PSD-CTL-022`, `TRK-AXC-031`): the `COM-RAD-014 → gate` connector leaves the top dot upward, passes 10 px left of the gate glyph and enters the bottom dot from below; the gate output leaves the top dot upward to `SIG-CBI-001`; no path crosses a block or gate body.
 - Dragging the gate's top output to a second block shows “A gate output can connect to only one block.” and leaves the rendered and saved edge count unchanged. A legacy diagram seeded with a second gate output (`4→6`) loads and saves with only `4→1`.
 - Alerts light/dark: dragging the first alert left past the threshold slides it out and removes it from the list; the `ramsport-alerts-read` cookie records the dismissal, reload keeps it hidden, session clear deletes the cookie, and after the next login all four unresolved alerts are back.
-- `npm run test:workbench` still has the pre-existing unrelated FMECA assertion failure.
+- The 20 December snapshot still recorded the earlier FMECA assertion failure; it is now resolved.
 
 ---
 
@@ -118,7 +139,7 @@ verified.
 - Resize matrix: dragging each of the 9 data columns by +40 px changed only that column (+40) and the filler (−40); every other data column delta was 0. Shrinking a column past the pane width makes the pane scroll horizontally.
 - Toast light/dark: 56 px toast, 28 × 28 button, 11 px right gap, 0 px vertical centre offset, dark palette applied.
 - RBD/FTA: at 1440 × 900 the workbench runs from the header (158 px) to 888 px (viewport 900); at 1920 × 1080 to 1068 px; at 1024 × 768 the shell scrolls horizontally instead of clipping. All 9 library cards measure 66 px with 0 overflowing elements; no page errors in any run.
-- `npm run test:workbench` currently fails on a pre-existing FMECA assertion (`Failure ID [No]` heading), unrelated to these changes.
+- The 20 December snapshot recorded the earlier FMECA assertion failure; the current workbench regression passes.
 
 ---
 

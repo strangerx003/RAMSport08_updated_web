@@ -29,8 +29,8 @@ storage and schema changes require migration, rollback and backup/restore consid
 `npm run check` is the intended automated gate. It runs strict TypeScript checking, the
 workbench regression script, the static security scan and a production build. The individual
 commands are `npm run typecheck`, `npm run test:workbench`, `npm run test:security` and
-`npm run build`. As of 20 December 2026 the workbench script has one pre-existing FMECA
-heading assertion failure; the other gates pass. Structural scans are evidence only; manual
+`npm run build`. As of 22 December 2026 the workbench script passes the current FMECA
+heading and shared rate-format assertions; the other gates pass. Structural scans are evidence only; manual
 and integration checks in `CHECKLIST.md` remain required until executable tests replace them.
 
 A release record must capture source revision, package version, UTC execution time,

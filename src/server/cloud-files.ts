@@ -1,5 +1,6 @@
 /** Delegated document store. File bodies remain with Drive or OneDrive. */
 import { saveCloudConnection, type CloudConnection } from "./cloud-auth";
+import { refreshCentralTokens } from "./central-drive";
 import { refreshCloudTokens } from "./cloud-provider";
 
 export type CloudFileMap = Record<string, { kind: "dir" | "file"; modified: string; created?: string; content?: string }>;
@@ -10,13 +11,14 @@ type RefreshedTokens = Awaited<ReturnType<typeof refreshCloudTokens>>;
 const refreshes = new Map<string, Promise<RefreshedTokens>>();
 
 async function refreshConnection(connection: CloudConnection) {
-  const key = connection.accountId ?? `${connection.provider}:${connection.email}`;
+  const central = Boolean(connection.centralFolder);
+  const key = central ? `central:${connection.centralFolder}` : connection.accountId ?? `${connection.provider}:${connection.email}`;
   let pending = refreshes.get(key);
   if (!pending) {
     pending = (async () => {
-      const refreshed = await refreshCloudTokens(connection);
+      const refreshed = central ? await refreshCentralTokens(connection) : await refreshCloudTokens(connection);
       Object.assign(connection, refreshed);
-      if (connection.accountId) await saveCloudConnection(connection.accountId, connection);
+      if (connection.accountId && !central) await saveCloudConnection(connection.accountId, connection);
       return refreshed;
     })().finally(() => refreshes.delete(key));
     refreshes.set(key, pending);
@@ -28,7 +30,7 @@ async function request(connection: CloudConnection, url: string, init: RequestIn
   if (connection.expiresAt <= Date.now() + 60_000) await refreshConnection(connection);
   const run = () => fetch(url, { ...init, headers: { authorization: `Bearer ${connection.accessToken}`, ...(init.headers ?? {}) }, cache: "no-store" });
   let response = await run();
-  if (response.status === 401 && connection.refreshToken) { await refreshConnection(connection); response = await run(); }
+  if (response.status === 401 && (connection.refreshToken || connection.centralFolder)) { await refreshConnection(connection); response = await run(); }
   if (!response.ok) throw new Error(`Cloud storage request failed (${response.status}). Reconnect your cloud account and try again.`);
   return response;
 }

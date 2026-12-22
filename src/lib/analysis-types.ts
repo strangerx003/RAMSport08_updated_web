@@ -7,6 +7,8 @@
  * endpoints. This module only describes the data that crosses that boundary.
  */
 
+import { formatRate } from "@/lib/rate-format";
+
 /* -------------------------------------------------------------------------- */
 /* Weibull                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -357,7 +359,6 @@ export type LccPeriodDef = { key: LccPeriodKey; label: string; years: number };
 export type LccInputs = {
   currency: string;
   discountRate: number;
-  escalationRate: number;
   operatingHoursPerYear: number;
   horizonYears: number;
   customHorizonYears: number;
@@ -796,7 +797,7 @@ export function frequencyFromRate(ratePerHour: number): FmecaFrequency {
 
 export function formatMilRate(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "-";
-  return value.toExponential(3);
+  return formatRate(value, "scientific");
 }
 
 /** UI-only CDF value for drawing the fitted Weibull line. */

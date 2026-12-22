@@ -107,7 +107,11 @@ async function resolveProjectRegister(modulePath?: string): Promise<ProjectRegis
 }
 
 export async function loadProjectRegister(modulePath?: string, force = false): Promise<ProjectRegister> {
-  const key = modulePath ?? "";
+  // All modules in one project use the same register. Cache by project rather
+  // than by module document so opening a workbench set does not issue one
+  // directory/content request per module (the classic N+1 pattern).
+  const project = projectOf(modulePath);
+  const key = project || modulePath || "";
   const cached = registerCache.get(key);
   if (!force && cached && Date.now() - cached.at < REGISTER_CACHE_TTL_MS) return cached.value;
   if (!force) {

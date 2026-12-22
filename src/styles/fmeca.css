@@ -253,6 +253,20 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead 
   color:#e0c477;
 }
 
+/* Keep the worksheet visually consistent: colors identify the table, not different meanings. */
+.app-layout .main-area .page-content .fmeca-sheet thead th,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-head-calc,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-subhead-riskLevel,
+.app-layout .main-area .page-content .fmeca-sheet thead th.fmeca-group-riskLevel{
+  background:#eef3f9;
+  color:#2b4a67;
+  font-size:9px;
+  line-height:1.2;
+}
+.fmeca-sheet thead tr.fmeca-header-groups th:not([rowspan]),
+.fmeca-sheet thead tr.fmeca-header-sub th,
+.fmeca-sheet thead th[rowspan="2"]{font-size:9px;}
+
 .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title{
   display:flex;
   flex-direction:column;
@@ -306,6 +320,7 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead 
   border-bottom:1px solid #e9eef4;
   font-size:10.5px;
   vertical-align:middle;
+  text-align:left;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
@@ -325,7 +340,10 @@ html[data-theme="dark"] .app-layout .main-area .page-content .fmeca-sheet thead 
   color:#1f344a;
   font-size:10.5px;
   outline:0;
+  text-align:left;
 }
+.fmeca-sheet td input[type="number"]{text-align:left}
+.fmeca-sheet td .fmeca-worst{display:inline-block;min-width:88px;text-align:center}
 .fmeca-sheet td select{padding-left:2px}
 .fmeca-sheet td input[type="number"]{text-align:right;font-variant-numeric:tabular-nums}
 .fmeca-sheet td input:hover,
@@ -534,6 +552,55 @@ html[data-theme="dark"] .fmeca-sheet thead .sticky-col{background:#16283a}
 .fmeca-matrix td.risk-tolerable{background:#f6f8e6;color:#6f8117}
 .fmeca-matrix td.risk-negligible{background:#eaf7f0;color:#2f6c47}
 .fmeca-matrix td.filled{font-weight:800;box-shadow:inset 0 0 0 2px rgba(18,53,82,.35)}
+.fmeca-matrix-legacy{display:none}
+.fmeca-matrix-standard caption{caption-side:top;text-align:left;padding:0 0 8px;font-size:11px;font-weight:700;color:#2b4a67}
+.fmeca-matrix-standard th:first-child{width:190px;text-align:left}
+.fmeca-matrix-standard td{font-family:inherit;font-weight:800;text-align:center;text-transform:capitalize}
+
+/* Clear EN 50126 matrix presentation: strong tier colors, readable spacing, and
+   stable axis labels. */
+.fmeca-matrix-standard{
+  min-width:760px;
+  border-collapse:separate;
+  border-spacing:3px;
+  background:#d9e2ea;
+}
+.fmeca-matrix-standard caption{
+  padding:4px 4px 10px;
+  color:#1e3b53;
+  font-size:12px;
+  font-weight:800;
+}
+.fmeca-matrix-standard th,
+.fmeca-matrix-standard td{
+  min-height:52px;
+  height:52px;
+  padding:10px 8px;
+  border:1px solid #b8c8d5;
+  border-radius:4px;
+  font-size:11px;
+  line-height:1.2;
+  vertical-align:middle;
+}
+.fmeca-matrix-standard thead th,
+.fmeca-matrix-standard tbody th{
+  background:#274b66;
+  color:#fff;
+  font-weight:800;
+  text-align:center;
+}
+.fmeca-matrix-standard tbody th{
+  background:#385f79;
+  text-align:left;
+}
+.fmeca-matrix-standard td.risk-intolerable{background:#c93636;color:#fff;border-color:#a92727}
+.fmeca-matrix-standard td.risk-undesirable{background:#e58a25;color:#241500;border-color:#c66f10}
+.fmeca-matrix-standard td.risk-tolerable{background:#e5d34b;color:#302b00;border-color:#b9a91e}
+.fmeca-matrix-standard td.risk-negligible{background:#55b879;color:#07351b;border-color:#318e58}
+html[data-theme="dark"] .fmeca-matrix-standard{background:#111c25}
+html[data-theme="dark"] .fmeca-matrix-standard th,
+html[data-theme="dark"] .fmeca-matrix-standard td{border-color:#506879}
+html[data-theme="dark"] .fmeca-matrix-standard caption{color:#d9edf7}
 
 .fmeca-risk-legend{list-style:none;display:flex;flex-wrap:wrap;gap:5px 10px;margin:9px 0 0;padding:0;font-size:8px;color:#61758a}
 .fmeca-risk-legend li{display:inline-flex;align-items:center;gap:4px}

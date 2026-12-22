@@ -11,6 +11,8 @@ import { Asset, isAssetList, readAssets, saveAssets, starterAssets } from "@/dat
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches } from "@/components/ui/excel-column-filter";
 import { SheetFormatBar } from "@/components/ui/sheet-format-bar";
+import { RateFormatToggle, RateInput, useRateDisplay } from "@/components/ui/rate-format-toggle";
+import { formatRate } from "@/lib/rate-format";
 import { formatNumberValue, useCellFormat, type CellFormat } from "@/lib/cell-format";
 
 type ColumnKey = keyof Asset | "mtbf" | "availability" | "fit" | "filler";
@@ -76,12 +78,11 @@ const aliases: Record<string, keyof Asset> = {
   criticality: "criticality", status: "status",
 };
 
-/** Representation used for a numeric column. The failure-rate column follows
- *  the selected worksheet format (General, Number, Scientific or Custom) so
- *  the toolbar's Format control visibly changes it. Quantity is a plain whole
- *  number, and MTTR and mission time are normal hour values. */
+/** Representation used for a numeric column. Failure rate (λ) has its own
+ *  scientific/default ↔ 0.000 toolbar control independent of the global
+ *  worksheet format. Quantity is a plain whole number, and MTTR and mission
+ *  time are normal hour values. */
 function numberFormatFor(key: ColumnKey, format: CellFormat) {
-  if (key === "lambda") return { style: format.style, decimals: format.decimals };
   if (key === "qty") return { style: "number" as const, decimals: 0 };
   if (key === "mission") return { style: "number" as const, decimals: 0 };
   if (key === "mttr") return { style: "number" as const, decimals: 2 };
@@ -180,6 +181,7 @@ export default function DataRegister() {
   const [sort, setSort] = useState<SortState>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { format } = useCellFormat();
+  const rate = useRateDisplay("lambda");
 
   /** Live column widths, seeded from the defaults in `tableColumns`. Resizing
     *  is a session UI preference; the register data itself stays server-side. */
@@ -272,12 +274,12 @@ export default function DataRegister() {
         : firstValue.localeCompare(secondValue, undefined, { numeric: true, sensitivity: "base" });
       return sort.direction === "asc" ? comparison : -comparison;
     });
-  }, [rows, query, filters, sort, format]);
-  const exportRows = useMemo(() => rows.map(row => Object.fromEntries(exportColumns.map(column => [column.key, valueFor(row, column.key)]))), [rows, format]);
+  }, [rows, query, filters, sort, format, rate.mode]);
+  const exportRows = useMemo(() => rows.map(row => Object.fromEntries(exportColumns.map(column => [column.key, valueFor(row, column.key)]))), [rows, format, rate.mode]);
 
   function valueFor(row: Asset, key: ColumnKey) {
     if (key === "filler") return "";
-    if (key === "lambda") return formatNumberValue(row.lambda, format, numberFormatFor(key, format));
+    if (key === "lambda") return formatRate(row.lambda, rate.mode);
     if (key === "mtbf") return row.lambda ? formatNumberValue(meanTimeBetweenFailures(row.lambda), format, { style: "number", decimals: 0 }) : "—";
     if (key === "availability") {
       const availability = componentAvailabilityPercent(row);
@@ -363,6 +365,7 @@ export default function DataRegister() {
         <button className="wb-action" onClick={deleteSelected} disabled={!filtered[selectedRow]}><Icons.trash/>Delete</button>
         <span className="wb-separator"/>
         <label className="register-search"><Icons.search/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find component, system or tag"/></label>
+        <RateFormatToggle kind="lambda" mode={rate.mode} onToggle={() => { setFilters(current => current.lambda ? { ...current, lambda: "" } : current); rate.toggle(); }} />
         <SheetFormatBar/>
         {Object.values(filters).some(Boolean) && <button className="wb-action register-filter-clear" onClick={() => setFilters({})}>Clear filters</button>}
         <span className="register-matches">{filtered.length} of {rows.length}</span>
@@ -395,7 +398,14 @@ export default function DataRegister() {
               return <td key={column.key} className={`${column.computed ? "computed" : ""} ${["qty", "lambda", "mttr", "mission", "availability"].includes(column.key) ? "num" : ""}`}>
                 {column.computed ? <span>{valueFor(row, column.key)}</span>
                   : column.key === "status" ? <span className={`state-pill state-${raw.toLowerCase().replaceAll(" ", "-")}`}><select className="register-state" value={raw} onChange={event => update(rowIndex, "status", event.target.value)}><option>Draft</option><option>In review</option><option>Validated</option></select></span>
-                  : ["qty", "lambda", "mttr", "mission"].includes(column.key) ? <NumberCell
+                  : column.key === "lambda" ? <RateInput
+                      value={Number(raw)}
+                      mode={rate.mode}
+                      min={0}
+                      onCommit={next => update(rowIndex, "lambda", String(next))}
+                      ariaLabel={`Failure rate (λ) for ${row.tag}`}
+                    />
+                  : ["qty", "mttr", "mission"].includes(column.key) ? <NumberCell
                       value={Number(raw)}
                       format={format}
                       {...numberFormatFor(column.key, format)}

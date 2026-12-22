@@ -2,6 +2,7 @@
 
 import type { DiagramEdge, DiagramNode, DiagramState } from "@/data/workspace";
 import { routeRbdConnection } from "@/engine/rbd-routing";
+import { formatRate } from "@/lib/rate-format";
 
 type DiagramPreviewProps = {
   /** Which workbench the file belongs to ? it decides how connectors are drawn. */
@@ -57,7 +58,7 @@ function edgePath(edge: DiagramEdge, nodes: DiagramNode[], kind: DiagramPreviewP
 
 function metricLine(node: DiagramNode) {
   const parts: string[] = [];
-  if (node.failureRate) parts.push(`λ: ${node.failureRate.toExponential(2)} /h`);
+  if (node.failureRate) parts.push(`λ: ${formatRate(node.failureRate, "scientific")} /h`);
   if (node.mission) parts.push(`Mission ${node.mission} h`);
   return parts.join(" — ");
 }

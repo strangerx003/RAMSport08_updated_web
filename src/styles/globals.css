@@ -8,7 +8,52 @@
 @import "./register.css";
 @import "./files-explorer.css";
 @import "./enterprise.css";
+
 @import "./loading.css";
+
+/* LCC-PM and LCC-CM use the worksheet as their complete working surface.
+   Their result rail is intentionally removed to keep the editable register
+   wide and usable. */
+.app-layout .main-area .page-content :is(.lcc-pm-layout, .lcc-cm-layout) {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-layout, .lcc-cm-layout) > :is(.lcc-pm-main, .lcc-cm-main) {
+  display: none !important;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-workbench, .lcc-cm-workbench) {
+  height: calc(100vh - 176px);
+  min-height: 560px;
+}
+
+/* Keep worksheet rows compact and prevent a narrow final column from turning
+   a heading into one letter per line. */
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table) thead th {
+  min-height: 32px;
+  padding: 4px 6px !important;
+  line-height: 1.15;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table) tbody td {
+  height: 30px !important;
+  padding: 2px 5px !important;
+}
+.app-layout .main-area .page-content .lcc-cm-data-table thead th.lcc-group-notes {
+  width: 200px !important;
+  min-width: 200px !important;
+  white-space: nowrap !important;
+}
+.app-layout .main-area .page-content .lcc-cm-data-table thead th[data-no-resize] {
+  width: 42px !important;
+  min-width: 42px !important;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-data-table, .lcc-cm-data-table) {
+  width: max-content !important;
+  min-width: max-content !important;
+}
+.app-layout .main-area .page-content .lcc-cm-data-table col:nth-child(22),
+.app-layout .main-area .page-content .lcc-cm-data-table tbody td:nth-child(22) {
+  width: 200px !important;
+  min-width: 200px !important;
+}
 
 
 :root{--navy:#111114;--navy-2:#18181c;--ink:#15243a;--muted:#6c7b90;--line:#dfe5ec;--soft:#f4f7fa;--panel:#fff;--cyan:#139b72;--cyan-dark:#0f7a5a;--blue:#139b72;--green:#139b72;--amber:#d98b19;--violet:#7856d8;--shadow:0 10px 30px rgba(16,34,58,.08);--sidebar:hsl(0 0% 98%);--sidebar-foreground:hsl(240 5.3% 26.1%);--sidebar-primary:hsl(240 5.9% 10%);--sidebar-primary-foreground:hsl(0 0% 98%);--sidebar-accent:hsl(240 4.8% 95.9%);--sidebar-accent-foreground:hsl(240 5.9% 10%);--sidebar-border:hsl(220 13% 91%);--sidebar-ring:hsl(217.2 91.2% 59.8%)}
@@ -398,8 +443,14 @@ body{font-size:14px!important;line-height:1.5}
    elements expand from the same anchor, and overlays reveal content without
    moving the surrounding workspace. */
 button,[role="button"],a{transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
-button:active,[role="button"]:active{transform:translateY(1px)}
-button:focus-visible,[role="button"]:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ds-accent,#0f7a5a);outline-offset:2px}
+button:active:not(:disabled),[role="button"]:active{transform:translateY(1px) scale(.96)}
+button:focus-visible,[role="button"]:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #19a7b8;outline-offset:3px;box-shadow:0 0 0 5px rgba(25,167,184,.2)}
+button:disabled,[role="button"][aria-disabled="true"]{cursor:not-allowed}
+button[aria-busy="true"],button[data-action-state="loading"]{position:relative;cursor:wait;pointer-events:none}
+button[aria-busy="true"]::after,button[data-action-state="loading"]::after{content:"";width:13px;height:13px;margin-left:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ramsport-button-spin .7s linear infinite}
+button[data-action-state="success"]{border-color:#15966f!important;background-color:#e9f8f1!important;color:#08704f!important}
+button[data-action-state="success"]::after{content:"✓";margin-left:7px;font-weight:900}
+@keyframes ramsport-button-spin{to{transform:rotate(360deg)}}
 .reveal-mask{overflow:hidden;clip-path:inset(0 0 100% 0);animation:reveal-mask .22s ease-out forwards}
 .reveal-mask[data-reveal="closing"]{animation:reveal-mask-close .16s ease-in forwards}
 .expand-anchor{transform-origin:top left;animation:expand-anchor .18s ease-out}
@@ -2228,6 +2279,14 @@ html body table :is(th, td) * {
   text-align: left !important;
   vertical-align: middle !important;
 }
+/* Wrapped textareas auto-size to their content; center their text block inside
+   the control so description/system cells line up with numeric inputs (Qty). */
+html body table textarea {
+  align-content: center !important;
+}
+html body .app-layout .main-area .page-content table textarea {
+  align-content: center !important;
+}
 html[data-theme="dark"] .group-dialog .group-dialog-actions .group-cancel {
   background: #1c1c21;
   border-color: #2e2e34;
@@ -2317,7 +2376,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th {
   overflow: visible !important;
   text-overflow: clip !important;
   vertical-align: middle !important;
-  text-align: center !important;
+  text-align: left !important;
   font-family: var(--ui-font) !important;
   font-size: 10.5px !important;
   font-weight: 700 !important;
@@ -2437,7 +2496,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-colu
   position: relative !important;
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: flex-start !important;
   width: 100% !important;
   min-height: 0 !important;
   padding: 0 18px 0 4px !important;
@@ -2446,7 +2505,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-colu
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-column-title {
   display: flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: flex-start !important;
   min-width: 0 !important;
   width: 100% !important;
   overflow: visible !important;
@@ -2454,7 +2513,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th .excel-colu
   white-space: normal !important;
   overflow-wrap: break-word !important;
   word-break: normal !important;
-  text-align: center !important;
+  text-align: left !important;
   line-height: 1.18 !important;
   color: inherit !important;
 }
@@ -2508,13 +2567,13 @@ html[data-theme="dark"] body .app-layout .main-area .page-content .fmeca-sheet t
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title {
   display: flex !important;
   flex-direction: column !important;
-  align-items: center !important;
+  align-items: flex-start !important;
   justify-content: center !important;
   gap: 2px !important;
   width: 100% !important;
   min-width: 0 !important;
   line-height: 1.18 !important;
-  text-align: center !important;
+  text-align: left !important;
 }
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-name {
   display: block !important;
@@ -2522,7 +2581,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-
   font-size: 10.5px !important;
   font-weight: 750 !important;
   line-height: 1.2 !important;
-  text-align: center !important;
+  text-align: left !important;
   text-wrap: balance;
 }
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-title-rate .fmeca-col-name {
@@ -2531,14 +2590,14 @@ html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-col-formula {
   display: inline-flex !important;
   align-items: center !important;
-  justify-content: center !important;
+  justify-content: flex-start !important;
   gap: 2px !important;
   color: inherit !important;
   font-size: 9.5px !important;
   font-weight: 650 !important;
   line-height: 1.15 !important;
   white-space: nowrap !important;
-  text-align: center !important;
+  text-align: left !important;
   opacity: .92 !important;
 }
 html body .app-layout .main-area .page-content .fmeca-sheet thead th .fmeca-rate-paren {
@@ -2629,7 +2688,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-
 }
 html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > input[type="number"] {
   padding-right: 6px !important;
-  text-align: right !important;
+  text-align: left !important;
   font-variant-numeric: tabular-nums !important;
 }
 html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-row td > select {
@@ -2691,8 +2750,8 @@ html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-mode-
   font-size: 11px !important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
-  text-align: right !important;
-  padding-right: 8px !important;
+  text-align: left !important;
+  padding-right: 6px !important;
   font-variant-numeric: tabular-nums !important;
   letter-spacing: 0 !important;
 }
@@ -2757,7 +2816,7 @@ html body .app-layout .main-area .page-content .fmeca-sheet .fmeca-worst {
 /* Row action buttons */
 html body .app-layout .main-area .page-content .fmeca-sheet tbody td.fmeca-row-actions {
   padding: 2px 4px !important;
-  text-align: center !important;
+  text-align: left !important;
   white-space: nowrap !important;
   border-right: 0 !important;
 }
@@ -2808,4 +2867,127 @@ html body .app-layout .main-area .page-content .fmeca-sheet tbody tr.fmeca-empty
   text-align: center !important;
   white-space: normal !important;
   overflow: visible !important;
+}
+
+/* ==========================================================================
+   Shared failure-rate display control (scientific ↔ 0.000) and rate cells.
+   One control sits in the toolbar of every λ-bearing table. FPMH-only tables
+   omit it; mixed λ/FPMH modules keep it visible but blurred and inert.
+   ========================================================================== */
+.rate-format-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--e-line-strong, #cbd5df);
+  border-radius: 4px;
+  background: var(--e-surface, #fff);
+  color: var(--e-ink-2, #3a424b);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+.rate-format-toggle:hover:not(:disabled) {
+  border-color: var(--e-accent-line, #c2d9d0);
+  background: var(--e-surface-3, #f0f0ee);
+  color: var(--e-ink, #14181d);
+}
+.rate-format-toggle:focus-visible {
+  outline: 2px solid var(--e-accent, #155e4b);
+  outline-offset: 1px;
+}
+.rate-format-toggle-icon {
+  font-family: var(--ui-mono, "Cascadia Mono", Consolas, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.rate-format-toggle-label {
+  font-size: 10px;
+  font-weight: 650;
+  opacity: .82;
+}
+.rate-format-toggle.is-disabled,
+.rate-format-toggle:disabled {
+  filter: blur(.6px) grayscale(.35);
+  opacity: .5;
+  cursor: not-allowed;
+  pointer-events: none;
+  user-select: none;
+}
+html[data-theme="dark"] .rate-format-toggle {
+  border-color: #33465c;
+  background: #162537;
+  color: #c9d8e8;
+}
+html[data-theme="dark"] .rate-format-toggle:hover:not(:disabled) {
+  background: #1d3147;
+  color: #eef5fb;
+}
+html[data-theme="dark"] .rate-format-toggle.is-disabled,
+html[data-theme="dark"] .rate-format-toggle:disabled {
+  opacity: .45;
+}
+.rate-value-input {
+  font-variant-numeric: tabular-nums;
+}
+html body .rate-format-toggle {
+  font-family: var(--ui-font) !important;
+}
+
+/* Never truncate a table heading. Let long engineering labels wrap inside
+   their column instead of disappearing behind an ellipsis. */
+.app-layout .main-area .page-content table thead th {
+  height: auto !important;
+  min-height: 0;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.app-layout .main-area .page-content table thead th {
+  min-height: 32px;
+  padding: 4px 6px !important;
+}
+.app-layout .main-area .page-content table tbody td {
+  height: 30px !important;
+}
+.app-layout .main-area .page-content :is(.lcc-pm-toolbar, .lcc-cm-toolbar) .lcc-currency-field select {
+  width: 230px;
+  max-width: 230px !important;
+}
+.app-layout .main-area .page-content .excel-column-heading {
+  align-items: center;
+  min-width: 0;
+}
+.app-layout .main-area .page-content .excel-column-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+/* Consistent worksheet alignment: headings are centered in both axes;
+   editable and displayed content is left aligned and vertically centered. */
+.app-layout .main-area .page-content table thead th {
+  text-align: center !important;
+  vertical-align: middle !important;
+}
+.app-layout .main-area .page-content table tbody td {
+  text-align: left;
+  vertical-align: middle !important;
+}
+.app-layout .main-area .page-content table tbody td > :is(input, select, textarea) {
+  text-align: left !important;
+}
+.app-layout .main-area .page-content table tbody td:has(button),
+.app-layout .main-area .page-content table tbody td:has(input[type="checkbox"]) {
+  text-align: center;
 }

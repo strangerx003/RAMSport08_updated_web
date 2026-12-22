@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
+import { RateFormatToggle } from "@/components/ui/rate-format-toggle";
+import { formatRate } from "@/lib/rate-format";
 import {
-  formatMilRate,
   guessMilModelId,
   newClientId,
   type Mil217fAnalysis,
@@ -206,13 +207,13 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
       { parameter: "Analysis method", value: record.options.method === "count" ? "Parts Count" : "Parts Stress", detail: "MIL-HDBK-217F Notice 2" },
       { parameter: "Environment", value: record.options.environment, detail: environments.find(entry => entry.value === record.options.environment)?.label ?? "" },
       { parameter: "Ambient temperature", value: `${record.options.ambient} °C`, detail: `Junction rise ${record.options.temperatureRise} °C — junction ${record.options.ambient + record.options.temperatureRise} °C` },
-      { parameter: "Total failure rate λ", value: `${formatMilRate(analysis.totalRate)} /h`, detail: "Σ(nᵢ × λpᵢ)" },
+      { parameter: "Total failure rate λ", value: `${formatRate(analysis.totalRate, "scientific")} /h`, detail: "Σ(nᵢ × λpᵢ)" },
       { parameter: "Total FIT", value: formatFit(analysis.totalFits), detail: "failures per 10⁹ hours" },
       { parameter: "MTBF", value: formatMtbf(analysis.mtbf), detail: "1 / λ" },
       ...analysis.results.map(result => ({
         parameter: `${result.part.reference} — ${result.model.name}`,
-        value: `${formatMilRate(result.lambdaP * 1e-6)} /h`,
-        detail: `λp = ${result.lambdaP.toExponential(4)} ×10⁻⁶/h · n = ${result.quantity} · contribution ${formatFit(result.contribution * 1e3)} FIT`,
+        value: `${formatRate(result.lambdaP * 1e-6, "scientific")} /h`,
+        detail: `λp = ${formatRate(result.lambdaP, "number")} ×10⁻⁶/h · n = ${result.quantity} · contribution ${formatFit(result.contribution * 1e3)} FIT`,
       })),
     ];
     onReportChange?.(rows);
@@ -314,7 +315,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
         excelFilterMatches(referenceFilter, part.reference) &&
         excelFilterMatches(modelFilter, part.modelId) &&
         excelFilterMatches(quantityFilter, part.quantity) &&
-        excelFilterMatches(lambdaFilter, result ? result.lambdaP.toExponential(3) : "—");
+        excelFilterMatches(lambdaFilter, result ? formatRate(result.lambdaP, "number") : "—");
     }),
     tableSort,
     (part, key) => {
@@ -359,8 +360,10 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
 
         <span className="mil217f-toolbar-spacer"/>
 
+        <RateFormatToggle kind="mixed" mode="scientific" />
+
         <button type="button" className="mil217f-button" onClick={syncRegister} disabled={registerLoading} title={registerSource}><Icons.link/><span>Sync register</span></button>
-        <button type="button" className="mil217f-button" onClick={() => void saveNow()} disabled={saving}><Icons.save/><span>{saving ? "Saving…" : "Save"}</span></button>
+        <button type="button" className="mil217f-button" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined}><Icons.save/><span>{saving ? "Saving…" : notice.startsWith("Saved") ? "Saved" : "Save"}</span></button>
         <button type="button" className="mil217f-button primary" onClick={() => setSaveOpen(true)}><Icons.download/><span>Save as</span></button>
       </header>
 
@@ -387,7 +390,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                 <col className="mil217f-filler-col"/>
               </colgroup>
               <thead>
-                <tr><th><ExcelColumnFilter label="Reference" values={record.parts.map(part => part.reference)} value={referenceFilter} onChange={setReferenceFilter} onSort={direction => setTableSort({ key: "reference", direction })}/></th><th><ExcelColumnFilter label="Model" values={record.parts.map(part => part.modelId)} value={modelFilter} onChange={setModelFilter} onSort={direction => setTableSort({ key: "model", direction })}/></th><th><ExcelColumnFilter label="Qty" values={record.parts.map(part => part.quantity)} value={quantityFilter} onChange={setQuantityFilter} numeric onSort={direction => setTableSort({ key: "quantity", direction })}/></th><th><ExcelColumnFilter label="λp ×10⁻⁶/h" values={record.parts.map(part => { const result = analysis.results.find(entry => entry.part.id === part.id); return result ? result.lambdaP.toExponential(3) : "—"; })} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
+                <tr><th><ExcelColumnFilter label="Reference" values={record.parts.map(part => part.reference)} value={referenceFilter} onChange={setReferenceFilter} onSort={direction => setTableSort({ key: "reference", direction })}/></th><th><ExcelColumnFilter label="Model" values={record.parts.map(part => part.modelId)} value={modelFilter} onChange={setModelFilter} onSort={direction => setTableSort({ key: "model", direction })}/></th><th><ExcelColumnFilter label="Qty" values={record.parts.map(part => part.quantity)} value={quantityFilter} onChange={setQuantityFilter} numeric onSort={direction => setTableSort({ key: "quantity", direction })}/></th><th><ExcelColumnFilter label="λp ×10⁻⁶/h" values={record.parts.map(part => { const result = analysis.results.find(entry => entry.part.id === part.id); return result ? formatRate(result.lambdaP, "number") : "—"; })} value={lambdaFilter} onChange={setLambdaFilter} numeric onSort={direction => setTableSort({ key: "lambda", direction })}/></th><th aria-label="Remove"/><th className="mil217f-filler" data-no-resize aria-hidden="true"/></tr>
               </thead>
               <tbody>
                 {visibleParts.map(part => {
@@ -401,7 +404,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                         </select>
                       </td>
                       <td><input type="number" min="1" step="1" value={part.quantity} onChange={event => updatePart(part.id, { quantity: Math.max(1, Math.round(Number(event.target.value) || 1)) })} aria-label="Quantity" onClick={event => event.stopPropagation()}/></td>
-                      <td className="computed">{result ? result.lambdaP.toExponential(3) : "—"}</td>
+                      <td className="computed">{result ? formatRate(result.lambdaP, "number") : "—"}</td>
                       <td><button type="button" className="mil217f-row-delete" onClick={event => { event.stopPropagation(); removePart(part.id); }} aria-label={`Remove ${part.reference}`}><Icons.trash/></button></td>
                       <td className="mil217f-filler" aria-hidden="true"/>
                     </tr>
@@ -421,7 +424,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
           <section className="mil217f-summary">
             <article className="mil217f-result-card primary">
               <span>Total failure rate λ</span>
-              <strong>{formatMilRate(analysis.totalRate)}</strong>
+              <strong>{formatRate(analysis.totalRate, "scientific")}</strong>
               <small>failures per hour</small>
             </article>
             <article className="mil217f-result-card primary">
@@ -456,7 +459,7 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                     {analysis.categories.slice().sort((first, second) => second.rate - first.rate).map(category => (
                       <tr key={category.category}>
                         <td>{category.category}</td>
-                        <td>{category.rate.toExponential(3)}</td>
+                        <td>{formatRate(category.rate, "scientific")}</td>
                         <td>{analysis.totalRate > 0 ? `${((category.rate / analysis.totalRate) * 100).toFixed(1)}%` : "—"}</td>
                       </tr>
                     ))}
@@ -479,10 +482,10 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                   </div>
 
                   <div className="mil217f-model-facts">
-                    <span>{record.options.method === "count" ? "λg" : "λb"} <b>{selectedResult.lambdaB.toExponential(3)} ×10⁻⁶/h</b></span>
+                    <span>{record.options.method === "count" ? "λg" : "λb"} <b>{formatRate(selectedResult.lambdaB, "number")} ×10⁻⁶/h</b></span>
                     <span>Tj <b>{selectedResult.temperature.toFixed(0)} πC</b></span>
                     <span>πT <b>{selectedResult.piT.toFixed(4)}</b></span>
-                    <span>λp <b>{selectedResult.lambdaP.toExponential(4)} ×10⁻⁶/h</b></span>
+                    <span>λp <b>{formatRate(selectedResult.lambdaP, "number")} ×10⁻⁶/h</b></span>
                   </div>
 
                   <div className="mil217f-factor-list">
@@ -522,8 +525,8 @@ export default function Mil217fWorkbench({ documentPath, onReportChange }: Props
                         <td>{result.part.reference}</td>
                         <td>{result.model.name}</td>
                         <td>{result.quantity}</td>
-                        <td>{result.lambdaP.toExponential(4)}</td>
-                        <td>{result.contribution.toExponential(4)}</td>
+                        <td>{formatRate(result.lambdaP, "number")}</td>
+                        <td>{formatRate(result.contribution, "number")}</td>
                         <td>{formatFit(result.contribution * 1e3)}</td>
                       </tr>
                     ))}

@@ -17,7 +17,7 @@ The application supports engineering analysis modules, project files, user acces
 | Primary production storage | PostgreSQL |
 | Local development storage | Server-side filesystem record store |
 | Cloud file storage | Google Drive and Microsoft OneDrive |
-| Authentication | Server-side signed sessions, password login, Google OAuth and Microsoft OAuth |
+| Authentication | Server-side signed sessions, restricted built-in password login, Google OAuth and Microsoft OAuth |
 | Email delivery | Gmail OAuth preferred; Gmail SMTP or Resend fallback |
 | Monitoring | Built-in Tracker; optional Uptime Kuma, GlitchTip, Prometheus and Grafana |
 | Deployment | Vercel-compatible Next.js deployment, with Docker support |
@@ -42,14 +42,15 @@ Next.js application
   v
 PostgreSQL / server-side record store
   |
-  +-- Google Drive or Microsoft OneDrive for user-owned project files
+  +-- Google Drive or Microsoft OneDrive for subscriber-owned project files
+  +-- Central Google Drive folders for built-in admin/test files
 ```
 
 ## 4. Authentication and access
 
 RAMSport supports:
 
-- Password-based accounts managed by an administrator.
+- Password login for the built-in administrator and development test account only.
 - Google sign-in using OAuth and PKCE.
 - Microsoft sign-in using OAuth and PKCE.
 
@@ -89,7 +90,7 @@ Module access is stored server-side. The left navigation displays only the modul
 
 RAMSport stores project data server-side. In production, PostgreSQL is required for durable storage across redeployments and multiple application instances.
 
-Users may connect their own Google Drive or Microsoft OneDrive account. RAMSport creates a private `RAMSport` folder in that account and uses it for project documents. Cloud access tokens are encrypted at rest when cloud storage is configured.
+Subscribers may connect their own Google Drive or Microsoft OneDrive account. RAMSport creates a private `RAMSport` folder in that account and uses it for project documents. The built-in admin/test accounts use central `admin`/`test` folders in `rams.port905@gmail.com` Drive. Cloud access tokens are encrypted at rest when cloud storage is configured.
 
 The application does not rely on browser local storage for authoritative project data.
 

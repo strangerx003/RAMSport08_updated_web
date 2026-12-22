@@ -35,7 +35,7 @@ Drive or Microsoft OneDrive. The browser holds only a signed HttpOnly session co
 - [ ] There is no per-account storage quota.
 - [ ] No permanent automated end-to-end browser suite runs in this environment; regression
       checks are static plus runtime verification scripts kept outside the repository.
-- [ ] `scripts/verify-workbench.mjs` currently fails the FMECA `Failure ID [No]` heading
+- [x] `scripts/verify-workbench.mjs` is aligned with the current FMECA headings and passes.
       assertion; the production build and security scan pass.
 
 ## Follow-ups

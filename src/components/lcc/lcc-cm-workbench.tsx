@@ -24,6 +24,9 @@ import SaveDialog from "@/components/documents/SaveDialog";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortState } from "@/components/ui/excel-column-filter";
+import { RateInput } from "@/components/ui/rate-format-toggle";
+import { formatRate } from "@/lib/rate-format";
+import { CURRENCY_OPTIONS } from "@/lib/currencies";
 
 const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
   { key: "day", label: "1 day" },
@@ -38,9 +41,8 @@ const PERIOD_OPTIONS: { key: LccPeriodKey; label: string }[] = [
 ];
 
 const FALLBACK_LCC_INPUTS: LccInputs = {
-  currency: "USD",
-  discountRate: 0,
-  escalationRate: 0,
+  currency: "INR",
+  discountRate: 1,
   operatingHoursPerYear: 1,
   horizonYears: 1,
   customHorizonYears: 1,
@@ -82,7 +84,6 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState("");
-  const [tableQuery, setTableQuery] = useState("");
   const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
   const [tableSort, setTableSort] = useState<ExcelSortState>(null);
   const hydratedPath = useRef<string | null>(null);
@@ -156,13 +157,12 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
   const [analysis, setAnalysis] = useState<LccResult | null>(null);
   useEffect(() => {
     if (!hydrated) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      setAnalysis(null);
-      void postCalculation<LccResult>("/api/calculate/lcc-cm", { document: record, selectedKey: periodKey }, controller.signal)
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => {
+        void postCalculation<LccResult>("/api/calculate/lcc-cm", { document: record, selectedKey: periodKey }, controller.signal)
         .then(result => { if (!controller.signal.aborted) setAnalysis(result); })
         .catch(() => { if (!controller.signal.aborted) setNotice("Unable to calculate LCC-CM analysis."); });
-    }, 60);
+    }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [record, periodKey, hydrated]);
 
@@ -295,7 +295,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
       case "description": return asset.description;
       case "qty": return String(asset.qty);
       case "mode": return worksheet?.failureMode ?? "";
-      case "lambda": return String(Number((asset.lambda * 1_000_000).toFixed(6)));
+      case "lambda": return formatRate(asset.lambda * 1_000_000, "number");
       case "mtbf": return asset.lambda > 0 ? formatValue(1 / asset.lambda, 0) : "—";
       case "duty": return String(worksheet?.dutyCyclePercent ?? 100);
       case "level": return worksheet?.maintenanceLevel ?? "";
@@ -303,8 +303,8 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
       case "stdTool": return worksheet?.standardTool ?? "";
       case "specTool": return worksheet?.specialTool ?? "";
       case "maintainer": return worksheet?.maintainer ?? "";
-      case "diagnosis": return String(asset.cm.adminDelayHours * 60);
-      case "logistics": return String(asset.cm.logisticDelayHours * 60);
+      case "diagnosis": return String(asset.cm.adminDelayHours);
+      case "logistics": return String(asset.cm.logisticDelayHours);
       case "personnel": return String(asset.cm.crewSize);
       case "repair": return String(asset.mttr * 60);
       case "labourRate": return String(asset.cm.labourRate);
@@ -319,7 +319,6 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
 
   const visibleAssets = sortRowsBy(
     record.assets.filter((asset) =>
-      `${asset.tag} ${asset.description} ${asset.system}`.toLowerCase().includes(tableQuery.toLowerCase()) &&
       Object.entries(columnFilters).every(([key, filter]) => excelFilterMatches(filter, cmColumnValue(asset, key))),
     ),
     tableSort,
@@ -353,11 +352,11 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
 
   function formatCurrency(value: number) {
     if (!Number.isFinite(value)) return "—";
-    /* Currency is never shown in scientific notation: whole euros once the
-       value reaches seven figures, cents below that. */
-    return Math.abs(value) >= 1e6
-      ? value.toLocaleString("en-US", { maximumFractionDigits: 0 })
-      : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: record.inputs.currency || "INR",
+      maximumFractionDigits: Math.abs(value) >= 1e6 ? 0 : 2,
+    }).format(value);
   }
 
   if (!analysis) return <section className="lcc-workbench"><div className="workspace-empty">Calculating analysis…</div></section>;
@@ -370,27 +369,12 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
           { symbol: "NPV", name: "Total life cycle cost", value: formatCurrency(analysis.selected.npv), primary: true },
           { symbol: "ΣC", name: "Undiscounted total", value: formatCurrency(analysis.selected.undiscounted), primary: true },
           { symbol: "EAC", name: "Equivalent annual cost", value: formatCurrency(analysis.selected.eac), unit: "/yr" },
-          { symbol: "€/h", name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
+          { symbol: `${record.inputs.currency}/h`, name: "Cost per operating hour", value: formatCurrency(analysis.selected.costPerOperatingHour) },
         ]}
       />}
       <header className="lcc-cm-toolbar">
-        <label className="lcc-cm-inline-field">Discount %
-          <select value={String(record.inputs.discountRate)} onChange={event => updateOptions({ discountRate: Number(event.target.value) })}>
-            <option value="3">3%</option>
-            <option value="4">4%</option>
-            <option value="5">5%</option>
-            <option value="7">7%</option>
-            <option value="10">10%</option>
-          </select>
-        </label>
-
-        <label className="lcc-cm-inline-field">Escalation %
-          <select value={String(record.inputs.escalationRate)} onChange={event => updateOptions({ escalationRate: Number(event.target.value) })}>
-            <option value="1">1%</option>
-            <option value="2">2%</option>
-            <option value="3">3%</option>
-            <option value="5">5%</option>
-          </select>
+         <label className="lcc-cm-inline-field">Discount %
+           <input type="number" min="1" max="100" step="0.1" value={String(record.inputs.discountRate)} onChange={event => updateOptions({ discountRate: Math.min(100, numberValue(event.target.value, 1)) })} />
         </label>
 
         <label className="lcc-cm-inline-field">Horizon
@@ -419,10 +403,16 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
 
         <span className="lcc-cm-toolbar-spacer"/>
 
+        <label className="lcc-cm-inline-field lcc-currency-field">Currency
+          <select value={record.inputs.currency || "INR"} onChange={event => updateOptions({ currency: event.target.value })}>
+            {CURRENCY_OPTIONS.map(([code, label]) => <option key={code} value={code}>{code} — {label}</option>)}
+          </select>
+        </label>
+
         <button type="button" className="lcc-cm-button" onClick={addAsset} disabled={saving}>
           <Icons.plus/><span>Add Asset</span>
         </button>
-        <button type="button" className="lcc-cm-button" onClick={() => void saveNow()} disabled={saving}>
+        <button type="button" className="lcc-cm-button" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined}>
           <Icons.save/><span>{saving ? "Saving…" : "Save"}</span>
         </button>
         <button type="button" className="lcc-cm-button primary" onClick={() => setSaveOpen(true)}>
@@ -436,7 +426,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
         <aside className="lcc-cm-input-panel">
           <div className="lcc-cm-panel-head">
             <div><strong>Corrective-maintenance register</strong><span>One Excel-style line per part; Quantity is entered once and drives all calculations.</span></div>
-            <label className="module-table-filter"><span>Filter assets</span><input value={tableQuery} onChange={event => setTableQuery(event.target.value)} placeholder="Tag or description"/></label><button type="button" className="lcc-cm-button small" onClick={importRegister} disabled={registerLoading}>
+             <button type="button" className="lcc-cm-button small" onClick={importRegister} disabled={registerLoading}>
               <Icons.table/><span>{registerLoading ? "Loading…" : "Import"}</span>
             </button>
           </div>
@@ -446,11 +436,11 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
               <colgroup>
                 <col style={{ width: 92 }} />
                 <col style={{ width: 190 }} />
-                <col style={{ width: 58 }} />
-                <col style={{ width: 160 }} />
-                <col style={{ width: 106 }} />
-                <col style={{ width: 92 }} />
-                <col style={{ width: 74 }} />
+                <col style={{ width: 86 }} />
+                <col style={{ width: 150 }} />
+                <col style={{ width: 132 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 100 }} />
                 <col style={{ width: 112 }} />
                 <col style={{ width: 160 }} />
                 <col style={{ width: 120 }} />
@@ -468,8 +458,15 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                 <col style={{ width: 200 }} />
                 <col style={{ width: 34 }} />
               </colgroup>
-              <thead>
-                <tr>
+              <thead className="lcc-sheet-head">
+                <tr className="lcc-header-groups">
+                  <th colSpan={3} className="lcc-group-head lcc-group-asset">Asset / Component</th>
+                  <th colSpan={4} className="lcc-group-head lcc-group-reliability">Failure &amp; Reliability</th>
+                  <th colSpan={9} className="lcc-group-head lcc-group-maintenance">Maintenance Planning</th>
+                  <th colSpan={6} className="lcc-group-head lcc-group-cost">Cost Model</th>
+                  <th rowSpan={2} data-no-resize></th>
+                </tr>
+                <tr className="lcc-header-sub">
                   {cmHeader("tag", "P/N")}
                   {cmHeader("description", "Description")}
                   {cmHeader("qty", "Quantity", true)}
@@ -482,17 +479,16 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                   {cmHeader("stdTool", "Standard tool")}
                   {cmHeader("specTool", "Special tool")}
                   {cmHeader("maintainer", "Maintainer")}
-                  {cmHeader("diagnosis", "Diagnosis (min)", true)}
-                  {cmHeader("logistics", "Logistics / access (min)", true)}
+                   {cmHeader("diagnosis", "Diagnosis (h)", true)}
+                   {cmHeader("logistics", "Logistics / access (h)", true)}
                   {cmHeader("personnel", "Personnel", true)}
-                  {cmHeader("repair", "Repair activity (min)", true)}
-                  {cmHeader("labourRate", "Labour rate / h", true)}
-                  {cmHeader("downtime", "Downtime cost / h", true)}
-                  {cmHeader("callout", "Callout cost", true)}
-                  {cmHeader("material", "Material / repair", true)}
-                  {cmHeader("labourRepair", "Labour / repair", true)}
-                  {cmHeader("note", "Remark / note")}
-                  <th data-no-resize></th>
+                   {cmHeader("repair", "Repair activity (h)", true)}
+                   {cmHeader("labourRate", `Labour rate / h (${record.inputs.currency})`, true)}
+                   {cmHeader("downtime", `Downtime cost / h (${record.inputs.currency})`, true)}
+                   {cmHeader("callout", `Callout cost (${record.inputs.currency})`, true)}
+                   {cmHeader("material", `Material / repair (${record.inputs.currency})`, true)}
+                   {cmHeader("labourRepair", `Labour / repair (${record.inputs.currency})`, true)}
+                  {cmHeader("note", "Remarks")}
                 </tr>
               </thead>
               <tbody>
@@ -503,7 +499,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                       <td><input type="text" value={asset.description} onChange={event => updateAsset(asset.id, { description: event.target.value })} aria-label={`Description for ${asset.tag}`}/></td>
                       <td><input type="number" min="1" step="1" value={String(asset.qty)} onChange={event => updateAsset(asset.id, { qty: numberValue(event.target.value, 1) })} aria-label={`Quantity for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.failureMode ?? ""} onChange={event => updateWorksheet(asset.id, { failureMode: event.target.value })} aria-label={`Failure mode for ${asset.tag}`}/></td>
-                      <td><input type="number" min="0" step="0.01" value={String(Number((asset.lambda * 1_000_000).toFixed(6)))} onChange={event => updateAsset(asset.id, { lambda: numberValue(event.target.value) / 1_000_000 })} aria-label={`Failure rate in FPMH for ${asset.tag}`}/></td>
+                      <td><RateInput value={asset.lambda * 1_000_000} mode="number" onCommit={lambda => updateAsset(asset.id, { lambda: lambda / 1_000_000 })} ariaLabel={`Failure rate in FPMH for ${asset.tag}`}/></td>
                       <td>{asset.lambda > 0 ? formatValue(1 / asset.lambda, 0) : "—"}</td>
                       <td><input type="number" min="0" max="100" step="1" value={String(asset.worksheet?.dutyCyclePercent ?? 100)} onChange={event => updateWorksheet(asset.id, { dutyCyclePercent: numberValue(event.target.value) })} aria-label={`Duty cycle for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.maintenanceLevel ?? ""} onChange={event => updateWorksheet(asset.id, { maintenanceLevel: event.target.value })} aria-label={`Maintenance level for ${asset.tag}`}/></td>
@@ -511,10 +507,10 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                       <td><input value={asset.worksheet?.standardTool ?? ""} onChange={event => updateWorksheet(asset.id, { standardTool: event.target.value })} aria-label={`Standard tool for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.specialTool ?? ""} onChange={event => updateWorksheet(asset.id, { specialTool: event.target.value })} aria-label={`Special tool for ${asset.tag}`}/></td>
                       <td><input value={asset.worksheet?.maintainer ?? ""} onChange={event => updateWorksheet(asset.id, { maintainer: event.target.value })} aria-label={`Maintainer for ${asset.tag}`}/></td>
-                      <td><input type="number" min="0" step="1" value={String(asset.cm.adminDelayHours * 60)} onChange={event => updateProfile(asset.id, { adminDelayHours: numberValue(event.target.value) / 60 })} aria-label={`Diagnosis minutes for ${asset.tag}`}/></td>
-                      <td><input type="number" min="0" step="1" value={String(asset.cm.logisticDelayHours * 60)} onChange={event => updateProfile(asset.id, { logisticDelayHours: numberValue(event.target.value) / 60 })} aria-label={`Logistics and access minutes for ${asset.tag}`}/></td>
+                       <td><input type="number" min="0" step="0.1" value={String(asset.cm.adminDelayHours)} onChange={event => updateProfile(asset.id, { adminDelayHours: numberValue(event.target.value) })} aria-label={`Diagnosis duration in hours for ${asset.tag}`}/></td>
+                       <td><input type="number" min="0" step="0.1" value={String(asset.cm.logisticDelayHours)} onChange={event => updateProfile(asset.id, { logisticDelayHours: numberValue(event.target.value) })} aria-label={`Logistics and access duration in hours for ${asset.tag}`}/></td>
                       <td><input type="number" min="1" step="1" value={String(asset.cm.crewSize)} onChange={event => updateProfile(asset.id, { crewSize: numberValue(event.target.value, 1) })} aria-label={`Personnel for ${asset.tag}`}/></td>
-                      <td><input type="number" min="0" step="1" value={String(asset.mttr * 60)} onChange={event => updateAsset(asset.id, { mttr: numberValue(event.target.value) / 60 })} aria-label={`Repair duration in minutes for ${asset.tag}`}/></td>
+                       <td><input type="number" min="0" step="0.1" value={String(asset.mttr)} onChange={event => updateAsset(asset.id, { mttr: numberValue(event.target.value) })} aria-label={`Repair duration in hours for ${asset.tag}`}/></td>
                       <td><input type="number" min="0" step="1" value={String(asset.cm.labourRate)} onChange={event => updateProfile(asset.id, { labourRate: numberValue(event.target.value) })} aria-label={`Labour rate for ${asset.tag}`}/></td>
                       <td><input type="number" min="0" step="1" value={String(asset.cm.downtimeCostPerHour)} onChange={event => updateProfile(asset.id, { downtimeCostPerHour: numberValue(event.target.value) })} aria-label={`Downtime cost for ${asset.tag}`}/></td>
                       <td><input type="number" min="0" step="1" value={String(asset.cm.calloutCost)} onChange={event => updateProfile(asset.id, { calloutCost: numberValue(event.target.value) })} aria-label={`Callout cost for ${asset.tag}`}/></td>
@@ -547,7 +543,7 @@ export default function LccCmWorkbench({ documentPath, onReportChange }: { docum
                         <th>Cost</th>
                         <th>NPV</th>
                         <th>EAC</th>
-                        <th>€/h</th>
+                        <th>{record.inputs.currency}/h</th>
                       </tr>
                     </thead>
                     <tbody>

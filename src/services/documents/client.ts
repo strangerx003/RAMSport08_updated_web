@@ -42,6 +42,9 @@ export async function loadDocument(documentPath: string): Promise<unknown | null
 }
 
 export async function saveDocument(documentPath: string, data: unknown, keepalive = false) {
+  // Keep the edited document visible immediately. The debounced queue already
+  // uses this path for normal edits; this also covers an explicit Save click.
+  documentCache.set(documentPath, { value: data, at: Date.now() });
   try {
     const response = await fetch("/api/files/content", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: documentPath, data }), keepalive });
     if (!response.ok) { console.warn(`Document save failed for ${documentPath}: ${response.status}`); return false; }

@@ -25,6 +25,7 @@ import type { ExportRow } from "@/components/reporting/ExportDialog";
 import WeibullPlot from "./WeibullPlot";
 import { notifyError } from "@/lib/notify";
 import { ExcelColumnFilter, excelFilterMatches, sortRowsBy, type ExcelSortDirection, type ExcelSortState } from "@/components/ui/excel-column-filter";
+import { formatRate } from "@/lib/rate-format";
 
 const DEFAULT_MISSION_TIMES = [100, 500, 1000, 5000, 10000];
 const MATERIAL_COLUMN_DEFAULTS = [44, 180, 168, 66, 50, 96, 100, 88, 104, 126, 34];
@@ -330,7 +331,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
       ...analysis.reliability.map(point => ({
         parameter: `R(t) at t = ${formatValue(point.time)}`,
         value: `${(point.reliability * 100).toFixed(4)}%`,
-        detail: `h(t) = ${point.hazard.toExponential(3)} — H(t) = ${point.cumulativeHazard.toFixed(4)}`,
+        detail: `h(t) = ${formatRate(point.hazard, "scientific")} — H(t) = ${point.cumulativeHazard.toFixed(4)}`,
       })),
     ];
     onReportChange?.(rows);
@@ -386,7 +387,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
       case "material": return row.library?.material ?? "";
       case "eta": return row.lru.eta;
       case "beta": return row.lru.beta;
-      case "fpmh": return row.life.fpmh.toFixed(4);
+      case "fpmh": return formatRate(row.life.fpmh, "number");
       case "reliability": return row.life.reliability.toFixed(4);
       case "mtbf": return row.life.mtbfYears.toFixed(4);
       case "replaceAt": return row.lru.replaceAt;
@@ -528,7 +529,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
 
         <span className="weibull-toolbar-spacer"/>
 
-        <button type="button" className="weibull-button" onClick={() => void saveNow()} disabled={saving}>
+        <button type="button" className="weibull-button" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined}>
           <Icons.save/><span>{saving ? "Saving…" : "Save"}</span>
         </button>
         <button type="button" className="weibull-button primary" onClick={() => setSaveOpen(true)}>
@@ -542,7 +543,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
         ariaLabel="Material life headline figures"
         metrics={[
           { symbol: "N", name: "LRUs analysed", value: String(material.lrus.length), primary: true },
-          { symbol: "λ FPMH", name: "Total failure rate", value: totalFpmh.toFixed(3) },
+          { symbol: "λ FPMH", name: "Total failure rate", value: formatRate(totalFpmh, "number") },
           { symbol: "MTTF", name: "Shortest mean life", value: formatValue(minMtbf, 2), unit: "yr" },
           { symbol: "R", name: "Mean reliability", value: `${meanReliability.toFixed(2)}%`, primary: true },
         ]}
@@ -596,7 +597,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                       </td>
                       <td><input type="number" min="0.1" step="0.1" value={lru.eta} onChange={event => updateLru(lru.id, { eta: Math.max(0.1, Number(event.target.value) || 0.1) })} aria-label={`Eta for row ${index + 1}`}/></td>
                       <td><input type="number" min="0.1" step="0.1" value={lru.beta} onChange={event => updateLru(lru.id, { beta: Math.max(0.1, Number(event.target.value) || 0.1) })} aria-label={`Beta for row ${index + 1}`}/></td>
-                      <td className="weibull-material-calc">{life.fpmh.toFixed(4)}</td>
+                      <td className="weibull-material-calc">{formatRate(life.fpmh, "number")}</td>
                       <td className="weibull-material-calc">{life.reliability.toFixed(4)}</td>
                       <td className="weibull-material-calc">{life.mtbfYears.toFixed(4)}</td>
                       <td className="weibull-material-policy">
@@ -784,7 +785,7 @@ export default function WeibullWorkbench({ documentPath, onReportChange }: Props
                             <tr key={point.time}>
                               <td>{formatValue(point.time)}</td>
                               <td>{(point.reliability * 100).toFixed(4)}%</td>
-                              <td>{point.hazard.toExponential(2)}</td>
+                              <td>{formatRate(point.hazard, "scientific")}</td>
                               <td>{point.cumulativeHazard.toFixed(4)}</td>
                             </tr>
                           ))}

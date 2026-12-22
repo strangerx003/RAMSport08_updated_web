@@ -12,6 +12,8 @@ This catalogue is generated from the TypeScript/TSX source under `src/`. It list
 - **Application shell and dialogs:** role-aware navigation, breadcrumbs, theme handling, shared confirmation/prompt dialogs, profile/avatar controls, files explorer panes and save dialogs.
 - **Engineering analysis engines:** FTA, RBD, Weibull, MIL-HDBK-217F, FMEA/FMECA, LCC preventive/corrective maintenance, spares, reliability helpers and validation in `src/engine/` and `src/server/`.
 - **Reporting and persistence:** vector diagram capture, PDF/XLSX/PPTX/DOCX export, server-backed accounts/sessions, document storage, project register, contact enquiries and admin tracker.
+- **Shared failure-rate display:** `formatRate`, `toScientificRate`, `rateModeFor` in `src/lib/rate-format.ts`; `useRateDisplay`, `RateFormatToggle` and `RateInput` in `src/components/ui/rate-format-toggle.tsx` provide consistent scientific/normal-number rendering and editing across worksheets.
+- **Activity logging and central storage:** `recordActivity`/`insertSupabaseActivity` write authenticated activity events to the optional Supabase log; `listSupabaseActivityLogs` feeds the administrator tracker; `centralFolderForUser`, `loadCentralConnection` and `centralCloudStatus` route the built-in admin/test accounts to their central Google Drive folders.
 
 ## Function index by file
 

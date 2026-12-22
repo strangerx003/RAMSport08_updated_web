@@ -32,8 +32,7 @@ It is a project review, not an ISO conformity or certification claim.
 
 ## Current gate result
 
-`npm run typecheck`, `npm run test:security` and `npm run build` pass as of 20 December 2026.
-The workbench script `scripts/verify-workbench.mjs` fails one pre-existing FMECA assertion:
-it expects the heading `Failure ID [No]`, which the current worksheet no longer renders at
-that point. Record the gate as not fully passing until that assertion and the intended FMECA
-layout are reconciled. See [../DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md).
+`npm run typecheck`, `npm run test:security`, `npm run test:workbench` and `npm run build`
+pass as of 22 December 2026. The workbench regression now verifies the current 21-column
+FMECA layout, shared rate formatting, export audit logging, central Drive routing and
+Supabase activity-log integration. See [../DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md).

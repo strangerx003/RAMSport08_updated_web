@@ -54,5 +54,5 @@ preserve the distinction between released modules and product direction.
 - The EN 50126 frequency/severity/matrix implementation follows the inferred Annex C structure; confirm against the licensed standard before using it as a certification basis.
 - There is no MFA, self-service password reset or per-session revocation; rotate `RAMSPORT_SESSION_SECRET` to revoke all sessions.
 - The audit trail is bounded to the last 200 events per account.
-- The workbench regression script currently fails one pre-existing FMECA heading assertion;
+- The workbench regression script passes the current FMECA heading and rate-format assertions;
   see [../DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md).

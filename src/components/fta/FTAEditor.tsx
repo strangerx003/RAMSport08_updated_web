@@ -13,6 +13,8 @@ import { loadProjectRegister } from "@/services/documents/project-register";
 import { useAppDialog } from "@/components/ui/app-dialog";
 import { notifyError } from "@/lib/notify";
 import { ModuleKpis } from "@/components/layout/header-kpis";
+import { formatRate, type RateDisplayMode } from "@/lib/rate-format";
+import { RateFormatToggle, useRateDisplay } from "@/components/ui/rate-format-toggle";
 import type { ExportRow } from "@/components/reporting/ExportDialog";
 import SaveDialog from "@/components/documents/SaveDialog";
 
@@ -69,7 +71,7 @@ function StandardEventGraphic({ type, title, description, repeated, probability 
   </span>;
 }
 
-function reportRows(nodes: DiagramNode[], edges: DiagramEdge[], assets: Asset[]): ExportRow[] {
+function reportRows(nodes: DiagramNode[], edges: DiagramEdge[], assets: Asset[], rateMode: RateDisplayMode = "scientific"): ExportRow[] {
   return [...nodes].sort((first, second) => first.y - second.y || first.x - second.x).map(node => {
     const asset = assets.find(item => item.id === node.assetId);
     const lambda = asset?.lambda ?? node.failureRate ?? 0;
@@ -82,13 +84,14 @@ function reportRows(nodes: DiagramNode[], edges: DiagramEdge[], assets: Asset[])
       event: asset?.description ?? node.title ?? node.subtitle ?? role,
       role,
       logic: isLogicGate ? `${gateLabel(node.type)} logic` : parent && isGate(parent) ? `Input to ${gateLabel(parent.type)} (${`G-${parent.id}`})` : role === "Top event" ? "Tree output" : "Linked event",
-      lambda: !isLogicGate && lambda ? lambda.toExponential(3) : "—",
+      lambda: !isLogicGate && lambda ? formatRate(lambda, rateMode) : "—",
     };
   });
 }
 
 export default function FTAEditor({ documentPath, onReportChange }: { documentPath?: string; onReportChange?: (rows: ExportRow[]) => void }) {
   const dialog = useAppDialog();
+  const rate = useRateDisplay("lambda");
   const [nodes, setNodes] = useState<DiagramNode[]>([]);
   const [edges, setEdges] = useState<DiagramEdge[]>([]);
   const [assets, setAssets] = useState<Asset[]>(starterAssets);
@@ -242,9 +245,9 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     if (hydrated && (!saveTarget || hydratedPath.current === saveTarget)) {
       queueDiagramSave("fta", { nodes, edges }, saveTarget ?? undefined);
       if (saveTarget) queueDocumentSave(saveTarget, { nodes, edges });
-      onReportChange?.(reportRows(nodes, edges, assets));
+      onReportChange?.(reportRows(nodes, edges, assets, rate.mode));
     }
-  }, [nodes, edges, assets, hydrated, saveTarget, onReportChange]);
+  }, [nodes, edges, assets, hydrated, saveTarget, onReportChange, rate.mode]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -727,7 +730,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       ariaLabel="Fault tree quantification results"
       metrics={[
         { symbol: "Q(t)", name: "Top event probability", value: analysis.probability.toExponential(4), primary: true },
-        { symbol: "λ", name: "Equivalent failure rate", value: Number.isFinite(analysis.failureRate) ? analysis.failureRate.toExponential(4) : "—" },
+        { symbol: "λ", name: "Equivalent failure rate", value: Number.isFinite(analysis.failureRate) ? formatRate(analysis.failureRate, rate.mode) : "—" },
         { symbol: "MTBF", name: "Mean time between failures", value: Number.isFinite(analysis.mtbf) ? Math.round(analysis.mtbf).toLocaleString() : "—", unit: "h" },
         { symbol: "A", name: "Steady-state availability", value: `${(analysis.availability * 100).toFixed(6)}%` },
         { symbol: "MCS", name: "Minimal cut sets", value: String(analysis.cutSets.length) },
@@ -736,19 +739,21 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
     />}
     <header className="workbench-toolbar">
       <button className={`wb-action history-action ${panMode ? "active" : ""}`} aria-pressed={panMode} onClick={() => setPanMode(value => !value)} title={panMode ? "Pan mode is on — click to return to selection" : "Pan the canvas (or hold Space / drag with middle mouse)"}><Icons.pan/>Pan</button>
-      <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : "Save"}</button>
+      <button className="wb-action history-action save-action" onClick={() => void saveNow()} disabled={saving} aria-busy={saving} data-action-state={saving ? "loading" : notice.startsWith("Saved") ? "success" : undefined} title={saveTarget ? `Save to ${saveTarget}` : "Save — choose a workspace location"}><Icons.save/>{saving ? "Saving…" : notice.startsWith("Saved") ? "Saved" : "Save"}</button>
       <button className="wb-action history-action" onClick={undo} title="Undo (Ctrl+Z)"><Icons.undo/>Undo</button>
       <button className="wb-action history-action" onClick={redo} title="Redo (Ctrl+Y)"><Icons.redo/>Redo</button>
       <span className="wb-separator"/>
       <button className="wb-action run" onClick={runAnalysis} disabled={calculating}>{calculating ? <Spinner/> : <Icons.play/>}{calculating ? "Calculating…" : "Calculate"}</button>
       <button className="wb-action clear" onClick={() => void clearTree()}>Clear</button>
+      <span className="wb-separator"/>
+      <RateFormatToggle kind="lambda" mode={rate.mode} onToggle={rate.toggle} />
     </header>
     <div className="workbench-body">
       <aside className="component-library">
         <div className="library-heading"><strong>Data Register</strong><button onClick={() => { void loadProjectRegister(documentPath).then(result => { setAssets(result.assets); setRegisterPath(result.registerPath); }); }} title="Refresh from Data Register">&#8635;</button></div>
         <label className="library-search"><Icons.search/><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Find component"/></label>
         <div className="library-scroll">{filteredAssets.map(asset => <button className="library-card" key={asset.id} draggable onDragStart={event => beginLibraryDrag(event, asset)} onDragEnd={endLibraryDrag} onClick={() => { if (!libraryDragInProgress.current) addAsset(asset); }}>
-          <strong>{asset.description}</strong><span className="lambda">λ: {asset.lambda.toExponential(2)} /h</span><span className="mtbf">MTBF: {asset.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "—"} h</span><span className="mttr">MTTR: {asset.mttr} h</span><small>{asset.tag}</small>
+          <strong>{asset.description}</strong><span className="lambda">λ: {formatRate(asset.lambda, rate.mode)} /h</span><span className="mtbf">MTBF: {asset.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "—"} h</span><span className="mttr">MTTR: {asset.mttr} h</span><small>{asset.tag}</small>
         </button>)}</div>
         <button className="library-resizer" type="button" aria-label="Resize component library" title="Drag to resize component library" onPointerDown={resizeLibrary}/>
       </aside>
@@ -769,7 +774,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
             const nodeProbability = resultVisible && analysis?.topEvent === node.title ? analysis.probability : 0;
             return <div data-export-node="true" data-export-id={node.id} data-export-type={node.type} key={node.id} className={`workbench-node ${gate ? "logic-gate-node" : "fta-event-node"} ${node.type.replaceAll(" ", "-")} editing ${resultVisible ? "calculated-symbol" : ""} ${selected === node.id ? "selected" : ""}`} style={{ left: node.x, top: node.y }} onPointerDown={event => dragNode(event, node)} onClick={event => { event.stopPropagation(); setSelected(node.id); setSelectedEdge(null); if (!analysis) setPaneOpen(true); }} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); setSelected(node.id); setContextMenu({ nodeId: node.id, x: event.clientX, y: event.clientY }); }}>
               {(["top", "bottom"] as PortSide[]).map(side => <span key={side} className={`port ${side}`} data-port-node={node.id} data-port-side={side} onPointerDown={event => startPortDrag(event, node, side)} title={side === "top" ? "Output — drag to the bottom dot of the parent gate or event" : "Input — drag to the top dot of a cause"}/>)}
-              {gate ? <GateGraphic type={node.type} id={gateId} probability={nodeProbability} calculated={resultVisible}/> : resultVisible ? <StandardEventGraphic type={node.type as EventType} title={asset?.tag ?? node.title} description={asset?.description ?? node.subtitle} repeated={repeated} probability={nodeProbability}/> : <><strong className="part-number">{asset?.tag ?? node.title}</strong><div className="block-values"><span><b>λ</b>{(asset?.lambda ?? node.failureRate ?? 0).toExponential(2)} /h</span><span><b>MTBF</b>{asset?.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "—"} h</span><span><b>MTTR</b>{asset?.mttr ?? node.mttr ?? 0} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
+              {gate ? <GateGraphic type={node.type} id={gateId} probability={nodeProbability} calculated={resultVisible}/> : resultVisible ? <StandardEventGraphic type={node.type as EventType} title={asset?.tag ?? node.title} description={asset?.description ?? node.subtitle} repeated={repeated} probability={nodeProbability}/> : <><strong className="part-number">{asset?.tag ?? node.title}</strong><div className="block-values"><span><b>λ</b>{formatRate(asset?.lambda ?? node.failureRate ?? 0, rate.mode)} /h</span><span><b>MTBF</b>{asset?.lambda ? Math.round(meanTimeBetweenFailures(asset.lambda)).toLocaleString() : "—"} h</span><span><b>MTTR</b>{asset?.mttr ?? node.mttr ?? 0} h</span></div><small className="component-name">{asset?.description ?? node.subtitle}</small></>}
             </div>;
           })}
           </div>
@@ -777,7 +782,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
         <footer className="workbench-status zoom-only" aria-label="Canvas zoom"><div className="zoom-control"><button type="button" onClick={() => setZoom(Math.max(MIN_CANVAS_ZOOM, zoom - 10))} aria-label="Zoom out">−</button><input aria-label="Zoom level" type="range" min={MIN_CANVAS_ZOOM} max={MAX_CANVAS_ZOOM} step="10" value={zoom} onChange={event => setZoom(Number(event.target.value))}/><button type="button" onClick={() => setZoom(Math.min(MAX_CANVAS_ZOOM, zoom + 10))} aria-label="Zoom in">+</button><b>{zoom}%</b><span className="zoom-divider"/><button type="button" className="zoom-text-button" onClick={fitView} title="Fit all nodes in view">Fit</button><button type="button" className="zoom-text-button" onClick={resetView} title="Reset zoom to 100%">100%</button></div></footer>
       </div>
     </div>
-    {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>IEC 61025 PROVISIONAL ANALYSIS</span><h2>{analysis.topEvent}</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><p>{analysis.cutSetsSupported ? <>For AND/OR logic, Boolean reduction identifies these minimal cut sets: <strong>{analysis.cutSets.length ? analysis.cutSets.map(set => `{${set.join(", ")}}`).join(", ") : "none resolved"}</strong>.</> : <>Minimal cut sets are not reported because this tree contains XOR or NOT logic. Cut-set reduction in this tool is limited to AND/OR gates.</>}</p><p>The final operation applies <code>{analysis.formula}</code>, producing Q(t) = {analysis.probability.toExponential(4)} and an exponential-equivalent rate at the selected mission time of λ = {Number.isFinite(analysis.failureRate) ? analysis.failureRate.toExponential(4) : "—"}/h. Event probabilities are assumed independent. Dynamic PAND, SEQ and SPARE logic requires a Markov or simulation method.</p><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
+    {explanationVisible && analysis && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true" onPointerDown={event => { if (event.target === event.currentTarget) setExplanationVisible(false); }}><section className="gate-dialog explanation-dialog"><span>IEC 61025 PROVISIONAL ANALYSIS</span><h2>{analysis.topEvent}</h2><div className="explanation-blocks">{nodes.filter(node => !isGate(node)).map(node => <article key={node.id}><b>{node.title}</b><small>{node.subtitle}</small></article>)}</div><p>{analysis.cutSetsSupported ? <>For AND/OR logic, Boolean reduction identifies these minimal cut sets: <strong>{analysis.cutSets.length ? analysis.cutSets.map(set => `{${set.join(", ")}}`).join(", ") : "none resolved"}</strong>.</> : <>Minimal cut sets are not reported because this tree contains XOR or NOT logic. Cut-set reduction in this tool is limited to AND/OR gates.</>}</p><p>The final operation applies <code>{analysis.formula}</code>, producing Q(t) = {analysis.probability.toExponential(4)} and an exponential-equivalent rate at the selected mission time of λ = {Number.isFinite(analysis.failureRate) ? formatRate(analysis.failureRate, rate.mode) : "—"}/h. Event probabilities are assumed independent. Dynamic PAND, SEQ and SPARE logic requires a Markov or simulation method.</p><button className="group-create" onClick={() => setExplanationVisible(false)}>Close</button></section></div>}
     {pendingGate && <div className="gate-dialog-backdrop" role="dialog" aria-modal="true"><section className="gate-dialog"><span>FAULT-TREE LOGIC</span><h2>Select the causal relationship</h2><p>The selected standard gate is inserted between these two events. Connect further causes to the bottom dot of that gate; they become additional inputs of the same gate.</p><div><button onClick={() => confirmGate("gate and")}>AND</button><button onClick={() => confirmGate("gate or")}>OR</button><button onClick={() => confirmGate("gate xor")}>XOR</button><button onClick={() => confirmGate("gate not")}>NOT</button></div><button className="gate-cancel" onClick={() => setPendingGate(null)}>Cancel</button></section></div>}
     {contextMenu && (() => { const node = nodes.find(item => item.id === contextMenu.nodeId); return node ? <div className="gate-change-menu fta-context-menu" style={{ left: contextMenu.x, top: contextMenu.y }} onClick={event => event.stopPropagation()}>{isGate(node) ? <><strong>Change logic gate</strong>{(["gate and", "gate or", "gate xor", "gate not"] as GateType[]).map(type => <button key={type} onClick={() => changeGate(node.id, type)}><span className={`mini-gate ${type.replace("gate ", "")}`}/>{gateLabel(type)}</button>)}</> : <><strong>Set event type</strong>{(["event top", "event intermediate", "event basic"] as EventType[]).map(type => <button key={type} onClick={() => changeEvent(node.id, type)}>{type.replace("event ", "").replace(/^./, value => value.toUpperCase())} event</button>)}</>}<button className="context-delete" onClick={removeSelected}>Delete selected</button></div> : null; })()}
     <SaveDialog open={saveOpen} kind="fta" defaultFolder={saveFolder} defaultName={saveName} data={{ nodes, edges }} onClose={() => setSaveOpen(false)} onSaved={handleSaved}/>

@@ -8,8 +8,8 @@ Use this checklist before publishing a build. It applies to the server-backed va
 - [ ] `npm run test:security` passes.
 - [ ] `npm run test:api` passes against a running instance.
 - [ ] `npm run build` succeeds.
-- [ ] The known workbench assertion failure (`Failure ID [No]` heading) is fixed or the
-  checklist deviation is recorded.
+- [ ] `npm run test:workbench` passes, including the current 21-column FMECA headings and
+  shared rate-format assertions.
 - [ ] `npm run start` serves `/`, `/login`, `/dashboard`, `/data-register`, `/rbd`, `/fta`, `/weibull`, `/mil-std-217f`, `/fmeca`, `/profile`, `/admin` and `/api/health`.
 - [ ] No `.env.local`, `.ramsport-data/`, user data, audit logs or exported documents are included in the deployment.
 - [ ] `package.json` contains no `dotnet` or backend scripts.
@@ -51,6 +51,9 @@ Use this checklist before publishing a build. It applies to the server-backed va
 - [ ] Dark mode persists across reloads.
 - [ ] The layout works at 360 px, 390 px, 768 px and 1440 px widths.
 - [ ] Risk-matrix cells wrap text instead of overflowing.
+- [ ] λ rate cells show scientific notation by default, the number toggle works, and mixed
+  λ/FPMH tables keep the toggle disabled.
+- [ ] Exporting a report creates the file and records a `report.export` audit event.
 
 ## Accessibility
 

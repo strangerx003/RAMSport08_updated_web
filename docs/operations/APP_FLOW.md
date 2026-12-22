@@ -49,7 +49,7 @@ flowchart LR
 Opening a document carries its account-relative path in the URL. The editor hydrates from
 that cloud file, keeps module state in memory, and writes changes back to the same path.
 Deleting or renaming the file in the manager changes what the URL resolves to; remembered
-save locations are cleared or updated at the same time. A standard password account must
+save locations are cleared or updated at the same time. An ordinary subscriber account must
 connect Google Drive or OneDrive before it can list, create or save project files; the API
 returns 409 otherwise.
 
