@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { findEntry, isFolderEntry, parentPath, type FileEntry } from "@/components/files/file-types";
@@ -78,7 +79,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
     setNewProjectName("");
     void (async () => {
       try {
-        const response = await fetch("/api/files", { cache: "no-store" });
+        const response = await apiFetch("/api/files", { cache: "no-store" });
         const payload = await readJson<{ entries?: FileEntry[] }>(response);
         if (!active) return;
         const list = Array.isArray(payload.entries) ? payload.entries : [];
@@ -119,7 +120,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
   }
 
   async function reloadEntries(preferredFolder?: string) {
-    const response = await fetch("/api/files", { cache: "no-store" });
+    const response = await apiFetch("/api/files", { cache: "no-store" });
     const payload = await readJson<{ entries?: FileEntry[] }>(response);
     const list = Array.isArray(payload.entries) ? payload.entries : [];
     setEntries(list);
@@ -132,7 +133,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
     if (!trimmed) { notifyError("Enter a folder name."); return; }
     setCreatingFolder(true);
     try {
-      const response = await fetch("/api/files", {
+      const response = await apiFetch("/api/files", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ action: "create-folder", parent: folder, name: trimmed }),
@@ -154,7 +155,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
     if (!name) { notifyError("Enter a project name."); return; }
     setCreatingProject(true);
     try {
-      const response = await fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-project", name }) });
+      const response = await apiFetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-project", name }) });
       const payload = await readJson<{ relativePath?: string }>(response);
       if (!payload.relativePath) throw new Error("The project could not be created.");
       await reloadEntries(payload.relativePath);
@@ -171,7 +172,7 @@ export default function SaveDialog({ open, kind, defaultFolder = "", defaultName
     const path = `${folder}/${fileName}`;
     setSaving(true);
     try {
-      const response = await fetch("/api/files/content", {
+      const response = await apiFetch("/api/files/content", {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path, data }),

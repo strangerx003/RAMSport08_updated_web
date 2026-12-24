@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 import { clientStore } from "@/lib/client-store";
 
 type PendingSave = { data: unknown; timer: ReturnType<typeof setTimeout> };
@@ -28,7 +29,7 @@ export async function loadDocument(documentPath: string): Promise<unknown | null
   if (existing) return existing;
   const request = (async () => {
     try {
-      const response = await fetch(endpoint(documentPath), { cache: "no-store" });
+      const response = await apiFetch(endpoint(documentPath), { cache: "no-store" });
       if (!response.ok) return null;
       const payload = await response.json() as { data?: unknown };
       const value = payload.data ?? null;
@@ -46,7 +47,7 @@ export async function saveDocument(documentPath: string, data: unknown, keepaliv
   // uses this path for normal edits; this also covers an explicit Save click.
   documentCache.set(documentPath, { value: data, at: Date.now() });
   try {
-    const response = await fetch("/api/files/content", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: documentPath, data }), keepalive });
+    const response = await apiFetch("/api/files/content", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: documentPath, data }), keepalive });
     if (!response.ok) { console.warn(`Document save failed for ${documentPath}: ${response.status}`); return false; }
     documentCache.set(documentPath, { value: data, at: Date.now() });
     return true;

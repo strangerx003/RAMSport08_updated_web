@@ -14,6 +14,8 @@
  */
 
 import { clientStore } from "@/lib/client-store";
+import { apiFetch } from "@/lib/api-client";
+import { identifyClientUser, resetClientUser } from "@/lib/posthog-client";
 
 export type AccountRole = "admin" | "user";
 
@@ -71,7 +73,7 @@ export async function getAccountSession(): Promise<AccountSession | null> {
 
   store.inflight = (async () => {
     try {
-      const response = await fetch("/api/auth/session", { cache: "no-store" });
+      const response = await apiFetch("/api/auth/session", { cache: "no-store" });
       if (!response.ok) {
         store.cached = null;
         return null;
@@ -89,6 +91,7 @@ export async function getAccountSession(): Promise<AccountSession | null> {
         signedInAt: new Date().toISOString(),
         modules: Array.isArray(user.modules) ? user.modules : [],
       };
+      identifyClientUser(store.cached.accountId, store.cached.role);
       return store.cached;
     } catch {
       // A transient network error must not be cached as a signed-out state.
@@ -104,6 +107,7 @@ export async function getAccountSession(): Promise<AccountSession | null> {
 export function clearAccountSessionCache() {
   store.cached = undefined;
   store.inflight = null;
+  resetClientUser();
   if (typeof window !== "undefined") {
     window.sessionStorage.removeItem(TAB_SESSION_KEY);
     window.dispatchEvent(new Event("ramsport-session-cleared"));
@@ -123,4 +127,5 @@ export function primeAccountSession(session: AccountSession) {
   activateTabSession();
   store.cached = session;
   store.inflight = null;
+  identifyClientUser(session.accountId, session.role);
 }

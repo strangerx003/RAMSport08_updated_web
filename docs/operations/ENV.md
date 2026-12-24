@@ -24,7 +24,7 @@ filesystem store otherwise.
 | `RAMSPORT_CENTRAL_DRIVE_REFRESH_TOKEN` | No | Google OAuth refresh token with Drive scope for `rams.port905@gmail.com`; routes built-in accounts to central Drive folders. |
 | `RAMSPORT_CENTRAL_DRIVE_CLIENT_ID`, `RAMSPORT_CENTRAL_DRIVE_CLIENT_SECRET` | No | Optional OAuth client override for central Drive. |
 | `RAMSPORT_CENTRAL_DRIVE_SERVICE_ACCOUNT_JSON`, `RAMSPORT_CENTRAL_DRIVE_SERVICE_ACCOUNT_FILE` | No | Alternative service-account credential for central Drive. |
-| `RAMSPORT_CENTRAL_DRIVE_ROOT_ID` | No | Existing Drive folder ID under which RAMSport creates `admin` and `test` folders. |
+| `RAMSPORT_CENTRAL_DRIVE_ROOT_ID` | No | Existing Drive folder ID under which RAMSport creates `ADMIN` and `TEST` folders. |
 | `RAMSPORT_CENTRAL_DRIVE_IMPERSONATE` | No | Optional Workspace user for service-account domain-wide delegation. |
 | `NODE_VERSION` | No | Hosting hint for Render. `20.18.0` is used by `render.yaml`. |
 | `RAMSPORT_GMAIL_USER` | Mail | Sending address, for example `rams.port905@gmail.com`. Defaults to that address. |
@@ -38,6 +38,10 @@ filesystem store otherwise.
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in | OAuth web application credentials. Redirect URI: `https://ramsport08.vercel.app/api/auth/google/callback`. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | Microsoft sign-in | OAuth web application credentials; tenant defaults to `common`. Redirect URI: `https://ramsport08.vercel.app/api/auth/microsoft/callback`. |
 | `RAMSPORT_DEV_ACCOUNTS` | No | `true` or `false` to force development seed accounts on or off. Defaults to on outside production. |
+| `NEXT_PUBLIC_POSTHOG_KEY` | No | PostHog project key for opt-in browser analytics. Unset disables analytics and makes no network calls. |
+| `NEXT_PUBLIC_POSTHOG_HOST` | No | PostHog ingestion host; defaults to `https://us.i.posthog.com` (use `https://eu.i.posthog.com` for EU). Added to the CSP only when the key is set. |
+| `NEXT_PUBLIC_POSTHOG_UI_HOST`, `NEXT_PUBLIC_POSTHOG_ASSETS_HOST` | No | Optional PostHog UI/asset hosts for custom or EU projects. |
+| `POSTHOG_API_KEY`, `POSTHOG_HOST` | No | Optional server-side PostHog key/host for `posthog-node` events. Falls back to the `NEXT_PUBLIC_*` values; keep server-only if you do not want browser analytics. |
 | `NODE_ENV` | Managed | Set by Next.js for production builds. Do not set it manually. |
 
 ## Notes
@@ -55,6 +59,10 @@ filesystem store otherwise.
   (port 6543). The app uses one PostgreSQL client per warm serverless instance.
 - Set `RAMSPORT_SESSION_SECRET` explicitly when running more than one server instance, or
   after rotating it deliberately to invalidate every existing session.
+- Analytics is optional and off unless a PostHog key is configured. Events never include
+  usernames, emails, document names, file contents, invite tokens or URL query strings.
+- Set `RAMSPORT_DEV_ACCOUNTS=false` on every shared staging/preview environment; the bundled
+  `test/test` login is for local development only. See the 23 December audit finding F-02.
 - The session cookie is `HttpOnly`, `SameSite=Lax` and `Secure` over HTTPS. It contains no
   account data beyond a signed account id, username, role and expiry.
 - PostgreSQL credentials and the session secret are server-only secrets. Do not expose them

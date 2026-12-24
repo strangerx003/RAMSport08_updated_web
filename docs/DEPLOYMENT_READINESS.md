@@ -38,7 +38,15 @@ workbench assertion.
 
 ## Security status
 
-The latest local audit is [decepticon.md](../decepticon.md) (16 December 2026):
+The latest full audit is [security/AUDIT_2026-12-23.md](security/AUDIT_2026-12-23.md)
+(23 December 2026): CSRF synchronizer tokens, five-guess password throttling, expanded
+security headers and opt-in privacy-preserving PostHog analytics were added; remaining
+findings (ExcelJS transitive advisories, bootstrap credential rotation, shared rate-limit
+store, bounded request streaming, LCC/spares validation, public contact abuse, RLS insert
+policy and audit retention) are tracked there. The previous local audit is
+[decepticon.md](../decepticon.md) (16 December 2026):
+
+| Finding | Status |
 
 | Finding | Status |
 |---|---|

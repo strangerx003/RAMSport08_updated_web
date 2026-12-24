@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 import { clientStore } from "@/lib/client-store";
 
 type CacheEntry = { value: unknown; at: number };
@@ -46,7 +47,7 @@ export async function postCalculation<T>(path: string, body: unknown, signal?: A
   let pending = store.requests.get(key) as Promise<T> | undefined;
   if (!pending) {
     let request: Promise<T>;
-    request = fetch(path, {
+    request = apiFetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       cache: "no-store",

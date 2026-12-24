@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 /**
  * Copyright (c) 2026 RAMSport. All rights reserved.
  * Authenticated client for analysis metadata and boundary-only helper calls.
@@ -10,7 +11,7 @@ const cache = new Map<string, Promise<unknown>>();
 export function loadAnalysisBootstrap<T>(moduleName: "weibull" | "mil217f" | "fmeca" | "lcc-pm" | "lcc-cm" | "spares"): Promise<T> {
   const existing = cache.get(moduleName);
   if (existing) return existing as Promise<T>;
-  const request = fetch(`/api/bootstrap/${moduleName}`, { cache: "no-store", credentials: "same-origin" })
+  const request = apiFetch(`/api/bootstrap/${moduleName}`, { cache: "no-store", credentials: "same-origin" })
     .then(async response => {
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: string } | null;

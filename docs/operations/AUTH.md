@@ -30,7 +30,13 @@ Identity and account ownership always come from the signed cookie. No endpoint a
   `RAMSPORT_COOKIE_SECURE=true`.
 - `Max-Age` ? eight hours, matching the signed expiry.
 
-State-changing requests additionally require a same-origin `Origin` or `Sec-Fetch-Site`.
+State-changing requests require a same-origin `Origin` or `Sec-Fetch-Site`. In addition, every
+authenticated `POST`, `PUT`, `PATCH` and `DELETE` must send the session-bound CSRF token in
+`X-CSRF-Token`, matching the readable `ramsport_csrf` cookie (`SameSite=Strict`). Login and OAuth
+callbacks issue both cookies; `/api/auth/session` backfills the CSRF cookie for existing sessions;
+logout clears both. Browser code uses `apiFetch` from `src/lib/api-client.ts` so mutations carry
+the header automatically. Public login and contact submissions have no session yet and remain
+protected by the same-origin check.
 
 ## Row-level ownership
 
@@ -65,5 +71,8 @@ session, a caller cannot read or write another account's rows by changing a requ
 
 The server is the trust boundary, but it inherits the host's security. Protect the PostgreSQL
 credentials, the session secret, the token-encryption key and the filesystem data directory.
-There is no MFA, self-service password reset or per-session revocation list; rotating the
-signing secret revokes all sessions. See [SECURITY.md](SECURITY.md).
+Password guesses are limited to five failures per username per 15-minute window (the counter is
+bounded and fails closed) and twenty sign-in requests per IP per 15-minute window. Failed limits
+return `429` with `Retry-After` and `RateLimit-*` headers. Counters are in-process today; use a
+shared Redis/PostgreSQL counter if the app runs on multiple instances. See
+[SECURITY.md](SECURITY.md) and the [23 December 2026 audit](../security/AUDIT_2026-12-23.md).

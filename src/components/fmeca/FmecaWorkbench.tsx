@@ -300,25 +300,6 @@ function hasWorksheetData(items: FmecaItemRecord[]): boolean {
   });
 }
 
-/** Older Data Register syncs seeded placeholder defaults; reset those shells.
- *  Rows where the engineer already entered anything are left untouched. */
-function isUntouchedRegisterSeed(item: FmecaItemRecord) {
-  if (!item.assetId || item.modes.length !== 1) return false;
-  const mode = item.modes[0];
-  return !item.function?.trim() &&
-    mode.failureMode === "Failure to operate" &&
-    mode.detection === "Built-in test" &&
-    !mode.cause.trim() &&
-    !mode.localEffect.trim() &&
-    !mode.nextEffect.trim() &&
-    !mode.endEffect.trim() &&
-    !(mode.compensating ?? "").trim() &&
-    !(mode.maintenance ?? "").trim() &&
-    !(mode.serviceCategory ?? "").trim() &&
-    !(mode.correctiveAction ?? "").trim() &&
-    !(mode.remarks ?? "").trim();
-}
-
 function normalizeMode(mode: FmecaModeRecord): FmecaModeRecord {
   const blank = isBlankFmecaMode(mode);
   const text = (value: string | undefined) => value ?? "";
@@ -427,10 +408,6 @@ export default function FmecaWorkbench({ documentPath, onReportChange, onModeCha
         ...next,
         options: { missionTime: Number(next.options?.missionTime) || DEFAULT_MISSION_TIME },
         items: next.items.map(item => {
-          if (isUntouchedRegisterSeed(item)) {
-            const blank = blankItemRecord(item.assetId);
-            return { ...blank, id: item.id, assetId: item.assetId };
-          }
           const quantity = Number(item.quantity);
           const hasQuantity = typeof item.quantity === "number" && Number.isFinite(quantity) && quantity >= 0;
           return {

@@ -24,25 +24,19 @@ The application supports engineering analysis modules, project files, user acces
 
 RAMSport does not use Prisma or Drizzle. PostgreSQL is accessed through `pg`.
 
-## 3. Application architecture
+## 3. Application architecture & visual workflow
 
 The browser provides the user interface. It communicates with same-origin `/api/*` server routes. The server validates the session, determines the signed-in account, checks permissions and reads or writes the appropriate account-owned data.
 
-```text
-Browser
-  |
-  | HTTPS / same-origin API requests
-  v
-Next.js application
-  |-- Authentication and session security
-  |-- Engineering modules
-  |-- Admin and Tracker APIs
-  |-- Email provider integration
-  |-- Cloud storage integration
-  v
-PostgreSQL / server-side record store
-  |
-  +-- Google Drive or Microsoft OneDrive for subscriber-owned project files
+```mermaid
+flowchart LR
+  U[User / Browser] -->|HTTPS + ramsport_session| API[Next.js /api/* Routes]
+  API --> AUTH[Auth & Session Security]
+  API --> ENG[Engineering Engines<br/>RBD, FTA, FMECA, Weibull,<br/>MIL-217F, LCC, Spares]
+  API --> ADM[Admin & Tracker APIs]
+  API --> DB[(PostgreSQL / Record Store)]
+  API --> CLOUD[(Google Drive / OneDrive<br/>Project Files)]
+```
   +-- Central Google Drive folders for built-in admin/test files
 ```
 

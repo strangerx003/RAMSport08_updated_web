@@ -27,6 +27,8 @@
     "next": "16.4.6",
     "nodemailer": "^10.6.3",
     "pg": "^8.13.1",
+    "posthog-js": "^1.467.9",
+    "posthog-node": "^6.13.4",
     "pptxgenjs": "^4.0.1",
     "radix-ui": "^1.8.1",
     "react": "19.3.1",

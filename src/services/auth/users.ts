@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 import type { AccountRole } from "./session";
 
 export const USERS_UPDATED_EVENT = "ramsport-users-updated";
@@ -35,7 +36,7 @@ function notifyUsersChanged() {
 
 /** Reads the account directory from the authenticated API. */
 export async function listUsers(): Promise<StoredUser[]> {
-  const response = await fetch("/api/admin/users", { cache: "no-store" });
+  const response = await apiFetch("/api/admin/users", { cache: "no-store" });
   const payload = await readJson<{ users?: StoredUser[] }>(response);
   return Array.isArray(payload.users)
     ? payload.users.map(user => ({
@@ -60,7 +61,7 @@ export async function createUser({ username, password }: NewUserInput): Promise<
     throw new Error("Password must contain at least one uppercase letter, one lowercase letter, and one number.");
   }
 
-  const response = await fetch("/api/admin/users", {
+  const response = await apiFetch("/api/admin/users", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: trimmed, password }),
@@ -73,13 +74,13 @@ export async function createUser({ username, password }: NewUserInput): Promise<
 
 export async function removeUser(id: string, actorId?: string): Promise<void> {
   void actorId;
-  const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const response = await apiFetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "DELETE" });
   await readJson<{ ok?: boolean }>(response);
   notifyUsersChanged();
 }
 
 export async function setUserActive(id: string, active: boolean): Promise<StoredUser> {
-  const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ active }) });
+  const response = await apiFetch(`/api/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ active }) });
   const payload = await readJson<{ user?: StoredUser }>(response);
   if (!payload.user) throw new Error("The account status could not be changed.");
   notifyUsersChanged();

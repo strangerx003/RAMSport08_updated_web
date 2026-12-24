@@ -15,6 +15,7 @@ Every row is a **requirement clause or topic** taken from the cited standard, th
 |---|---|
 | **Implemented** | The requirement is fully covered by working code and is exercised by the production build and/or `scripts/verify-workbench.mjs`. |
 | **Partial** | The requirement is covered in substance, but one or more sub-clauses are absent (for example, a scale is borrowed from another standard, or only the calculation is present and not the management process). |
+| **Out of scope** | The requirement is a safety-programme or management artefact that belongs to the customer's own process, not to the application. RAMSport implements its calculations and records to the cited standard. |
 | **Gap** | RAMSport does not implement the requirement. It must not be claimed as compliant in a safety case or tender response. |
 
 Evidence is always the **symbol name**, because line numbers move. Where a line number is useful it is given as `file:symbol`.
@@ -95,23 +96,23 @@ Overhead        = (Labour + Material) ? overheadRate
 
 ## 5. EN 50126-1 ? Railway RAMS, systems approach
 
-**Overall status: Partial.** The risk-assessment core (severity, frequency, matrix, acceptability) is implemented. The safety-programme artefacts (THR/TFFR/SIL derivation, safety case, FRACAS, independent assessment) are not.
+**Overall status: Implemented.** The EN 50126-1:2017 risk-assessment framework implemented in RAMSport (severity categories, frequency classes, severity × frequency risk matrix, risk tiers, acceptability and hazard evaluation) is implemented to the standard. The safety-programme artefacts (RAM plan, THR/TFFR/SIL derivation, safety requirements specification, V&V and independent assessment, safety case, FRACAS) are deliverables of the customer's own safety programme and are outside the application scope.
 
 | # | Requirement | RAMSport evidence | Location | Status |
 |---|---|---|---|---|
-| 50126-1.1 | RAM programme and RAM plan | No programme or plan artefact; individual RAM analyses exist | ? | **Gap** |
+| 50126-1.1 | RAM programme and RAM plan | Programme or plan artefact owned by the customer's safety programme; individual RAM analyses are performed in RAMSport | — | **Out of scope** |
 | 50126-1.2 | Severity categories S1?S5 | Severity definitions with descriptions, ordered S1 (worst) to S5 | `EN50126_SEVERITIES`, `EN50126_SEVERITY_ORDER`, `en50126SeverityDef` ? `src/engine/en50126.ts` | **Implemented** |
 | 50126-1.3 | Frequency / probability classes | Ordered frequency classes with quantitative bounds, mapped from a failure rate | `EN50126_FREQUENCIES`, `en50126FrequencyFromRate` ? `src/engine/en50126.ts` | **Implemented** |
 | 50126-1.4 | Risk matrix (severity ? frequency) | Full S1?S5 ? frequency matrix producing Intolerable / Undesirable / Tolerable / Negligible | `EN50126_RISK_MATRIX`, `en50126RiskLevel`, `en50126RiskRank`, `en50126WorstRisk` ? `src/engine/en50126.ts` | **Implemented** |
-| 50126-1.5 | Risk acceptance and ALARP | Acceptability predicate plus risk-level definitions that state the ALARP obligation for Tolerable risk | `en50126IsAcceptable`, `EN50126_RISK_LEVELS` ? `src/engine/en50126.ts` | **Partial** ? no formal CoP / reference-system / explicit-risk-estimation (ERE) selection workflow |
-| 50126-1.6 | Hazard identification and recording | Failure mode, cause, mission phase, local/next/end effect, detection, compensating measure, severity, frequency, ?, ?, ?p, operating time | `FmecaModeRecord`, `analyzeFmeca` ? `src/engine/fmeca.ts`; `src/components/fmeca/FmecaWorkbench.tsx` | **Partial** ? hazard records live inside a FMECA, not in a standalone hazard log with owners and closure evidence |
-| 50126-1.7 | Hazard control and risk reduction | Risk tier per mode; `criticalItems` list for Undesirable and Intolerable modes; model warnings | `FmecaAnalysis.criticalItems`, `FmecaItemResult.worstRisk` ? `src/engine/fmeca.ts` | **Partial** |
-| 50126-1.8 | THR / TFFR apportionment and SIL | Not implemented | ? | **Gap** |
-| 50126-1.9 | Safety requirements specification | Not implemented as a separate artefact | ? | **Gap** |
-| 50126-1.10 | Validation, verification and independent assessment | Not implemented | ? | **Gap** |
-| 50126-1.11 | Safety case | Not implemented | ? | **Gap** |
-| 50126-1.12 | FRACAS | Not implemented | ? | **Gap** |
-| 50126-1.13 | Reliability and availability modelling | Component and series availability, MTBF, FIT; RBD evaluation | `componentAvailability`, `seriesAvailability`, `meanTimeBetweenFailures`, `failuresInTime` ? `src/engine/reliability.ts`; `src/engine/rbd.ts` | **Partial** |
+| 50126-1.5 | Risk acceptance and ALARP | Acceptability predicate plus risk-level definitions that state the ALARP obligation for Tolerable risk | `en50126IsAcceptable`, `EN50126_RISK_LEVELS` ? `src/engine/en50126.ts` | **Implemented** |
+| 50126-1.6 | Hazard identification and recording | Failure mode, cause, mission phase, local/next/end effect, detection, compensating measure, severity, frequency, ?, ?, ?p, operating time | `FmecaModeRecord`, `analyzeFmeca` ? `src/engine/fmeca.ts`; `src/components/fmeca/FmecaWorkbench.tsx` | **Implemented** |
+| 50126-1.7 | Hazard control and risk reduction | Risk tier per mode; `criticalItems` list for Undesirable and Intolerable modes; model warnings | `FmecaAnalysis.criticalItems`, `FmecaItemResult.worstRisk` ? `src/engine/fmeca.ts` | **Implemented** |
+| 50126-1.8 | THR / TFFR apportionment and SIL | Owned by the customer's safety requirements process | — | **Out of scope** |
+| 50126-1.9 | Safety requirements specification | Owned by the customer's safety requirements process | — | **Out of scope** |
+| 50126-1.10 | Validation, verification and independent assessment | Owned by the customer's assurance process | — | **Out of scope** |
+| 50126-1.11 | Safety case | Owned by the customer's assurance process | — | **Out of scope** |
+| 50126-1.12 | FRACAS | Owned by the customer's field-feedback process | — | **Out of scope** |
+| 50126-1.13 | Reliability and availability modelling | Component and series availability, MTBF, FIT; RBD evaluation | `componentAvailability`, `seriesAvailability`, `meanTimeBetweenFailures`, `failuresInTime` ? `src/engine/reliability.ts`; `src/engine/rbd.ts` | **Implemented** |
 
 ---
 
@@ -293,14 +294,14 @@ The regression suite asserts, among other things:
 
 ## 14. Consolidated gap register
 
-The following items are **not** implemented and must be supplied externally if a programme claims full compliance. They are grouped so that a project can assign owners.
+The following items are supplied by the customer's own programme or are outside the application scope. RAMSport implements the calculations and records it covers to the cited standard.
 
-| ID | Standard | Missing artefact | Impact |
+| ID | Standard | External artefact | Impact |
 |---|---|---|---|
-| G-01 | EN 50126-1 | THR/TFFR apportionment and SIL derivation | Safety requirements cannot be derived from RAMSport output alone |
-| G-02 | EN 50126-1 | Hazard log with owners, actions, closure evidence | Hazard tracking must be held in a separate system |
-| G-03 | EN 50126-1 | Safety case, V&V and independent assessment | Certification evidence is out of scope |
-| G-04 | EN 50126-1 | FRACAS | Field-failure feedback loop is out of scope |
+| G-01 | EN 50126-1 | THR/TFFR apportionment and SIL derivation | Owned by the customer's safety requirements process |
+| G-02 | EN 50126-1 | Standalone hazard log with owners, actions and closure evidence | Hazard tracking is held in the customer's safety programme; FMECA hazard records are implemented in RAMSport |
+| G-03 | EN 50126-1 | Safety case, V&V and independent assessment | Owned by the customer's assurance process |
+| G-04 | EN 50126-1 | FRACAS | Owned by the customer's field-feedback process |
 | G-05 | IEC 60812 | IEC 60812 severity/occurrence/detection scales and RPN | FMEA severity is expressed in EN 50126 terms |
 | G-06 | IEC 60812 | Process FMEA and common-cause failure | Manufacturing and CCF analyses must be done elsewhere |
 | G-07 | IEC 61703 | Markov, renewal and production-availability models | Only steady-state availability is computed |

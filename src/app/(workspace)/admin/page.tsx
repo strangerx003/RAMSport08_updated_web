@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { FormEvent, Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
@@ -96,12 +98,12 @@ function AdminContent() {
       refresh = () => {
         void Promise.all([
           listUsers(),
-          fetch("/api/admin/subscribers", { cache: "no-store" }).then(async response => {
+          apiFetch("/api/admin/subscribers", { cache: "no-store" }).then(async response => {
             const result = await response.json() as { subscribers?: SubscriberAccess[]; error?: string };
             if (!response.ok) throw new Error(result.error || "Subscriber access could not be read.");
             return result.subscribers ?? [];
           }),
-          fetch("/api/admin/enquiries", { cache: "no-store" }).then(async response => {
+          apiFetch("/api/admin/enquiries", { cache: "no-store" }).then(async response => {
             const result = await response.json() as { enquiries?: ContactEnquiry[]; error?: string };
             if (!response.ok) throw new Error(result.error || "Enquiries could not be read.");
             return result.enquiries ?? [];
@@ -161,7 +163,7 @@ function AdminContent() {
   async function authorizeCloudSubscriber(event: FormEvent) {
     event.preventDefault(); setNotice(""); setBusy(true);
     try {
-      const response = await fetch("/api/admin/subscribers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: subscriberEmail, modules: subscriberModules, expiresAt: durationExpiry(subscriberValidity, validityUnit) }) });
+      const response = await apiFetch("/api/admin/subscribers", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: subscriberEmail, modules: subscriberModules, expiresAt: durationExpiry(subscriberValidity, validityUnit) }) });
       const result = await response.json() as { access?: SubscriberAccess; inviteUrl?: string; emailSent?: boolean; error?: string; deliveryError?: string };
       if (!response.ok || !result.access) throw new Error(result.error || "Subscriber access could not be added.");
       setSubscribers(current => [...current.filter(item => item.emailKey !== result.access!.emailKey), result.access!]);
@@ -177,7 +179,7 @@ function AdminContent() {
   async function revokeCloudSubscriber(target: SubscriberAccess) {
     const confirmed = await dialog.confirm({ title: `Revoke ${target.email}`, message: "They will no longer be able to sign in to RAMSport. Their cloud files remain in their own account.", confirmLabel: "Revoke access", tone: "danger" });
     if (!confirmed) return;
-    const response = await fetch("/api/admin/subscribers", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: target.email }) });
+    const response = await apiFetch("/api/admin/subscribers", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: target.email }) });
     const result = await response.json() as { error?: string };
     if (!response.ok) { notifyError(result.error || "Subscriber access could not be revoked."); return; }
     setSubscribers(current => current.filter(item => item.emailKey !== target.emailKey));
@@ -196,7 +198,7 @@ function AdminContent() {
     if (value === null) return;
     const modules = value.split(",").map(item => item.trim()).filter(Boolean);
     try {
-      const response = await fetch("/api/admin/subscribers", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: target.email, modules }) });
+      const response = await apiFetch("/api/admin/subscribers", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: target.email, modules }) });
       const result = await response.json() as { access?: SubscriberAccess; error?: string };
       if (!response.ok || !result.access) throw new Error(result.error || "Subscriber access could not be updated.");
       setSubscribers(current => current.map(item => item.emailKey === target.emailKey ? result.access! : item));
@@ -227,7 +229,7 @@ function AdminContent() {
     setReplyBusy(true);
     setReplyError("");
     try {
-      const response = await fetch(`/api/admin/enquiries/${encodeURIComponent(replyTarget.id)}/reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
+      const response = await apiFetch(`/api/admin/enquiries/${encodeURIComponent(replyTarget.id)}/reply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message }) });
       const result = await response.json() as { enquiry?: ContactEnquiry; reply?: EnquiryReply; error?: string };
       if (!response.ok || !result.enquiry) throw new Error(result.error || "The reply could not be sent.");
       setEnquiries(current => current.map(item => item.id === result.enquiry!.id ? result.enquiry! : item));
@@ -251,7 +253,7 @@ function AdminContent() {
     if (extras === null) return;
     setBusy(true); setNotice("");
     try {
-      const response = await fetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ emails: extras }) });
+      const response = await apiFetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ emails: extras }) });
       const result = await response.json() as { enquiry?: ContactEnquiry; results?: EnquiryGrant[]; error?: string };
       if (!response.ok || !result.enquiry) throw new Error(result.error || "The enquiry could not be approved.");
       setEnquiries(current => current.map(item => item.id === result.enquiry!.id ? result.enquiry! : item));
@@ -265,7 +267,7 @@ function AdminContent() {
   async function resendEnquiryInvite(target: ContactEnquiry) {
     setBusy(true); setNotice("");
     try {
-      const response = await fetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/resend`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const response = await apiFetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/resend`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       const result = await response.json() as { results?: EnquiryGrant[]; error?: string };
       if (!response.ok) throw new Error(result.error || "The invitation could not be resent.");
       const grants = result.results ?? [];
@@ -280,7 +282,7 @@ function AdminContent() {
     if (!confirmed) return;
     setBusy(true); setNotice("");
     try {
-      const response = await fetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/reject`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const response = await apiFetch(`/api/admin/enquiries/${encodeURIComponent(target.id)}/reject`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
       const result = await response.json() as { enquiry?: ContactEnquiry; error?: string };
       if (!response.ok || !result.enquiry) throw new Error(result.error || "The enquiry could not be rejected.");
       setEnquiries(current => current.map(item => item.id === result.enquiry!.id ? result.enquiry! : item));

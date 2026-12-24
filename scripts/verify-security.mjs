@@ -13,6 +13,12 @@ const contact = read("src/server/contact.ts");
 const rateLimit = read("src/server/rate-limit.ts");
 const nextConfig = read("next.config.ts");
 const packageJson = read("package.json");
+const csrf = read("src/server/csrf.ts");
+const apiClient = read("src/lib/api-client.ts");
+const posthogServer = read("src/server/posthog.ts");
+const posthogClient = read("src/lib/posthog-client.ts");
+const posthogProvider = read("src/components/analytics/PostHogProvider.tsx");
+const rootLayout = read("src/app/layout.tsx");
 
 // --- Login hardening --------------------------------------------------------
 
@@ -132,10 +138,38 @@ assert.match(
   /requireUser\(request, true\)/,
   "Administrator endpoints must require the admin role",
 );
-assert.match(
-  api,
-  /isSameOriginRequest\(request\)/,
-  "Mutating API calls must reject cross-site origins",
-);
+assert.match(api, /isSameOriginRequest\(request\)/, "Mutating API calls must reject cross-site origins");
+
+// --- CSRF synchronizer tokens ------------------------------------------------
+
+assert.match(csrf, /createHmac\("sha256", sessionToken\)/, "CSRF tokens must be bound to the session token");
+assert.match(csrf, /timingSafeEqual/, "CSRF token comparisons must be constant time");
+assert.match(csrf, /SameSite=Strict/, "The CSRF cookie must be SameSite=Strict");
+assert.match(api, /hasValidCsrfToken\(request\)/, "Authenticated mutations must require a valid CSRF token");
+assert.match(api, /csrfCookie\(session, request\)/, "Login must issue a session-bound CSRF cookie");
+assert.match(api, /clearCsrfCookie\(request\)/, "Logout must clear the CSRF cookie");
+assert.match(api, /csrfToken: sessionToken \? csrfTokenForSession\(sessionToken\)/, "The session endpoint must expose the CSRF token for existing sessions");
+assert.match(apiClient, /X-CSRF-Token/, "Browser mutations must echo the CSRF token in the request header");
+assert.doesNotMatch(api, /csrfTokenForSession\(sessionToken\).*console\.log/, "CSRF tokens must not be logged");
+
+// --- Password-guess throttling ----------------------------------------------
+
+assert.match(api, /const LOGIN_LIMIT = 5;/, "Password login must allow at most five failed guesses per account per window");
+assert.match(api, /ratelimit-remaining.*"0"/s, "Blocked sign-in attempts must return rate-limit headers");
+
+// --- PostHog analytics -------------------------------------------------------
+
+assert.match(packageJson, /"posthog-js":/, "posthog-js must be installed for browser analytics");
+assert.match(packageJson, /"posthog-node":/, "posthog-node must be installed for server analytics");
+assert.match(rootLayout, /<PostHogProvider>/, "The root layout must mount the opt-in analytics provider");
+assert.match(posthogClient, /capture_pageview: false/, "Page views must be captured manually without query strings");
+assert.match(posthogClient, /autocapture: false/, "PostHog autocapture must stay disabled to protect engineering data");
+assert.match(posthogClient, /disable_session_recording: true/, "PostHog session recording must stay disabled");
+assert.match(posthogClient, /persistence: "memory"/, "PostHog must not persist identifiers in browser storage");
+assert.match(posthogClient, /SENSITIVE_KEY/, "PostHog events must strip sensitive property names");
+assert.match(posthogServer, /process\.env\.POSTHOG_API_KEY \?\? process\.env\.NEXT_PUBLIC_POSTHOG_KEY/, "Server analytics must be opt-in through environment configuration");
+assert.match(posthogProvider, /initPostHog\(\)/, "The provider must initialise PostHog on the client");
+assert.match(nextConfig, /object-src 'none'/, "The CSP must block plugin/object content");
+assert.match(nextConfig, /posthogOrigins/, "PostHog origins must only be allowed when configured");
 
 console.log("Security regression checks passed.");

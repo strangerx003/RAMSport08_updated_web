@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { primeAccountSession } from "@/services/auth/session";
 import BrandLogo from "@/components/brand/BrandLogo";
 import { notifyError } from "@/lib/notify";
+import { captureClientEvent } from "@/lib/posthog-client";
 import { FcGoogle } from "react-icons/fc";
 import { Button } from "@/components/ui/button";
 
@@ -45,6 +46,7 @@ export default function LoginScreen() {
         signedInAt: new Date().toISOString(),
         modules: [],
       });
+      captureClientEvent("user_signed_in", { method: "password", role: user.role === "admin" ? "admin" : "user" });
       router.replace(user.role === "admin" ? "/admin" : "/dashboard");
       router.refresh();
     } catch {

@@ -23,6 +23,8 @@ const PRIVATE_PATHS = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
-  const base = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  return { rules: [{ userAgent: "*", allow: "/", disallow: PRIVATE_PATHS }], sitemap: `${base}/sitemap.xml` };
+  const base = process.env.NEXT_PUBLIC_APP_URL;
+  if (process.env.NODE_ENV === "production" && !base) throw new Error("NEXT_PUBLIC_APP_URL is required in production");
+  const origin = base || "http://localhost:3000";
+  return { rules: [{ userAgent: "*", allow: "/", disallow: PRIVATE_PATHS }], sitemap: `${origin}/sitemap.xml` };
 }

@@ -33,7 +33,8 @@ const POLICIES: Record<RateLimitPolicyName, RateLimitPolicy> = {
   // Authenticated request budget per account across all ordinary endpoints.
   "api-account": { limit: 600, windowMs: 60_000, maxKeys: 20_000 },
   // Sign-in IP budget complements the per-username login failure throttle.
-  "login-ip": { limit: 30, windowMs: 15 * 60_000, maxKeys: 10_000 },
+  // Every attempt counts, including successful sign-ins.
+  "login-ip": { limit: 20, windowMs: 15 * 60_000, maxKeys: 10_000 },
   // Contact submissions are expensive (DNS + email); keep a tight IP budget.
   "contact-ip": { limit: 10, windowMs: 15 * 60_000, maxKeys: 10_000 },
   "oauth-ip": { limit: 60, windowMs: 15 * 60_000, maxKeys: 10_000 },

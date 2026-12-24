@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+import { captureClientEvent } from "@/lib/posthog-client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -307,7 +309,7 @@ export default function AppShell({ children, title, documentName, document, eyeb
       return;
     }
     try {
-      const response = await fetch("/api/profile", { cache: "no-store", signal });
+      const response = await apiFetch("/api/profile", { cache: "no-store", signal });
       if (!response.ok) return;
       const data = await response.json() as Partial<UserProfile>;
       if (!data.displayName) return;
@@ -354,7 +356,8 @@ export default function AppShell({ children, title, documentName, document, eyeb
     const last = shellStore.lastAudit;
     if (last && last.path === pathname && Date.now() - last.at < 1_000) return;
     shellStore.lastAudit = { path: pathname, at: Date.now() };
-    void fetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "module.open", resource: pathname }) }).catch(() => undefined);
+    captureClientEvent("module_opened", { module: pathname });
+    void apiFetch("/api/audit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "module.open", resource: pathname }) }).catch(() => undefined);
   }, [pathname, ready]);
 
   const user = profile?.displayName || session?.username || "RAMS User";
@@ -370,11 +373,12 @@ export default function AppShell({ children, title, documentName, document, eyeb
   const searchResults = useMemo(() => navSearch.trim() ? searchableItems.filter(item => item.label.toLowerCase().includes(navSearch.toLowerCase())).slice(0, 7) : [], [navSearch, searchableItems]);
 
   async function logout() {
+    captureClientEvent("user_signed_out");
     clearAccountSessionCache();
     shellStore.profile = null;
     shellStore.alerts = null;
     shellStore.lastAudit = null;
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    await apiFetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     router.replace("/login");
   }
 

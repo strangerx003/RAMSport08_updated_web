@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { Toaster } from "sonner";
 import { assetUrl } from "@/lib/cdn";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import PostHogProvider from "@/components/analytics/PostHogProvider";
 import "@/styles/globals.css";
 
 export const metadata: Metadata = {
@@ -12,7 +13,9 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: assetUrl("/website/assets/img/favicon.svg"), type: "image/svg+xml" },
+      { url: assetUrl("/favicon.ico"), type: "image/x-icon", sizes: "any" },
       { url: assetUrl("/website/assets/img/logo-192.png"), type: "image/png", sizes: "192x192" },
+      { url: assetUrl("/website/assets/img/logo-512.png"), type: "image/png", sizes: "512x512" },
     ],
     apple: assetUrl("/website/assets/img/logo-192.png"),
   },
@@ -29,7 +32,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang="en" data-theme={theme}>
       <body>
-        <TooltipProvider>{children}</TooltipProvider>
+        <PostHogProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </PostHogProvider>
         <Toaster
           position="top-center"
           theme={theme}

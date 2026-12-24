@@ -33,22 +33,47 @@ const cdnOrigin = cdnBaseUrl ? new URL(cdnBaseUrl).origin : "";
 const cdnSource = cdnOrigin ? ` ${cdnOrigin}` : "";
 
 // `unsafe-eval` is only needed by the development toolchain. Production builds
-// run without it, which keeps the CSP meaningfully restrictive.
-const scriptSrc = `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}${cdnSource}`;
+// run without it, which keeps the CSP meaningfully restrictive. PostHog hosts
+// are only added when analytics is actually configured at build time.
+const posthogOrigins = (() => {
+  const key = (process.env.NEXT_PUBLIC_POSTHOG_KEY ?? "").trim();
+  if (!key) return [] as string[];
+  const allowed = new Set<string>();
+  const add = (raw: string | undefined) => {
+    if (!raw) return;
+    try {
+      const url = new URL(raw.trim());
+      if (url.protocol === "https:" || url.protocol === "http:") allowed.add(url.origin);
+    } catch { /* ignore malformed optional overrides */ }
+  };
+  const host = (process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com").trim();
+  add(host);
+  add(process.env.NEXT_PUBLIC_POSTHOG_UI_HOST ?? (host.includes("eu.i.posthog.com") ? "https://eu.posthog.com" : "https://us.posthog.com"));
+  add(process.env.NEXT_PUBLIC_POSTHOG_ASSETS_HOST ?? (host.includes("eu.i.posthog.com") ? "https://eu-assets.i.posthog.com" : "https://us-assets.i.posthog.com"));
+  return [...allowed];
+})();
+const posthogSource = posthogOrigins.length ? ` ${posthogOrigins.join(" ")}` : "";
+const scriptSrc = `script-src 'self' 'unsafe-inline'${isDevelopment ? " 'unsafe-eval'" : ""}${cdnSource}${posthogSource}`;
 
 const securityHeaders = [
   {
     key: "Content-Security-Policy",
     value:
-      `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'${cdnSource}; img-src 'self' data: blob:${cdnSource}; font-src 'self' data:${cdnSource}; connect-src 'self'${cdnSource}; frame-ancestors 'none'; base-uri 'self'; form-action 'self';`,
+      `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'${cdnSource}; img-src 'self' data: blob:${cdnSource}${posthogSource}; font-src 'self' data:${cdnSource}; connect-src 'self'${cdnSource}${posthogSource}; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self';${isDevelopment ? "" : " upgrade-insecure-requests;"}`,
   },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), interest-cohort=()" },
+  {
+    key: "Permissions-Policy",
+    value: "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=(), browsing-topics=(), interest-cohort=()",
+  },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
-  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
+  { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+  { key: "X-DNS-Prefetch-Control", value: "off" },
+  { key: "Origin-Agent-Cluster", value: "?1" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
 ];
 
 const nextConfig: NextConfig = {
@@ -72,8 +97,8 @@ const nextConfig: NextConfig = {
   // lazily imported workbench modules) from that prefix. Local/public assets
   // resolve through `assetUrl()` in `src/lib/cdn.ts`.
   assetPrefix: cdnBaseUrl || undefined,
-  // The PostgreSQL and Redis drivers are Node packages; keep them out of the bundler.
-  serverExternalPackages: ["pg", "redis"],
+  // Node-only server packages; keep them out of the bundler.
+  serverExternalPackages: ["pg", "redis", "posthog-node"],
   webpack(config, { isServer }) {
     if (!isServer) {
       config.resolve ??= {};

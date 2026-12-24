@@ -262,6 +262,8 @@ assert.match(fmecaWorkbench, /fmeca-tone-\$\{column\.tone\}/, "FMECA column head
 assert.match(fmecaWorkbench, /function blankModeRecord\(/, "FMECA register rows must start from blank worksheet records");
 assert.match(fmecaWorkbench, /function blankItemRecord\(/, "FMECA register items must start from blank worksheet shells");
 assert.match(fmecaWorkbench, /function seedFromAsset\(asset: Asset, index: number\)/, "Data Register sync must seed one blank shell per asset");
+assert.doesNotMatch(fmecaWorkbench, /isUntouchedRegisterSeed|blankItemRecord\(item\.assetId\)/, "Opening saved FMECA rows must preserve them instead of resetting starter-text rows");
+assert.match(fmecaWorkbench, /function syncRegister\(\)/, "Data Register sync must stay manual from the worksheet toolbar");
 assert.match(fmecaWorkbench, /failureMode: "",\s*cause: "",/, "Blank worksheet rows must not prefill placeholder failure modes or causes");
 assert.match(fmecaEngine, /export function isBlankFmecaMode/, "The FMECA engine must recognise blank template rows");
 assert.match(fmecaEngine, /const recordedModes = modes\.filter\(mode => !isBlankFmecaMode\(mode\)\)/, "Blank template rows must not count as recorded failure modes");

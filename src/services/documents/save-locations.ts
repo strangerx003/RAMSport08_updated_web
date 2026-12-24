@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 import { clientStore } from "@/lib/client-store";
 
 export type SaveLocations = {
@@ -42,7 +43,7 @@ if (typeof window !== "undefined") {
 export async function readSaveLocations(force = false): Promise<Partial<SaveLocations>> {
   if (!force && store.cached && Date.now() - store.cached.at < CACHE_TTL_MS) return store.cached.value;
   if (!force && store.pending) return store.pending;
-  const request = fetch("/api/save-locations", { cache: "no-store" })
+  const request = apiFetch("/api/save-locations", { cache: "no-store" })
     .then(async response => {
       if (!response.ok) return store.cached?.value ?? {};
       const payload = await response.json() as { locations?: Partial<SaveLocations> };
@@ -62,7 +63,7 @@ export async function readSaveLocations(force = false): Promise<Partial<SaveLoca
 export async function setSaveLocation(kind: SaveLocationKind, path: string): Promise<void> {
   const current = store.cached?.value ?? {};
   store.cached = { value: { ...current, [kind]: path }, at: Date.now() };
-  await fetch("/api/save-locations", {
+  await apiFetch("/api/save-locations", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind, path }),

@@ -37,7 +37,8 @@ Supporting records outside this folder:
 |---|---|
 | [../DEPLOYMENT_READINESS.md](../DEPLOYMENT_READINESS.md) | Current build, gate and deployment status |
 | [../OPEN_POINTS.md](../OPEN_POINTS.md) | Deferred work and decisions for future updates |
-| [../../decepticon.md](../../decepticon.md) | Latest local security audit (16 December 2026) |
+| [../security/AUDIT_2026-12-23.md](../security/AUDIT_2026-12-23.md) | Latest full OWASP + agentic security audit (23 December 2026) |
+| [../../decepticon.md](../../decepticon.md) | Earlier local security audit (16 December 2026) |
 
 Update the relevant document whenever a route, storage model, export, deployment step or
 module status changes. Accessibility ownership must be assigned before production release;

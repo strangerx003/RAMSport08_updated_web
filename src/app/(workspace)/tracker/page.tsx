@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useEffect, useState } from "react";
 import AppShell from "@/components/layout/AppShell";
 import { getAccountSession } from "@/services/auth/session";
@@ -25,7 +27,7 @@ export default function TrackerPage() {
     void (async () => {
       const session = await getAccountSession();
       if (!session || session.role !== "admin") { router.replace("/dashboard"); return; }
-      const response = await fetch("/api/admin/tracker", { cache: "no-store" });
+      const response = await apiFetch("/api/admin/tracker", { cache: "no-store" });
       const result = await response.json() as TrackerData & { error?: string };
       if (!response.ok) { const message = result.error || "Tracker data could not be loaded."; setError(message); notifyError(message); return; }
       setData(result);

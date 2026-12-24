@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { DragEvent as ReactDragEvent, Fragment, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
 import { componentAvailability, meanTimeBetweenFailures, type RbdAnalysis, type RbdComponentPayload } from "@/lib/analysis-types";
@@ -327,7 +329,7 @@ export default function DiagramEditor({ mode, documentPath, onReportChange }: { 
   }
 
   async function calculateRbdRemote(components: RbdComponentPayload[], links: { from: number; to: number }[]): Promise<RbdAnalysis> {
-    const response = await fetch("/api/rbd/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ components, links }), cache: "no-store" });
+    const response = await apiFetch("/api/rbd/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ components, links }), cache: "no-store" });
     const payload = await response.json().catch(() => null) as RbdAnalysis | { error?: string } | null;
     if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "RBD calculation failed.");
     return payload as RbdAnalysis;

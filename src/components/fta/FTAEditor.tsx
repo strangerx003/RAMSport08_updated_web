@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { canvasGridMetrics, DEFAULT_CANVAS_ZOOM, MAX_CANVAS_ZOOM, MIN_CANVAS_ZOOM, zoomCanvasAtPointer } from "@/engine/canvas-zoom";
 import { ftaPortPoint as point, routeFtaConnection } from "@/engine/rbd-routing";
@@ -705,7 +707,7 @@ export default function FTAEditor({ documentPath, onReportChange }: { documentPa
       return { ...node, type: hasInputGate ? "event intermediate" : "event basic" };
     }));
     try {
-      const response = await fetch("/api/fta/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodes, edges: edges.map(edge => ({ from: edge.from, to: edge.to })), assets }), cache: "no-store" });
+      const response = await apiFetch("/api/fta/calculate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ nodes, edges: edges.map(edge => ({ from: edge.from, to: edge.to })), assets }), cache: "no-store" });
       const payload = await response.json().catch(() => null) as Analysis | { error?: string } | null;
       if (!response.ok || !payload || "error" in payload) throw new Error((payload as { error?: string } | null)?.error || "FTA calculation failed.");
       setSelected(top.id);

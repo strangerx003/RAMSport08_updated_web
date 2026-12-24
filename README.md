@@ -94,8 +94,17 @@ The browser calls a same-origin `/api/*` contract:
 Every account-scoped record is keyed by the signed-in account (`resource:accountId`). The
 account id is always taken from the signed session cookie — never from a request body.
 Administrator endpoints re-check the role. Path validation, filename rules, rate limits and
-document-size limits are enforced on the server. See [docs/operations/INDEX.md](docs/operations/INDEX.md)
+document-size limits are enforced on the server. Authenticated state changes also require the
+session-bound `X-CSRF-Token` header; browser code uses `apiFetch` (`src/lib/api-client.ts`) to
+attach it. Password sign-in is throttled to five failed guesses per username and twenty
+attempts per IP per 15 minutes. See [docs/operations/INDEX.md](docs/operations/INDEX.md)
 for the full API and storage reference.
+
+Optional PostHog analytics is disabled unless `NEXT_PUBLIC_POSTHOG_KEY` is configured. It runs
+without autocapture, session recording or persistent browser storage, strips URL query strings
+and identity/credential properties, and only adds PostHog hosts to the CSP when enabled. See
+[docs/operations/ENV.md](docs/operations/ENV.md) and
+[docs/security/AUDIT_2026-12-23.md](docs/security/AUDIT_2026-12-23.md).
 
 ### Storage
 
@@ -253,6 +262,7 @@ requires the app to be running at `http://localhost:3000`. See
 | [docs/operations/N8N_WORKFLOW_FMECA.md](docs/operations/N8N_WORKFLOW_FMECA.md) | n8n workflow for the FMECA calculation endpoint |
 | [docs/OPEN_POINTS.md](docs/OPEN_POINTS.md) | Deferred work and open decisions |
 | [docs/DEPLOYMENT_READINESS.md](docs/DEPLOYMENT_READINESS.md) | Build, security audit and deployment status |
-| [decepticon.md](decepticon.md) | Latest local security audit (16 December 2026) |
+| [docs/security/AUDIT_2026-12-23.md](docs/security/AUDIT_2026-12-23.md) | Latest full OWASP and agentic security audit (23 December 2026) |
+| [decepticon.md](decepticon.md) | Earlier local security audit (16 December 2026) |
 | [docs/specifications/README.md](docs/specifications/README.md) | Historical technical requirements and design record |
 | [compliance/compliance-matrix.md](compliance/compliance-matrix.md) | Standards compliance matrix and evidence |

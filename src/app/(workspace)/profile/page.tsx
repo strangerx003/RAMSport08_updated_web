@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/layout/AppShell";
@@ -48,7 +49,7 @@ export default function ProfilePage() {
       if (!stored) { router.replace("/login"); return; }
       setSession(stored);
       try {
-        const response = await fetch("/api/profile", { cache: "no-store", signal: controller.signal });
+        const response = await apiFetch("/api/profile", { cache: "no-store", signal: controller.signal });
         const data = await response.json() as Profile & { error?: string };
         if (!response.ok) throw new Error(data.error || "Profile could not be loaded.");
         setProfile(data);
@@ -115,7 +116,7 @@ export default function ProfilePage() {
       if (photo) body.set("image", photo);
       if (preset) body.set("avatarPreset", preset);
       if (removePhoto) body.set("removePhoto", "true");
-      const response = await fetch("/api/profile", { method: "POST", body });
+      const response = await apiFetch("/api/profile", { method: "POST", body });
       const data = await response.json() as { profile?: Profile; error?: string };
       if (!response.ok || !data.profile) throw new Error(data.error || "Profile could not be saved.");
       setProfile(data.profile);

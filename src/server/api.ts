@@ -25,6 +25,7 @@ import {
   isSameOriginRequest,
   readCookie,
   readSessionFromRequest,
+  SESSION_COOKIE,
   sessionCookie,
   transientCookie,
 } from "./session";
@@ -48,6 +49,8 @@ import {
 import { approveSupabaseAccessRequest, listSupabaseAccessRequests, listSupabaseActivityLogs, rejectSupabaseAccessRequest, supabaseConfigured } from "./supabase";
 import { CALCULATION_BODY_LIMIT, calculateFta, calculateRbd } from "./calculations/rbd-fta";
 import { clientIp, consumeRateLimit, rateLimitHeaders, type RateLimitPolicyName } from "./rate-limit";
+import { clearCsrfCookie, csrfCookie, csrfTokenForSession, hasValidCsrfToken, withSetCookies } from "./csrf";
+import { captureServerEvent } from "./posthog";
 
 /* -------------------------------------------------------------------------- */
 /* Errors and HTTP helpers                                                     */
@@ -452,7 +455,9 @@ async function requireUser(request: Request, administrator = false): Promise<Sto
 
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_LIMIT = 10;
+// OWASP recommends a small number of failed guesses per account per window.
+// Successful sign-in clears the counter; failures never do until expiry.
+const LOGIN_LIMIT = 5;
 const LOGIN_TRACKED_LIMIT = 5_000;
 
 function pruneLoginAttempts() {
@@ -485,6 +490,9 @@ function enforceLoginLimit(key: string) {
   if (entry.count >= LOGIN_LIMIT) {
     throw new ApiError(429, "Too many sign-in attempts. Try again later.", {
       "retry-after": String(Math.max(1, Math.ceil((entry.resetAt - Date.now()) / 1000))),
+      "ratelimit-limit": String(LOGIN_LIMIT),
+      "ratelimit-remaining": "0",
+      "ratelimit-reset": String(Math.ceil(entry.resetAt / 1000)),
     });
   }
 }
@@ -947,17 +955,18 @@ async function login(request: Request): Promise<Response> {
 
   loginAttempts.delete(key);
   await appendAudit(user, "auth.login", "session", "success", request, { provider: "password", storage: centralFolderForUser(user) });
-  const token = await createSessionToken({
+  const session = await createSessionToken({
     accountId: user.accountId,
     username: user.username,
     role: user.role,
     signedInAt: nowIso(),
   });
-  return json({
+  await captureServerEvent(user.accountId, "server_auth_login_succeeded", { method: "password", role: user.role });
+  return withSetCookies(json({
     user: user.role === "admin"
       ? { username: user.username, accountId: user.accountId, role: user.role }
       : { username: user.username, accountId: user.accountId },
-  }, 200, { "set-cookie": sessionCookie(token, request) });
+  }, 200), [sessionCookie(session, request), csrfCookie(session, request)]);
 }
 
 type OAuthPending = { state: string; verifier: string; invitation?: string; provider: CloudProvider; connectAccountId?: string };
@@ -1071,8 +1080,9 @@ async function finishCloudLogin(request: Request, provider: CloudProvider): Prom
   for (const folder of ["Projects", "Autosave"]) { try { await createCloudFolder(connection, folder); } catch { /* Existing folders are expected on reconnect. */ } }
   if (pending.invitation && await validateInvitation(pending.invitation, connection.email)) await acceptInvitation(pending.invitation);
   await appendAudit(user, "auth.cloud-login", provider, "success", request, { email: connection.email, provider, rootId: connection.rootId });
-  const token = await createSessionToken({ accountId: user.accountId, username: user.username, role: user.role, signedInAt: nowIso() });
-  return new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "x-robots-tag": ROBOTS_HEADER, "set-cookie": sessionCookie(token, request) } });
+  const session = await createSessionToken({ accountId: user.accountId, username: user.username, role: user.role, signedInAt: nowIso() });
+  await captureServerEvent(user.accountId, "server_auth_login_succeeded", { method: provider, role: user.role });
+  return withSetCookies(new Response(null, { status: 302, headers: { location: new URL("/dashboard?tab-session=activate", request.url).toString(), "x-robots-tag": ROBOTS_HEADER } }), [sessionCookie(session, request), csrfCookie(session, request)]);
 }
 
 /** Splits a comma/space separated list into validated, de-duplicated emails. */
@@ -1314,7 +1324,8 @@ async function manageSubscriber(request: Request, user: StoredUser): Promise<Res
 
 async function logout(request: Request, user: StoredUser): Promise<Response> {
   await appendAudit(user, "auth.logout", "session", "success", request);
-  return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(request) });
+  await captureServerEvent(user.accountId, "server_auth_logout", { role: user.role });
+  return withSetCookies(json({ ok: true }, 200), [clearSessionCookie(request), clearCsrfCookie(request)]);
 }
 
 /**
@@ -1912,6 +1923,12 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
     const user = administratorPath ? await requireUser(request, true) : await requireUser(request);
     enforceRateLimit("api-account", `account:${user.accountId}`);
     if (administratorPath) enforceRateLimit("admin-account", `account:${user.accountId}`);
+
+    // Every authenticated state change must echo the synchronizer token bound
+    // to this session, on top of the same-origin check performed above.
+    if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS" && !hasValidCsrfToken(request)) {
+      throw new ApiError(403, "Invalid or missing CSRF token. Refresh the page and try again.");
+    }
     if (path === "/api/metrics" && method === "GET") {
       if (user.role !== "admin") throw new ApiError(403, "Administrator access required.");
       const body = [
@@ -1930,7 +1947,14 @@ export async function handleApi(request: Request, segments: string[]): Promise<R
 
     if (path === "/api/auth/logout" && method === "POST") return await logout(request, user);
     if (path === "/api/auth/session" && method === "GET") {
-      return json({ user: { accountId: user.accountId, username: user.username, role: user.role, modules: user.modules ?? ENGINEERING_MODULES } });
+      const sessionToken = readCookie(request, SESSION_COOKIE);
+      const response = json({
+        user: { accountId: user.accountId, username: user.username, role: user.role, modules: user.modules ?? ENGINEERING_MODULES },
+        csrfToken: sessionToken ? csrfTokenForSession(sessionToken) : undefined,
+      });
+      // Existing sessions issued before CSRF cookies were introduced receive
+      // one on their first session read without having to sign in again.
+      return sessionToken ? withSetCookies(response, [csrfCookie(sessionToken, request)]) : response;
     }
 
     // Calculation endpoints are authenticated and module-gated here. The

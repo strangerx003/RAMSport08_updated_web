@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 export { loadProjectRegister } from "@/services/documents/project-register";
 import { clientStore } from "@/lib/client-store";
 import { REGISTER_UPDATED_EVENT } from "./events";
@@ -105,7 +106,7 @@ if (typeof window !== "undefined") {
 }
 
 async function requestWorkspace(key: string): Promise<unknown> {
-  const response = await fetch(`/api/workspace?${new URLSearchParams({ key }).toString()}`, { cache: "no-store" });
+  const response = await apiFetch(`/api/workspace?${new URLSearchParams({ key }).toString()}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Workspace read failed (${response.status})`);
   const payload = await response.json() as { value?: unknown };
   return payload.value ?? null;
@@ -151,7 +152,7 @@ async function writeWorkspace(resource: string, scope: string | undefined, value
     } catch { /* fall through to a normal write */ }
   }
   try {
-    const response = await fetch("/api/workspace", {
+    const response = await apiFetch("/api/workspace", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ key, value }),

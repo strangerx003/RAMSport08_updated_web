@@ -4,7 +4,7 @@
  * Ordinary accounts store files in their own connected Google Drive or
  * OneDrive. The two built-in accounts have no personal cloud connection, so
  * their files are stored in the rams.port905@gmail.com Drive under separate
- * `admin` and `test` folders.
+ * `RAMSport/ADMIN` and `RAMSport/TEST` folders.
  *
  * Credentials are server-only environment variables:
  *  - RAMSPORT_CENTRAL_DRIVE_REFRESH_TOKEN (preferred OAuth refresh token for
@@ -23,6 +23,8 @@ import { readFileSync } from "node:fs";
 import type { CloudConnection } from "./cloud-auth";
 
 export type CentralFolder = "admin" | "test";
+
+const CENTRAL_FOLDER_NAMES: Record<CentralFolder, string> = { admin: "ADMIN", test: "TEST" };
 
 const CENTRAL_EMAIL = "rams.port905@gmail.com";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive";
@@ -246,7 +248,7 @@ async function createCentralConnection(folder: CentralFolder): Promise<CloudConn
   if (!hasServiceAccountConfig()) await assertDriveScope(connection.accessToken);
   const configuredRoot = process.env.RAMSPORT_CENTRAL_DRIVE_ROOT_ID?.trim();
   const appRoot = configuredRoot || await findOrCreateFolder(connection, "", "RAMSport");
-  connection.rootId = await findOrCreateFolder(connection, appRoot, folder);
+  connection.rootId = await findOrCreateFolder(connection, appRoot, CENTRAL_FOLDER_NAMES[folder]);
   return connection;
 }
 

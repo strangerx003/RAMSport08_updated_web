@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api-client";
 import { REGISTER_UPDATED_EVENT } from "@/data/events";
 import { isAssetList, readAssetsIfPresent, starterAssets, type Asset } from "@/data/workspace";
 import { clientStore } from "@/lib/client-store";
@@ -78,7 +79,7 @@ function findDataFile(entries: ListedEntry[], project: string): string | null {
 
 async function listRegisterPath(project: string): Promise<string | null> {
   try {
-    const response = await fetch("/api/files", { cache: "no-store" });
+    const response = await apiFetch("/api/files", { cache: "no-store" });
     if (!response.ok) return null;
     const payload = await response.json() as { entries?: ListedEntry[] };
     return Array.isArray(payload.entries) ? findDataFile(payload.entries, project) : null;

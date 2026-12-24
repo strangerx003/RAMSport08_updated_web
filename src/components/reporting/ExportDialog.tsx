@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
+
 import { useEffect, useState } from "react";
 import { Icons } from "@/lib/icons";
 import { notifyError } from "@/lib/notify";
@@ -282,7 +284,7 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
     const workbook = new ExcelJS.Workbook();
     // Start from the supplied RAMSport cover template so its artwork, print area,
     // page layout and branded cover geometry remain intact in every export.
-    const templateResponse = await fetch("/templates/RAMSport-excel-cover-template.xlsx");
+    const templateResponse = await apiFetch("/templates/RAMSport-excel-cover-template.xlsx");
     if (!templateResponse.ok) throw new Error("The RAMSport Excel cover template could not be loaded.");
     await workbook.xlsx.load(await templateResponse.arrayBuffer());
     workbook.creator = author; workbook.company = "RAMSport"; workbook.title = title; workbook.subject = subtitle; workbook.created = generatedAt;
@@ -499,7 +501,7 @@ export default function ExportDialog({ title, subtitle, columns, rows, buttonLab
   async function logReportExport() {
     const fileName = `${safeName}.${format}`;
     try {
-      await fetch("/api/audit", {
+      await apiFetch("/api/audit", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

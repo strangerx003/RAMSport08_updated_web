@@ -1,24 +1,47 @@
 # Application flow
 
+## End-to-End Visual Workflow
+
 ```mermaid
 flowchart LR
-  A[Landing page] --> B[Sign in]
-  B --> C{Server verifies credentials}
-  C -->|Invalid or limited| B
-  C -->|User| D[File-manager dashboard]
-  C -->|Admin| E[Server-guarded administration]
-  D --> F[Project folder]
-  F --> G[RBD]
-  F --> H[FTA]
-  F --> I[Data register]
-  F --> K[Weibull]
-  F --> L[MIL-217F prediction]
-  F --> M[FMEA / FMECA]
-  G --> J[Calculate and export]
-  H --> J
-  K --> J
-  L --> J
-  M --> J
+  A[Landing Page] --> B[Sign In /login]
+  B --> C{Server Verifies Credentials}
+  C -->|Invalid / Limited| B
+  C -->|Subscriber| D[File-Manager Dashboard /dashboard]
+  C -->|Admin| E[Admin Console /admin]
+
+  D --> P[Project Folder<br/>Google Drive / OneDrive]
+  P --> DR[Data Register /data-register]
+
+  subgraph Analysis["RAMS & Reliability Workbenches"]
+    direction TB
+    G[RBD /rbd]
+    H[FTA /fta]
+    M[FMEA / FMECA /fmeca]
+    K[Weibull /weibull]
+    L[MIL-STD-217F /mil-std-217f]
+  end
+
+  subgraph Lifecycle["LCC, Spares & Assurance"]
+    direction TB
+    LCC[LCC Overview /lcc]
+    LCCPM[LCC PM /lcc-pm]
+    LCCCM[LCC CM /lcc-cm]
+    SP[Spare Parts /spare-parts]
+    RCIL[RCIL /rcil]
+    SCIL[SCIL /scil]
+  end
+
+  DR -->|loadProjectRegister| Analysis
+  DR -->|loadProjectRegister| Lifecycle
+  P --> Analysis
+  P --> Lifecycle
+
+  Analysis --> J[Server Calculation /api/calculate/*<br/>& Export]
+  Lifecycle --> J
+
+  D --> TR[Activity Tracker /tracker]
+  D --> PR[User Profile /profile]
 ```
 
 The Next.js `/api/*` route handler fulfils every request. Login verifies the password against

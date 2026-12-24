@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-client";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -321,7 +322,7 @@ export default function FileManager() {
       let request = !force ? filesStore.pending : null;
       if (!request) {
         request = (async () => {
-          const response = await fetch("/api/files", { cache: "no-store" });
+          const response = await apiFetch("/api/files", { cache: "no-store" });
           if (response.status === 401 || response.status === 403) {
             router.replace("/login");
             return null;
@@ -481,7 +482,7 @@ export default function FileManager() {
     setFilePreview({ path: selectedFilePath, loading: true, data: null, size: null, error: "" });
     void (async () => {
       try {
-        const response = await fetch(`/api/files/content?path=${encodeURIComponent(selectedFilePath)}`, { cache: "no-store", signal: controller.signal });
+        const response = await apiFetch(`/api/files/content?path=${encodeURIComponent(selectedFilePath)}`, { cache: "no-store", signal: controller.signal });
         const payload = await response.json() as { data?: unknown; size?: number; error?: string };
         if (!response.ok) throw new Error(payload.error || "This file could not be previewed.");
         if (active) {
@@ -562,7 +563,7 @@ export default function FileManager() {
   async function createProjectInline() {
     const name = uniqueName("", "New project");
     const result = await mutate(
-      () => fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-project", name }) }),
+      () => apiFetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-project", name }) }),
       `${name} created.`,
     );
     if (!result?.relativePath) return;
@@ -578,7 +579,7 @@ export default function FileManager() {
     }
     const name = uniqueName(parent, "New folder");
     const result = await mutate(
-      () => fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-folder", parent, name }) }),
+      () => apiFetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-folder", parent, name }) }),
       `${name} created.`,
     );
     if (!result?.relativePath) return;
@@ -596,7 +597,7 @@ export default function FileManager() {
     const base = `New ${definition.shortLabel}`;
     const fileName = uniqueName(parent, base, definition.extension);
     const result = await mutate(
-      () => fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-document", parent, name: fileName, kind }) }),
+      () => apiFetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "create-document", parent, name: fileName, kind }) }),
       `${fileName} created.`,
     );
     if (!result?.relativePath) return;
@@ -631,7 +632,7 @@ export default function FileManager() {
     commitLock.current = true;
     setBusy(true);
     try {
-      const response = await fetch("/api/files", {
+      const response = await apiFetch("/api/files", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: current.path, name }),
@@ -670,7 +671,7 @@ export default function FileManager() {
     });
     if (!confirmed) return;
     const result = await mutate(
-      () => fetch(`/api/files?path=${encodeURIComponent(entry.path)}`, { method: "DELETE" }),
+      () => apiFetch(`/api/files?path=${encodeURIComponent(entry.path)}`, { method: "DELETE" }),
       `${entry.name} deleted.`,
     );
     if (!result) return;

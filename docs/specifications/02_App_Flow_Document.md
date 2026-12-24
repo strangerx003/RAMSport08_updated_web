@@ -1,28 +1,50 @@
 # App Flow Document - RAMSport
 
-**Version:** 1.0  
-**Date:** 2026-10-29  
+**Version:** 2.0  
+**Date:** 2026-12-23  
 **Project:** RAMSport  
-**Path:** `C:\Users\SIVA SAI\Desktop\RAMSPort\RAMSport02`
+**Path:** `RAMSport08 - updated_new web`
 
 ## 1. Overview
 
-RAMSport is a full-stack engineering workbench with a Next.js frontend and an ASP.NET Core 8 API
-backed by MongoDB. Users sign in through the API; accounts, sessions and metadata live in
-MongoDB; engineering files and profile photos stay on local disk.
+RAMSport is a full-stack reliability, availability, maintainability, and safety (RAMS) engineering workbench built with Next.js App Router, TypeScript, and PostgreSQL (`pg`). Users sign in via server-side signed sessions (`ramsport_session`); project documents are stored in the subscriber's connected Google Drive or Microsoft OneDrive; and server-side calculation engines power every analysis module.
 
 ## 2. Entry Points
 
 | Route | Type | Purpose |
 |---|---|---|
 | `/` | Public | Marketing landing page |
-| `/login` | Public | Authentication screen; posts to the C# API |
-| `/dashboard` | Authenticated | File manager for the account's project/ folder |
-| `/data-register` | Authenticated | Component failure data CRUD |
-| `/rbd` | Authenticated | RBD editor |
-| `/fta` | Authenticated | FTA editor |
+| `/login` | Public | Authentication screen (password, Google OAuth, Microsoft OAuth) |
+| `/dashboard` | Authenticated | File manager for the account's `project/` folder |
+| `/data-register` | Authenticated | Component failure data CRUD (`loadProjectRegister`) |
+| `/rbd` | Authenticated | Reliability Block Diagram (RBD) editor |
+| `/fta` | Authenticated | Fault Tree Analysis (FTA) editor |
+| `/fmeca` | Authenticated | FMEA / FMECA criticality workbench |
+| `/weibull` | Authenticated | Weibull life data analysis |
+| `/mil-std-217f` | Authenticated | MIL-STD-217F parts-count / stress prediction |
+| `/lcc`, `/lcc-pm`, `/lcc-cm` | Authenticated | Life Cycle Costing (Overview, PM, CM) |
+| `/spare-parts` | Authenticated | Spare parts & inventory optimization |
+| `/rcil`, `/scil` | Authenticated | Reliability / Safety Critical Items List |
+| `/tracker` | Authenticated | Activity & audit tracker |
 | `/profile` | Authenticated | Display name and photo editing |
-| `/admin` | Administrator | User management |
+| `/admin` | Administrator | User management, approvals, enquiries & audit review |
+
+## 2.1 Visual Application Workflow
+
+```mermaid
+flowchart LR
+  A[Landing /] --> B[Sign In /login]
+  B --> C{Session & Role}
+  C -->|Subscriber| D[Dashboard /dashboard]
+  C -->|Admin| E[Admin /admin]
+  D --> F[Cloud Project Folder<br/>Google Drive / OneDrive]
+  F --> DR[Data Register /data-register]
+  DR --> M1[RBD / FTA / FMECA / Weibull / MIL-217F]
+  DR --> M2[LCC / LCC-PM / LCC-CM / Spares / RCIL / SCIL]
+  M1 --> CALC[Server Engines /api/calculate/*]
+  M2 --> CALC
+  CALC --> EXP[Autosave to Cloud & Export]
+```
 
 ## 3. Authentication Flow
 

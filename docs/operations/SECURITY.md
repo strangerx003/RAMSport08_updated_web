@@ -31,9 +31,17 @@ that directory and the PostgreSQL credentials at the operating-system level.
 - Administrator endpoints re-check the role against the stored account record.
 - State-changing requests must be same-origin (`Origin`/`Sec-Fetch-Site`), in addition to the
   SameSite cookie.
+- Every authenticated POST/PUT/PATCH/DELETE additionally requires a session-bound CSRF
+  synchronizer token: the readable `ramsport_csrf` cookie (`SameSite=Strict`) must match the
+  `X-CSRF-Token` header and an HMAC of the HttpOnly session token. Login/OAuth issue the cookie,
+  `/api/auth/session` backfills it for existing sessions, logout clears it, and all browser
+  mutations go through `apiFetch` in `src/lib/api-client.ts`.
 - Passwords use PBKDF2-SHA-256 with 310,000 iterations and a 16-byte random salt, and are
   compared in constant time.
-- Login attempts are throttled per username in a 15-minute window; the limiter is bounded.
+- Sign-in is throttled to five failed guesses per username in a 15-minute window (fail-closed
+  when the bounded map is full) and twenty attempts per IP per 15 minutes; blocked responses
+  carry `Retry-After` and `RateLimit-*` headers. Counters are currently per process; move them
+  to Redis/PostgreSQL for multi-instance deployments (see F-03 in the 23 December audit).
 - Every API request passes an IP rate limit, authenticated requests are also bounded per account,
   calculation endpoints have a dedicated per-account limit, and sign-in/contact/OAuth flows have
   stricter IP budgets. Limiter maps are bounded and fail closed with HTTP `429` plus `Retry-After`
@@ -46,8 +54,16 @@ that directory and the PostgreSQL credentials at the operating-system level.
 - Built-in accounts cannot be removed, so the workspace cannot lose its administrator.
 - Responses from the API are marked `Cache-Control: no-store`.
 - The deployment sends CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`,
-  `Referrer-Policy`, `Permissions-Policy`, COOP and CORP headers. Production CSP does not
-  allow `unsafe-eval`.
+  `Referrer-Policy`, `Permissions-Policy`, COOP, CORP, `X-Permitted-Cross-Domain-Policies`,
+  `X-DNS-Prefetch-Control` and `Origin-Agent-Cluster` headers. The CSP blocks objects/frames,
+  restricts workers/base/form targets, and does not allow `unsafe-eval` in production.
+  `'unsafe-inline'` remains for Next.js hydration scripts/styles until a nonce-based CSP is
+  introduced.
+- Analytics is opt-in PostHog (`NEXT_PUBLIC_POSTHOG_KEY` / `POSTHOG_API_KEY`). When unset no
+  analytics traffic is sent. Autocapture and session recording are off, persistence is
+  memory-only, URL query strings and identity/credential properties are stripped, and CSP only
+  allows the configured PostHog hosts when a key is present. Never send file names, document
+  contents, usernames or email addresses as analytics properties.
 
 ## Storage
 
@@ -78,3 +94,5 @@ that directory and the PostgreSQL credentials at the operating-system level.
   hydrates the app with them; adding remote scripts would weaken the boundary further.
 - Report a vulnerability privately to the repository owner rather than opening a public
   issue with exploit details.
+- The full 23 December 2026 review, including dependency advisories, business-rule gaps and
+  follow-up owners, is recorded in [../security/AUDIT_2026-12-23.md](../security/AUDIT_2026-12-23.md).

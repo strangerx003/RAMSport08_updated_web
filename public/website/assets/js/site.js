@@ -235,6 +235,7 @@
         organisation: String(fields.get("organisation") || "").trim(),
         email: String(fields.get("email") || "").trim(),
         query: String(fields.get("query") || "").trim(),
+        consent: fields.get("consent") === "yes",
       };
 
       if (submit) {

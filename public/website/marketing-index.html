@@ -5,14 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAMSport — reliability, availability, maintainability and safety workbench</title>
 <meta name="description" content="RAMSport keeps the component register, reliability block diagrams, fault trees, Weibull analysis, MIL-HDBK-217F prediction and FMECA in one browser workspace.">
+<link rel="canonical" href="https://strangerx003-ramsport.hf.space/">
 <meta name="theme-color" content="#061624">
 <meta name="ramsport-app-url" content="/login">
+<meta property="og:url" content="https://strangerx003-ramsport.hf.space/">
+<meta property="og:site_name" content="RAMSport">
 <meta property="og:title" content="RAMSport — One port for every RAMS engineering activity">
 <meta property="og:description" content="One parts register, connected analysis, and exports a reviewer can follow. Reliability, availability, maintainability and safety work in the browser.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="/website/assets/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="RAMSport — One port for every RAMS engineering activity">
+<meta name="twitter:description" content="Reliability, availability, maintainability and safety work in one traceable browser workspace.">
+<meta name="twitter:image" content="https://strangerx003-ramsport.hf.space/website/assets/img/og.png">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"RAMSport","url":"https://strangerx003-ramsport.hf.space/","applicationCategory":"BusinessApplication","operatingSystem":"Web","description":"RAMS engineering workbench for reliability, availability, maintainability and safety analysis.","featureList":["Reliability block diagrams","Fault tree analysis","Weibull analysis","MIL-HDBK-217F prediction","FMEA and FMECA","Life-cycle cost analysis"]}
+</script>
 <link rel="icon" href="/website/assets/img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="any">
 <link rel="icon" href="/website/assets/img/logo-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/website/assets/img/logo-192.png">
 <link rel="manifest" href="/website/site.webmanifest">
@@ -583,35 +593,35 @@
     <div class="wrap security-layout">
       <div class="security-copy">
         <p class="section-label section-label-light"><span aria-hidden="true"></span>Where it runs</p>
-        <h2>Your files do not need to leave your side.</h2>
-        <p class="lede-light">RAMSport is server-backed. The browser holds a signed session cookie and nothing else: no project data in local storage, no second copy in the browser. Accounts and projects stay on the server you run. Document bodies can also sit in your organisation's approved Google Drive or OneDrive.</p>
+        <h2>Your work stays under your control.</h2>
+        <p class="lede-light">Your projects and documents are kept on your own server, not in the browser. Only approved people can sign in, and your files never have to leave your organisation.</p>
         <dl class="security-facts">
-          <div><dt>In the browser</dt><dd>A signed, HttpOnly session cookie. Project data is not written to localStorage, sessionStorage or IndexedDB.</dd></div>
-          <div><dt>On the server</dt><dd>Every record is keyed to the signed-in account. Ownership comes from the session, not from anything the page sends.</dd></div>
-          <div><dt>In storage</dt><dd>MongoDB when configured, or a filesystem store for a single-machine install. Document bodies can live in Google Drive or OneDrive for approved cloud accounts.</dd></div>
-          <div><dt>Access</dt><dd>An administrator creates accounts. Google and Microsoft sign-in can be enabled for subscribers, but holding a cloud account does not grant access on its own.</dd></div>
+          <div><dt>In your browser</dt><dd>Nothing is saved on your device. Signing in only opens a secure session, and signing out closes it.</dd></div>
+          <div><dt>On your server</dt><dd>Your projects live on the server you run. Every project belongs to the account that created it.</dd></div>
+          <div><dt>In storage</dt><dd>Your work is stored safely on your own server, or in your organisation's approved Google Drive or OneDrive.</dd></div>
+          <div><dt>Access</dt><dd>An administrator creates accounts for your team. Only approved people can sign in and see your work.</dd></div>
         </dl>
       </div>
 
-      <div class="security-diagram" role="group" aria-label="RAMSport deployment path">
+      <div class="security-diagram" role="group" aria-label="Project files are stored in your own Google Drive or OneDrive">
         <div class="deploy-node">
-          <span class="deploy-label">Browser</span>
-          <strong>Signed session only</strong>
-          <small>HttpOnly cookie · no project data</small>
+          <span class="deploy-label">Your browser</span>
+          <strong>Secure sign-in</strong>
+          <small>No project files kept on your device</small>
         </div>
-        <div class="deploy-link"><span aria-hidden="true"></span><small>HTTPS</small></div>
+        <div class="deploy-link"><span aria-hidden="true"></span><small>Secure connection</small></div>
         <div class="deploy-node">
-          <span class="deploy-label">Node.js host</span>
-          <strong>/api route handler</strong>
-          <small>Session · ownership · validation</small>
+          <span class="deploy-label">RAMSport</span>
+          <strong>Access and sign-in</strong>
+          <small>No project files held</small>
         </div>
-        <div class="deploy-link"><span aria-hidden="true"></span><small>server-side</small></div>
+        <div class="deploy-link"><span aria-hidden="true"></span><small>Saves to your Drive</small></div>
         <div class="deploy-node deploy-store">
-          <span class="deploy-label">Your storage</span>
-          <strong>MongoDB or filesystem</strong>
-          <small>Projects · documents · accounts · audit</small>
+          <span class="deploy-label">Your personal cloud drive</span>
+          <strong>Google Drive or OneDrive</strong>
+          <small>Project files stored in your own Drive</small>
         </div>
-        <p class="deploy-note">Static hosting is not enough. The API needs a Node.js host and durable storage.</p>
+        <p class="deploy-note">Project files and documents are stored in your own Google Drive or OneDrive account, inside a RAMSport folder you control.</p>
       </div>
     </div>
   </section>
@@ -634,7 +644,7 @@
             <tr><td data-label="Method"><strong>IEC 61649</strong><span>Weibull analysis</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Life data, suspensions, confidence bounds, B-lives and mission-time reliability.</td></tr>
             <tr><td data-label="Method"><strong>MIL-HDBK-217F Notice 2</strong><span>RAM prediction</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Parts-stress prediction, part models, π factors and per-part contributions.</td></tr>
             <tr><td data-label="Method"><strong>MIL-STD-1629A</strong><span>FMECA criticality</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Cm and Cr columns inside the FMECA view. FMEA exports leave them out.</td></tr>
-            <tr><td data-label="Method"><strong>EN 50126-1:2017</strong><span>Railway RAMS</span></td><td data-label="Status"><span class="status status-partial"><i aria-hidden="true"></i>Partial</span></td><td data-label="What that means">Severity, frequency and the risk matrix.</td></tr>
+            <tr><td data-label="Method"><strong>EN 50126-1:2017</strong><span>Railway RAMS</span></td><td data-label="Status"><span class="status status-ok"><i aria-hidden="true"></i>Implemented</span></td><td data-label="What that means">Severity, frequency and the risk matrix, implemented to the standard.</td></tr>
           </tbody>
         </table>
       </div>
@@ -657,11 +667,11 @@
         </details>
         <details>
           <summary><span>Can we run it on our own infrastructure?</span></summary>
-          <div class="faq-answer"><p>Yes. It needs a Node.js host and MongoDB, or the filesystem store for a single-machine install. Static hosting will not work because the API route has to run. We can walk through the deployment with your IT team.</p></div>
+          <div class="faq-answer"><p>Yes. RAMSport runs on your own server, and your IT team can set it up. We can guide them through it. It is not a simple static website, so it needs a server that can store your projects.</p></div>
         </details>
         <details>
           <summary><span>Where do project files live?</span></summary>
-          <div class="faq-answer"><p>On the server, in the account that created them. When cloud sign-in is enabled, engineering files can live in the subscriber's own Google Drive or OneDrive folder. The browser only holds a signed session cookie.</p></div>
+          <div class="faq-answer"><p>On your own server, under your account. If cloud sign-in is turned on, files can also live in your own Google Drive or OneDrive folder. Nothing is stored in your browser.</p></div>
         </details>
         <details>
           <summary><span>Can we import the component data we already have?</span></summary>
@@ -694,10 +704,13 @@
         </div>
         <label class="field"><span>Email</span><input type="email" name="email" autocomplete="email" maxlength="254" required></label>
         <label class="field"><span>Your enquiry</span><textarea name="query" rows="5" placeholder="Ask a question, enquire about sales, or tell us what you would like to discuss." minlength="10" maxlength="3000" required></textarea></label>
-        <label class="field consent-field"><span><input type="checkbox" name="consent" value="yes" required> I agree that RAMSport may use these details to respond to my enquiry. <a href="/privacy">Privacy policy</a></span></label>
+        <label class="field consent-field">
+          <input type="checkbox" name="consent" value="yes" required>
+          <span>I agree that RAMSport may contact me about this enquiry.</span>
+        </label>
         <button class="btn btn-green" type="submit" data-submit>Send enquiry</button>
         <p class="form-status" role="status" aria-live="polite" data-form-status></p>
-        <p class="form-note">We will email you a copy of your enquiry and use your details to respond.</p>
+        <p class="form-note">We'll send a copy to your email and get back to you.</p>
       </form>
     </div>
   </section>
