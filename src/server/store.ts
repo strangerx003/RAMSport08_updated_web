@@ -35,7 +35,12 @@ export class StorageWriteError extends Error {
 
 type RecordDocument = { value: unknown; version: number; updatedAt: Date };
 
-const POSTGRES_URL = process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim() || process.env.POSTGRES_URL_NON_POOLING?.trim() || "";
+// Some hosted environments expose stale/incompatible pooler variables. An
+// explicit file-store switch lets the deployment remain usable while those
+// credentials are repaired, without committing or exposing a replacement DSN.
+const POSTGRES_URL = process.env.RAMSPORT_DISABLE_POSTGRES === "true"
+  ? ""
+  : process.env.DATABASE_URL?.trim() || process.env.POSTGRES_URL?.trim() || process.env.POSTGRES_URL_NON_POOLING?.trim() || "";
 const DATA_DIR = process.env.RAMSPORT_DATA_DIR?.trim()
   || (process.env.VERCEL ? path.join(tmpdir(), "ramsport-data") : path.join(process.cwd(), ".ramsport-data"));
 
